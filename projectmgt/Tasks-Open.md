@@ -24,7 +24,6 @@ Babawus 1.2.0 is released (T-146), for Linux Mint, Ubuntu and Fedora. Next is re
 
 | ID | Task | Status | Source |
 | --- | --- | --- | --- |
-| T-168 | Update a guest before release testing with one command: back to `clean`, upgrade the system, check that Babawus isn't installed, restart and log in, and save it as the new `clean`, keeping the one before as `clean-previous` and writing down the package versions | Todo | Issue 192 |
 | T-169 | Build the Ubuntu 26.04 guest from scratch with `vms/build.py`: download and check the ISO, install with autoinstall, run T-167's step and T-168's update, make the stick images the tests start from, and take `clean` | Todo | Issue 192 |
 | T-170 | Build the Fedora 45 guest from scratch the same way, with kickstart | Todo | Issue 192 |
 | T-171 | Build the Linux Mint 22.3 guest from scratch the same way, with preseed, and the fewest clicks through the driver that its installer allows | Todo | Issue 192 |

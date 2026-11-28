@@ -26,7 +26,7 @@ The steps below are the same on every distribution, except where they point to t
 
 ## Before you start
 
-- [ ] The distribution's test VM, reverted to its `clean` snapshot: `vms/driver.py revert <VM>`. Nothing from a smoke test may be left in it, such as the polkit rule that lets the tests use udisks2 without a password. → `echo $XDG_SESSION_TYPE` prints what the table says.
+- [ ] The distribution's test VM, updated with `vms/update.py <VM>` for this release (see "A release, step by step" in [TestSetup.md](../TestSetup.md)), with the summary it printed pasted into the issue, and reverted to its `clean` snapshot: `vms/driver.py revert <VM>`. Nothing from a smoke test may be left in it, such as the polkit rule that lets the tests use udisks2 without a password. → `echo $XDG_SESSION_TYPE` prints what the table says.
 - [ ] Two USB sticks whose contents may be lost, called **stick A** and **stick B** below. In a test VM, they are emulated sticks, image files on the host made with `vms/driver.py stick <file> 16G` and plugged in and pulled out with `vms/driver.py plug` and `unplug`; a real stick can be passed through instead with `vms/driver.py pass` (see "Sticks" in [TestSetup.md](../TestSetup.md)). → Both show up in the file manager when plugged in.
 - [ ] Two accounts on the computer: yours, with administrator rights, and a **second account** without them (see the table). On a test VM these are `tester` and `standard`, from `vms/accounts.toml`.
 - [ ] A folder `~/BabawusTest` in your account, holding:
