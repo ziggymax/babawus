@@ -20,11 +20,12 @@ Sections run from what comes next to what may never happen: the version being wo
 
 ## Now
 
-Babawus 1.2.0 is released (T-146), for Linux Mint, Ubuntu and Fedora. Next is release 1.2.1, which fixes 1.2.0's two known issues and the "Prepare a stick" page (see "Release 1.2.1" in [ReleasePlanning.md](ReleasePlanning.md); issue 182). It is released as "A release, step by step" in [TestSetup.md](../TestSetup.md) says. Before it, the test VMs are automated (T-166 to T-173; issue 192): accounts with test passwords, guests built and updated by scripts, and a release test suite that drives the window through AT-SPI, which 1.2.1's checklists then run on.
+Babawus 1.2.0 is released (T-146), for Linux Mint, Ubuntu and Fedora. Next is release 1.2.1, which fixes 1.2.0's two known issues and the "Prepare a stick" page (see "Release 1.2.1" in [ReleasePlanning.md](ReleasePlanning.md); issue 182). It is released as "A release, step by step" in [TestSetup.md](../TestSetup.md) says. Before it, the test VMs are automated (T-166 to T-175; issue 192): accounts with test passwords, guests made by hand from a guide and checked and updated by scripts, and a release test suite that drives the window through AT-SPI, which 1.2.1's checklists then run on.
 
 | ID | Task | Status | Source |
 | --- | --- | --- | --- |
-| T-171 | Build the Linux Mint 22.3 guest from scratch the same way, with preseed, and the fewest clicks through the driver that its installer allows | Todo | Issue 192 |
+| T-174 | Make DevEnvSetup.md's "Making a guest by hand" a detailed step-by-step guide for each of the three guests, from downloading and checking the ISO to the `clean` snapshot: the installer's choices, the accounts with their passwords from `vms/accounts.toml`, SSH, `sudo`, `vms/setup.py`, `vms/update.py` and the stick images | Todo | Issue 192 |
+| T-175 | Add `vms/driver.py check <guest>`, which reports, without changing anything, what a guest has and lacks: the accounts and their groups, SSH for both, `tester`'s `sudo` without a password, automatic login, the desktop's defaults, no Babawus, a `clean` snapshot, a US keyboard, the screen size; and for each gap, the step of the guide that fixes it | Todo | Issue 192 |
 | T-172 | Give Babawus's widgets accessible names, so that a test, and a screen reader, can find each of them in every language | Todo | Issue 192 |
 | T-173 | Write the release test suite in `vms/`, which drives Babawus through AT-SPI in each guest and reports each step of the release checklist it covers; mark those steps in ReleaseChecklist.md, and change "A release, step by step" in TestSetup.md to run it | Todo | Issue 192 |
 | T-152 | Raise the version to 1.2.1, with its entry in the metainfo's `<releases>` for the planned day; the update step of ReleaseChecklist.md then raises the version from `1.2.1` to `1.2.2` | Todo | Issue 182 |
