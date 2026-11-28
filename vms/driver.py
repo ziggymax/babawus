@@ -123,26 +123,37 @@ def first_administrator():
 
 # Defining, starting and stopping
 
-def cmd_define(conn, args):
-    template = HERE / f"{args.guest}.xml"
+def template_xml(guest):
+    """The guest's libvirt XML, from its file in vms/, with the images folder filled in."""
+    template = HERE / f"{guest}.xml"
     if not template.exists():
         fail(f"No {template}")
-    xml = template.read_text().replace("@IMAGES@", str(IMAGES))
-    disk = IMAGES / f"babawus-{args.guest}.qcow2"
+    return template.read_text().replace("@IMAGES@", str(IMAGES))
+
+
+def define(conn, guest, xml=None):
+    """Defines the guest from its template, or from `xml`, with an empty disk if it has none.
+    Defining it again, after the template changed, keeps the guest, its disk and its
+    snapshots."""
+    xml = xml or template_xml(guest)
+    disk = IMAGES / f"babawus-{guest}.qcow2"
     if not disk.exists():
         IMAGES.mkdir(parents=True, exist_ok=True)
         subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", str(disk), DISK_SIZE],
                        check=True)
         print(f"Created {disk} ({DISK_SIZE})")
-    # Defining it again, after the template changed, keeps the guest, its disk and its snapshots.
     try:
-        existing = conn.lookupByName(f"babawus-{args.guest}")
+        existing = conn.lookupByName(f"babawus-{guest}")
     except libvirt.libvirtError:
         existing = None
     if existing is not None:
         xml = xml.replace("<domain type=\"kvm\">",
                           f"<domain type=\"kvm\">\n  <uuid>{existing.UUIDString()}</uuid>", 1)
-    conn.defineXML(xml)
+    return conn.defineXML(xml)
+
+
+def cmd_define(conn, args):
+    define(conn, args.guest)
     print(f"Defined babawus-{args.guest}")
 
 
@@ -195,9 +206,9 @@ def cmd_destroy(conn, args):
         dom.destroy()
 
 
-def cmd_eject(conn, args):
-    """Takes the installer's ISO out of the guest's drive, once it is installed."""
-    dom = domain(conn, args.guest)
+def eject(dom):
+    """Takes every disc out of the guest's drives, such as the installer's ISO once it is
+    installed."""
     root = ET.fromstring(dom.XMLDesc(libvirt.VIR_DOMAIN_XML_INACTIVE))
     for disk in root.iter("disk"):
         if disk.get("device") == "cdrom":
@@ -208,6 +219,11 @@ def cmd_eject(conn, args):
             if dom.isActive():
                 flags |= libvirt.VIR_DOMAIN_AFFECT_LIVE
             dom.updateDeviceFlags(ET.tostring(disk, encoding="unicode"), flags)
+
+
+def cmd_eject(conn, args):
+    """Takes the installer's ISO out of the guest's drive, once it is installed."""
+    eject(domain(conn, args.guest))
     print("Ejected")
 
 

@@ -1,0 +1,44 @@
+#cloud-config
+# The answers for Ubuntu Desktop's installer, so that vms/build.py installs the Ubuntu 26.04 guest
+# without anyone at it (T-169, issue 192). It reaches the installer as the user-data of a small
+# seed ISO labelled CIDATA, cloud-init's NoCloud source, with "autoinstall" on the kernel command
+# line so that the installer doesn't ask before it erases the disk. See
+# https://canonical-subiquity.readthedocs-hosted.com/en/latest/reference/autoinstall-reference.html
+#
+# vms/build.py fills in each @NAME@: the first administrator in vms/accounts.toml, the hash of
+# its password, the guest's host name and the host's SSH keys. The rest is what the guest was
+# first installed with by hand (DevEnvSetup.md, "Making a guest by hand"): English, a US
+# keyboard, the minimal desktop, no extra codecs or drivers, the whole disk without encryption or
+# LVM.
+autoinstall:
+  version: 1
+  locale: en_US.UTF-8
+  keyboard:
+    layout: us
+  timezone: Europe/Copenhagen
+  source:
+    id: ubuntu-desktop-minimal
+  codecs:
+    install: false
+  drivers:
+    install: false
+  identity:
+    realname: @NAME@
+    username: @USER@
+    hostname: @HOSTNAME@
+    password: "@PASSWORD_HASH@"
+  # The Desktop ISO has no SSH server, so it comes from the archive, over the guest's network.
+  ssh:
+    install-server: true
+    allow-pw: true
+    authorized-keys:
+@SSH_KEYS@
+  storage:
+    layout:
+      name: direct
+  # The first administrator's sudo asks for no password, so that vms/setup.py can run over SSH.
+  late-commands:
+    - echo '@USER@ ALL=(ALL) NOPASSWD:ALL' > /target/etc/sudoers.d/@USER@
+    - chmod 440 /target/etc/sudoers.d/@USER@
+  # vms/build.py waits for the guest to turn off, then starts it from its disk.
+  shutdown: poweroff
