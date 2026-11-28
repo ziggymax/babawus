@@ -77,7 +77,7 @@ There are three VMs, each with the desktop its distribution ships: Linux Mint 22
 - a USB 3 (`qemu-xhci`) controller, for plugging in sticks;
 - a snapshot named `clean`, taken once the guest is set up.
 
-The guests are installed by hand, with the driver doing the clicking and typing and the user typing `tester`'s test password, and then set up by `vms/setup.py`; DevEnvSetup.md describes it. Building them from scripts is an idea for later (issue 170).
+Ubuntu's guest is built from scratch by `vms/build.py`, with Ubuntu's own unattended installer (T-169). Linux Mint's and Fedora's are still installed by hand, with the driver doing the clicking and typing and the user typing `tester`'s test password, and then set up by `vms/setup.py`, until they can be built too (T-170, T-171). DevEnvSetup.md describes both.
 
 ## The driver
 
