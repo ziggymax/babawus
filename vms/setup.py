@@ -152,12 +152,8 @@ def setup_desktop_defaults(guest):
     print("Desktop defaults: no blanking, locking or sleeping; no window for every stick")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("guest", help="such as ubuntu-26.04, for vms/ubuntu-26.04.xml")
-    args = parser.parse_args()
-    conn = driver.connect()
-    dom = driver.domain(conn, args.guest)
+def setup(dom):
+    """Runs every step on the guest."""
     driver.require_running(dom)
     guest = Guest(dom)
     accounts = driver.accounts()
@@ -167,6 +163,13 @@ def main():
     first = driver.first_administrator()
     driver.set_autologin(dom, first)
     print(f"Logged in automatically: {first}, from the display manager's next start")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("guest", help="such as ubuntu-26.04, for vms/ubuntu-26.04.xml")
+    args = parser.parse_args()
+    setup(driver.domain(driver.connect(), args.guest))
 
 
 if __name__ == "__main__":

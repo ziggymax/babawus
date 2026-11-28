@@ -229,26 +229,34 @@ def cmd_list(conn, args):
 
 # Snapshots
 
-def cmd_snapshot(conn, args):
-    """Saves the guest as it is, running or not, under the name; a running guest's memory too,
-    so that a revert returns to the same desktop."""
-    dom = domain(conn, args.guest)
+def save_snapshot(dom, name):
+    """Saves the guest as it is, running or not, under the name, replacing a snapshot of that
+    name; a running guest's memory too, so that a revert returns to the same desktop. It takes
+    about five minutes for a running guest, which stands still meanwhile."""
     try:
-        dom.snapshotLookupByName(args.name).delete()
+        dom.snapshotLookupByName(name).delete()
     except libvirt.libvirtError:
         pass
-    dom.snapshotCreateXML(f"<domainsnapshot><name>{args.name}</name></domainsnapshot>")
+    dom.snapshotCreateXML(f"<domainsnapshot><name>{name}</name></domainsnapshot>")
+
+
+def revert_to(dom, name):
+    """Returns the guest to the snapshot, running, with its SSH forwarded again."""
+    try:
+        snapshot = dom.snapshotLookupByName(name)
+    except libvirt.libvirtError:
+        fail(f"{dom.name()} has no snapshot {name}")
+    dom.revertToSnapshot(snapshot, libvirt.VIR_DOMAIN_SNAPSHOT_REVERT_RUNNING)
+    forward_ssh(dom)
+
+
+def cmd_snapshot(conn, args):
+    save_snapshot(domain(conn, args.guest), args.name)
     print(f"Saved snapshot {args.name}")
 
 
 def cmd_revert(conn, args):
-    dom = domain(conn, args.guest)
-    try:
-        snapshot = dom.snapshotLookupByName(args.name)
-    except libvirt.libvirtError:
-        fail(f"{dom.name()} has no snapshot {args.name}")
-    dom.revertToSnapshot(snapshot, libvirt.VIR_DOMAIN_SNAPSHOT_REVERT_RUNNING)
-    forward_ssh(dom)
+    revert_to(domain(conn, args.guest), args.name)
     print(f"Reverted to {args.name}")
 
 
@@ -403,18 +411,21 @@ def cmd_copy(conn, args):
     sys.exit(result.returncode)
 
 
-def cmd_wait_ssh(conn, args):
+def wait_for_ssh(dom, timeout=300):
     """Waits until the guest answers on SSH, such as after it is started."""
-    dom = domain(conn, args.guest)
     require_running(dom)
-    deadline = time.monotonic() + args.timeout
+    deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         result = subprocess.run(ssh_command(dom) + ["--", "true"],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if result.returncode == 0:
             return
         time.sleep(2)
-    fail(f"{dom.name()} didn't answer on SSH within {args.timeout} s")
+    fail(f"{dom.name()} didn't answer on SSH within {timeout} s")
+
+
+def cmd_wait_ssh(conn, args):
+    wait_for_ssh(domain(conn, args.guest), args.timeout)
 
 
 # Accounts
@@ -484,15 +495,20 @@ def cmd_login(conn, args):
     if subprocess.run(ssh_command(dom) + ["--", "sudo", "systemctl", "restart",
                                           "display-manager"]).returncode != 0:
         fail("Couldn't restart the display manager")
+    wait_for_login(dom, args.account)
+    print(f"Logged in as {args.account}")
+
+
+def wait_for_login(dom, user):
+    """Waits until `user`'s desktop session is the active one on the guest's screen."""
     deadline = time.monotonic() + LOGIN_TIMEOUT
     while time.monotonic() < deadline:
         time.sleep(3)
-        if graphical_session_user(dom) == args.account:
+        if graphical_session_user(dom) == user:
             # The desktop draws a little after the session is there.
             time.sleep(5)
-            print(f"Logged in as {args.account}")
             return
-    fail(f"{args.account} wasn't logged in within {LOGIN_TIMEOUT} s")
+    fail(f"{user} wasn't logged in within {LOGIN_TIMEOUT} s")
 
 
 def cmd_password(conn, args):
