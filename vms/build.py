@@ -7,11 +7,14 @@
    SHA-256 is checked against the distribution's list, every time.
 2. With --replace, the guest there now is put aside, not deleted: its disk is moved to
    babawus-<guest>.qcow2.before-build, and its domain's and snapshots' definitions are written
-   next to it, so that it can be put back (DevEnvSetup.md, "Building a guest"). Without
-   --replace, a guest that is there already is left alone, and the build stops.
+   next to it, so that it can be put back (DevEnvSetup.md, "Building a guest"). A guest with no
+   snapshot at all can only be a build that didn't finish, and holds nothing to keep, so that
+   one is thrown away instead. Without --replace, a guest that is there already is left alone,
+   and the build stops.
 3. The guest is installed by its distribution's own unattended installer, with the answers in
-   vms/<guest>.autoinstall.yaml: the installer's kernel boots straight from the ISO, with the
-   answers on a small seed ISO beside it, and the guest turns off when it is done.
+   its file in vms/ (Ubuntu's autoinstall, Fedora's kickstart): the installer's kernel boots
+   straight from the ISO, with the answers on a small seed ISO beside it, and the guest turns off
+   when it is done.
 4. It is started from its disk, and set up by vms/setup.py's step, updated as vms/update.py
    updates a guest, and restarted, until tester is logged in.
 5. Two empty stick images are made for it, <guest>-a.img and <guest>-b.img, 16 GB each, unless
@@ -25,6 +28,7 @@ updates.
 
 import argparse
 import hashlib
+import re
 import subprocess
 import sys
 import time
@@ -39,8 +43,11 @@ import driver  # noqa: E402
 import setup  # noqa: E402
 import update  # noqa: E402
 
-# How each guest is built: its ISO, where it and its checksums come from, and the installer's
-# kernel and initrd in it.
+FEDORA_ISO = ("https://download.fedoraproject.org/pub/fedora/linux/releases/45/Everything/"
+              "x86_64/iso/")
+# How each guest is built: its ISO, where it and its checksums come from, the installer's kernel
+# and initrd in it and the command line they boot with, and the answers: the file in vms/, and
+# the label of the seed ISO they are on and the name they have there, where the installer looks.
 GUESTS = {
     "ubuntu-26.04": {
         "iso": "ubuntu-26.04.1-desktop-amd64.iso",
@@ -48,7 +55,27 @@ GUESTS = {
         "sums": "https://releases.ubuntu.com/26.04.1/SHA256SUMS",
         "kernel": "/casper/vmlinuz",
         "initrd": "/casper/initrd",
+        # "autoinstall" keeps the installer from asking before it erases the disk; cloud-init's
+        # NoCloud source finds the answers on the volume labelled CIDATA.
         "cmdline": "autoinstall ds=nocloud --- quiet splash",
+        "answers": "ubuntu-26.04.autoinstall.yaml",
+        "seed_label": "CIDATA",
+        "seed_name": "user-data",
+    },
+    # The Everything netinstall ISO, since the Workstation Live ISO can't take a kickstart
+    # (issue 192): Anaconda reads ks.cfg from the volume labelled OEMDRV when its installer
+    # image boots, and fetches Workstation's packages from Fedora's mirrors.
+    "fedora-45": {
+        "iso": "Fedora-Everything-netinst-x86_64-45-1.4.iso",
+        "url": FEDORA_ISO + "Fedora-Everything-netinst-x86_64-45-1.4.iso",
+        "sums": FEDORA_ISO + "Fedora-Everything-45-1.4-x86_64-CHECKSUM",
+        "kernel": "/images/pxeboot/vmlinuz",
+        "initrd": "/images/pxeboot/initrd.img",
+        "cmdline": ("inst.stage2=hd:LABEL=Fedora-E-dvd-x86_64-45 "
+                    "inst.ks=hd:LABEL=OEMDRV:/ks.cfg inst.text inst.noninteractive quiet"),
+        "answers": "fedora-45.ks",
+        "seed_label": "OEMDRV",
+        "seed_name": "ks.cfg",
     },
 }
 STICK_SIZE = "16G"
@@ -83,8 +110,16 @@ def fetch_iso(spec):
     step(f"Checking {iso.name} against {spec['sums']}")
     with urllib.request.urlopen(spec["sums"], timeout=60) as response:
         sums = response.read().decode()
-    wanted = next((line.split()[0] for line in sums.splitlines()
-                   if line.split()[-1].lstrip("*") == iso.name), None)
+    # Ubuntu's list has "<sum> *<file>", Fedora's "SHA256 (<file>) = <sum>".
+    wanted = None
+    for line in sums.splitlines():
+        match = (re.fullmatch(r"([0-9a-f]{64}) \*?(\S+)", line.strip())
+                 or re.fullmatch(r"SHA256 \((\S+)\) = ([0-9a-f]{64})", line.strip()))
+        if match:
+            first, second = match.groups()
+            name, digest = (second, first) if len(first) == 64 else (first, second)
+            if name == iso.name:
+                wanted = digest
     if wanted is None:
         driver.fail(f"{spec['sums']} has no sum for {iso.name}")
     if sha256(iso) != wanted:
@@ -115,6 +150,16 @@ def put_aside(conn, guest):
     dom.undefineFlags(libvirt.VIR_DOMAIN_UNDEFINE_SNAPSHOTS_METADATA)
 
 
+def discard_unfinished(dom, guest):
+    """Throws away a guest whose build didn't finish: it has no snapshot, so nothing on it was
+    ever kept."""
+    step("Throwing away the build that didn't finish")
+    if dom.isActive():
+        dom.destroy()
+    dom.undefine()
+    (driver.IMAGES / f"babawus-{guest}.qcow2").unlink(missing_ok=True)
+
+
 def forget_host_key(guest):
     """Forgets the SSH host key of whatever guest had this one's port, since the new one makes
     a key of its own, which SSH would refuse (DevEnvSetup.md, "The guests' SSH host keys")."""
@@ -133,30 +178,36 @@ def password_hash(password):
     return result.stdout.strip()
 
 
-def seed_iso(guest, work):
-    """Makes the seed ISO that hands the installer its answers, from vms/<guest>.autoinstall.yaml,
-    and returns its path."""
+def seed_iso(guest, spec, work):
+    """Makes the seed ISO that hands the installer its answers, from the guest's answers file in
+    vms/, and returns its path."""
     user = driver.first_administrator()
     details = driver.account(user)
     keys = sorted(Path.home().glob(".ssh/id_*.pub"))
     if not keys:
         driver.fail("No SSH key in ~/.ssh on the host, for the guest to accept")
-    answers = (driver.HERE / f"{guest}.autoinstall.yaml").read_text()
+    answers = (driver.HERE / spec["answers"]).read_text()
     for name, value in {
         "@USER@": user,
         "@NAME@": details["name"],
         "@HOSTNAME@": "babawus-" + guest.replace(".", ""),
         "@PASSWORD_HASH@": password_hash(details["password"]),
+        # A YAML list for autoinstall; a kickstart has one sshkey line per key.
         "@SSH_KEYS@": "\n".join(f"      - \"{key.read_text().strip()}\"" for key in keys),
+        "@SSH_KEY_LINES@": "\n".join(f"sshkey --username={user} \"{key.read_text().strip()}\""
+                                     for key in keys),
     }.items():
         answers = answers.replace(name, value)
     seed = work / "seed"
     seed.mkdir(parents=True, exist_ok=True)
-    (seed / "user-data").write_text(answers)
-    (seed / "meta-data").write_text(f"instance-id: babawus-{guest}-{int(time.time())}\n")
+    for old in seed.iterdir():
+        old.unlink()
+    (seed / spec["seed_name"]).write_text(answers)
+    if spec["seed_label"] == "CIDATA":
+        (seed / "meta-data").write_text(f"instance-id: babawus-{guest}-{int(time.time())}\n")
     iso = work / "seed.iso"
     iso.unlink(missing_ok=True)
-    subprocess.run(["xorriso", "-as", "mkisofs", "-quiet", "-V", "CIDATA", "-J", "-r",
+    subprocess.run(["xorriso", "-as", "mkisofs", "-quiet", "-V", spec["seed_label"], "-J", "-r",
                     "-o", str(iso), str(seed)], check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return iso
@@ -168,11 +219,14 @@ def extract(iso, path, to):
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def install_xml(guest, spec, work, seed):
+def install_xml(guest, spec, work, iso, seed):
     """The guest's XML for installing: its template, booting the installer's kernel straight
-    from the ISO with the command line that starts the unattended install, and the seed ISO in a
-    second drive."""
+    from the ISO with the command line that starts the unattended install, the ISO in its drive,
+    and the seed ISO in a second drive."""
     root = ET.fromstring(driver.template_xml(guest))
+    for disk in root.iter("disk"):
+        if disk.get("device") == "cdrom":
+            disk.find("source").set("file", str(iso))
     os_element = root.find("os")
     for tag, text in (("kernel", work / "kernel"), ("initrd", work / "initrd"),
                       ("cmdline", spec["cmdline"])):
@@ -192,8 +246,8 @@ def install(conn, guest, spec, iso):
     step("Taking the installer's kernel out of the ISO, and making the seed ISO")
     extract(iso, spec["kernel"], work / "kernel")
     extract(iso, spec["initrd"], work / "initrd")
-    seed = seed_iso(guest, work)
-    dom = driver.define(conn, guest, install_xml(guest, spec, work, seed))
+    seed = seed_iso(guest, spec, work)
+    dom = driver.define(conn, guest, install_xml(guest, spec, work, iso, seed))
     step(f"Installing; watch it with: virt-manager --connect {driver.URI} "
          f"--show-domain-console babawus-{guest}")
     dom.create()
@@ -238,13 +292,16 @@ def main():
     guest, spec = args.guest, GUESTS[args.guest]
     conn = driver.connect()
     try:
-        conn.lookupByName(f"babawus-{guest}")
-        if not args.replace:
-            driver.fail(f"babawus-{guest} is there already; build with --replace to put it aside")
+        existing = conn.lookupByName(f"babawus-{guest}")
     except libvirt.libvirtError:
-        pass
+        existing = None
+    if existing is not None and not args.replace:
+        driver.fail(f"babawus-{guest} is there already; build with --replace to put it aside")
     iso = fetch_iso(spec)
-    put_aside(conn, guest)
+    if existing is not None and not existing.listAllSnapshots():
+        discard_unfinished(existing, guest)
+    else:
+        put_aside(conn, guest)
     forget_host_key(guest)
     dom = install(conn, guest, spec, iso)
     step("Starting it from its disk")
