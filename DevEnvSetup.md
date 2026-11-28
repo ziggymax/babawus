@@ -116,7 +116,7 @@ Each test VM is a guest in libvirt's user session on the host, defined by its fi
 | `mint-22.3` | Linux Mint 22.3, Cinnamon on X11 | `127.0.0.1:2602` | `127.0.0.1:5962` |
 | `fedora-45` | Fedora 45 Workstation, GNOME on Wayland | `127.0.0.1:2605` | `127.0.0.1:5965` |
 
-Linux Mint was installed by hand on 2026-11-25, and Ubuntu and Fedora were built by `vms/build.py` on 2026-11-28 (see "Building a guest"); all are kept up to date with `vms/update.py` (see "Updating a guest" below); what each holds is listed in `babawus-<name>-clean.packages` next to its disk. All have 4 CPUs, 4 GB of memory and a 25 GB disk (`~/.local/share/libvirt/images/babawus-<name>.qcow2`), BIOS, and a 1280×800 screen. Each has the two accounts in `vms/accounts.toml`, with its test password: `tester`, an administrator with `sudo` that asks for no password, logged in automatically, and `standard`, without administrator rights. Both have the host's SSH key, and the keyboard layout is US. The screen never blanks, locks or sleeps, and a stick that is plugged in is mounted without a file manager window opening. Their `clean` snapshot is running, logged in as `tester`, with nothing open. To watch one:
+All were installed on 2026-11-25, and are kept up to date with `vms/update.py` (see "Updating a guest" below); what each holds is listed in `babawus-<name>-clean.packages` next to its disk. All have 4 CPUs, 4 GB of memory and a 25 GB disk (`~/.local/share/libvirt/images/babawus-<name>.qcow2`), BIOS, and a 1280×800 screen. Each has the two accounts in `vms/accounts.toml`, with its test password: `tester`, an administrator with `sudo` that asks for no password, logged in automatically, and `standard`, without administrator rights. Both have the host's SSH key, and the keyboard layout is US. The screen never blanks, locks or sleeps, and a stick that is plugged in is mounted without a file manager window opening. Their `clean` snapshot is running, logged in as `tester`, with nothing open. To watch one:
 
 ```bash
 virt-manager --connect qemu:///session --show-domain-console babawus-<name>
@@ -147,40 +147,9 @@ An image keeps what the guest wrote to it, so the same image gives the same stic
 
 **Real sticks.** For hardware steps, such as speed or pulling out a stick during a backup, a real stick is passed through from the host. `vms/driver.py sticks` lists the USB sticks on the host by serial number, `vms/driver.py pass <name> <serial>` hands that stick's USB device to the guest, and `vms/driver.py unpass <name>` gives it back. While the guest has it, the host doesn't see it. Only one real stick, and one guest, at a time. It needs the udev rule below, since QEMU runs as the user and must open the stick's USB device.
 
-### Building a guest
+### Making a guest
 
-`vms/build.py <guest>` builds a guest from scratch with no one at it (T-169, T-170, issue 192); so far for `ubuntu-26.04` and `fedora-45`. It needs `xorriso` on the host besides libvirt (`sudo apt install xorriso`, You, once). It:
-
-1. downloads the installer's ISO into the images folder, unless it is there, and checks its SHA-256 against the distribution's list every time;
-2. with `--replace`, puts the guest that is there aside (below); without it, a guest that is there stops the build;
-3. installs it with the distribution's own unattended installer: the installer's kernel boots straight from the ISO, and reads its answers, with the first administrator's password hash, the host name and the host's SSH key filled in, from a small seed ISO in a second drive; the guest turns itself off when it is done, and is defined again from its template, booting from its disk:
-   - **Ubuntu** boots the Desktop ISO with `autoinstall` on the command line, so that it doesn't ask before erasing the disk, and reads `vms/ubuntu-26.04.autoinstall.yaml` as cloud-init's user-data from a seed labelled `CIDATA`;
-   - **Fedora** boots the Everything netinstall ISO, since the Workstation Live ISO can't take a kickstart, with `inst.ks`, `inst.text` and `inst.noninteractive`, and reads `vms/fedora-45.ks` as `ks.cfg` from a seed labelled `OEMDRV`; Workstation's packages, `@^workstation-product-environment`, come from Fedora's mirrors with the updates;
-4. sets it up with `vms/setup.py`'s step, updates it as `vms/update.py` does, and restarts it until `tester` is logged in;
-5. makes two empty 16 GB stick images for it, `<guest>-a.img` and `<guest>-b.img`, unless they are there, the release checklist's stick A and stick B;
-6. writes its package list and saves it as `clean`.
-
-Its working files, the kernel, initrd and seed ISO, and a screenshot every five minutes while the installer runs, are in `build-<guest>/` in the images folder. To watch, open the guest in virt-manager.
-
-**Putting a replaced guest back.** `--replace` deletes nothing, except a guest with no snapshot at all, which can only be a build that didn't finish: the old disk becomes `babawus-<guest>.qcow2.before-build`, and its definitions `babawus-<guest>.before-build.xml` and `babawus-<guest>.before-build.snapshot-<name>.xml`, all in the images folder. A build refuses to start while these are there. Once the new guest is trusted, delete them. To go back to the old guest instead, in the images folder:
-
-```bash
-virsh -c qemu:///session destroy babawus-<guest>; virsh -c qemu:///session undefine babawus-<guest> --snapshots-metadata
-```
-
-```bash
-mv babawus-<guest>.qcow2.before-build babawus-<guest>.qcow2 && virsh -c qemu:///session define babawus-<guest>.before-build.xml
-```
-
-```bash
-for f in babawus-<guest>.before-build.snapshot-*.xml; do virsh -c qemu:///session snapshot-create babawus-<guest> "$f" --redefine; done
-```
-
-Redefine `clean-previous` before `clean`, so that `clean` is the current snapshot.
-
-### Making a guest by hand
-
-All three guests were first made this way (T-126, T-127, T-124), and Linux Mint still is until it can be built (T-171). Each guest gets the next SSH and VNC ports in its file in `vms/`; ports 2603, 2604, 5963 and 5964 belonged to the Ubuntu 24.04 and Debian 13 guests, which T-133 removed.
+All three guests were made this way (T-126, T-127, T-124). Each guest gets the next SSH and VNC ports in its file in `vms/`; ports 2603, 2604, 5963 and 5964 belonged to the Ubuntu 24.04 and Debian 13 guests, which T-133 removed.
 
 1. **Install libvirt (You, once).** On Ubuntu 26.04 the host already had libvirt, QEMU and `python3-libvirt`; otherwise install `qemu-system-x86 libvirt-daemon-system virt-manager python3-libvirt`. Nothing more is needed for the user session, apart from membership of the `kvm` group.
 2. **Download the installer (Claude).** The ISO goes into `~/.local/share/libvirt/images/`, checked against the distribution's SHA-256 list.
@@ -219,7 +188,7 @@ Then `vms/driver.py sticks` lists the sticks on the host, `vms/driver.py pass <n
 
 The driver keeps the guests' SSH host keys in a file of its own, `~/.local/share/libvirt/babawus-known_hosts`, apart from `~/.ssh/known_hosts`. A guest's key is added the first time the driver reaches it, by its address on the host, such as `[127.0.0.1]:2601`. After that, a different key at that address is refused, as a guard against talking to the wrong machine. So the file needs a change whenever a guest's key changes or its port is freed:
 
-- **A guest is installed again** on its port: remove the old key before the driver first reaches the new guest. `vms/build.py` does this itself.
+- **A guest is installed again** on its port: remove the old key before the driver first reaches the new guest.
 - **A guest is removed**, or its port moves: remove its key, so that a later guest on that port isn't refused.
 
 To remove the key of the guest on port 2603, for example:

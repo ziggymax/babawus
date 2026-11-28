@@ -37,12 +37,13 @@ import driver  # noqa: E402
 import setup  # noqa: E402
 
 # Each step of the upgrade, as a shell script run as tester. Debian's tools ask nothing with
-# DEBIAN_FRONTEND, and keep a configuration file the guest has changed.
+# DEBIAN_FRONTEND, keep a configuration file the guest has changed, and wait for the lock while
+# something else holds it, such as Linux Mint's Update Manager refreshing after a login.
 APT = """export DEBIAN_FRONTEND=noninteractive
-sudo -E apt-get -q update
-sudo -E apt-get -q -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \\
-    full-upgrade
-sudo -E apt-get -q -y autoremove --purge"""
+sudo -E apt-get -q -o DPkg::Lock::Timeout=600 update
+sudo -E apt-get -q -y -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef \\
+    -o Dpkg::Options::=--force-confold full-upgrade
+sudo -E apt-get -q -y -o DPkg::Lock::Timeout=600 autoremove --purge"""
 DNF = "sudo dnf -q -y upgrade --refresh"
 # Snaps on Ubuntu, flatpaks on Linux Mint and Fedora, which their own update tools update too.
 EXTRAS = ("if command -v snap >/dev/null; then sudo snap refresh; fi; "

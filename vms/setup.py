@@ -12,7 +12,7 @@ again at any time: each step only changes what isn't as it should be.
    in to is removed, with its home folder.
 2. Every account gets the host's SSH key, the one the guest's SSH user has.
 3. No account is shown a welcome or first-login tour (GNOME's initial setup, and Ubuntu's welcome
-   to a new release, Linux Mint's welcome screen, GNOME's tour).
+   to a new release, Linux Mint's welcome screen and its Update Manager's, GNOME's tour).
 4. For every account, the screen doesn't blank, lock or sleep, so that screenshots stay
    readable and the driver isn't locked out, and the file manager doesn't open a window for every
    stick, which can keep a stick busy (DevEnvSetup.md, "Discoveries"). These are the system's
@@ -37,7 +37,8 @@ import driver  # noqa: E402
 # have is ignored, so one file serves GNOME and Cinnamon.
 DCONF_DEFAULTS = """\
 # Made by vms/setup.py for Babawus's test VMs (T-167): the screen never blanks, locks or sleeps,
-# the file manager doesn't open a window for every stick, and GNOME shows no tour.
+# the file manager doesn't open a window for every stick, and neither GNOME's tour nor Linux
+# Mint's Update Manager shows a welcome.
 [org/gnome/desktop/session]
 idle-delay=uint32 0
 
@@ -64,6 +65,9 @@ sleep-display-ac=0
 
 [org/cinnamon/desktop/media-handling]
 automount-open=false
+
+[com/linuxmint/updates]
+show-welcome-page=false
 """
 DCONF_FILE = "/etc/dconf/db/local.d/00-babawus-tests"
 DCONF_PROFILE = "/etc/dconf/profile/user"
