@@ -4,7 +4,7 @@
 Two channels, both below or beside the guest, so that they work on GNOME on Wayland too:
 - libvirt, in the user's own session: defining a guest, starting and stopping it, snapshots,
   screenshots, clicks and keys (QEMU's input-send-event and send-key), and plugging in sticks;
-- SSH, to the port forwarded to each guest: commands.
+- SSH, to the port forwarded to each guest: commands, as any account in vms/accounts.toml.
 
 Only the standard library and the distribution's python3-libvirt are used (issue 170). A guest is
 named by its file in vms/, such as ubuntu-26.04 for vms/ubuntu-26.04.xml; its libvirt name has
@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -33,6 +34,10 @@ IMAGES = Path.home() / ".local/share/libvirt/images"
 KNOWN_HOSTS = Path.home() / ".local/share/libvirt/babawus-known_hosts"
 METADATA_NS = "https://github.com/ziggymax/babawus/vms"
 DISK_SIZE = "25G"
+# The accounts on every guest, with their test passwords (T-167, issue 192).
+ACCOUNTS_FILE = HERE / "accounts.toml"
+# How long a guest may take to log in once its display manager is restarted.
+LOGIN_TIMEOUT = 120
 # QEMU's absolute pointer coordinates run from 0 to this, whatever the screen size.
 ABS_MAX = 0x7FFF
 
@@ -96,6 +101,24 @@ def qmp(dom, command, **arguments):
 def require_running(dom):
     if not dom.isActive():
         fail(f"{dom.name()} isn't running; start it with: vms/driver.py start")
+
+
+def accounts():
+    """The accounts in vms/accounts.toml, by user name, in the file's order."""
+    with open(ACCOUNTS_FILE, "rb") as file:
+        return tomllib.load(file)
+
+
+def account(name):
+    found = accounts().get(name)
+    if found is None:
+        fail(f"No account {name} in {ACCOUNTS_FILE}")
+    return found
+
+
+def first_administrator():
+    """The account that is logged in automatically in the clean snapshot."""
+    return next(name for name, details in accounts().items() if details["administrator"])
 
 
 # Defining, starting and stopping
@@ -333,8 +356,12 @@ def cmd_key(conn, args):
 
 # Commands over SSH
 
-def ssh_command(dom):
-    port, user = ssh_settings(dom)
+def ssh_command(dom, user=None):
+    """The ssh command line for the guest, as `user`, or as the guest's own SSH user, the one
+    with passwordless sudo, if none is given. Every account in vms/accounts.toml has the host's
+    key (T-167)."""
+    port, default = ssh_settings(dom)
+    user = user or default
     KNOWN_HOSTS.parent.mkdir(parents=True, exist_ok=True)
     return ["ssh", "-p", port, "-o", "BatchMode=yes", "-o", "ConnectTimeout=5",
             "-o", "StrictHostKeyChecking=accept-new",
@@ -344,7 +371,7 @@ def ssh_command(dom):
 def cmd_run(conn, args):
     dom = domain(conn, args.guest)
     require_running(dom)
-    result = subprocess.run(ssh_command(dom) + ["--", *args.command])
+    result = subprocess.run(ssh_command(dom, args.user) + ["--", *args.command])
     sys.exit(result.returncode)
 
 
@@ -356,7 +383,7 @@ def cmd_launch(conn, args):
     dom = domain(conn, args.guest)
     require_running(dom)
     unit = f"driver-{Path(args.command[0]).name}"
-    result = subprocess.run(ssh_command(dom) + [
+    result = subprocess.run(ssh_command(dom, args.user) + [
         "--", "systemd-run", "--user", "--collect", "--quiet", f"--unit={unit}",
         *args.command])
     if result.returncode == 0:
@@ -368,7 +395,7 @@ def cmd_copy(conn, args):
     """Copies a file from the host into the guest's home folder, or the folder given."""
     dom = domain(conn, args.guest)
     require_running(dom)
-    ssh = ssh_command(dom)
+    ssh = ssh_command(dom, args.user)
     port, target = ssh[2], ssh[-1]
     options = ssh[3:-1]
     result = subprocess.run(["scp", "-q", "-P", port, *options, args.file,
@@ -388,6 +415,98 @@ def cmd_wait_ssh(conn, args):
             return
         time.sleep(2)
     fail(f"{dom.name()} didn't answer on SSH within {args.timeout} s")
+
+
+# Accounts
+
+# Where each display manager keeps its automatic login, with the keys to set and the section
+# they belong in. GDM's file is /etc/gdm3/ on Debian and Ubuntu, /etc/gdm/ on Fedora; LightDM,
+# on Linux Mint, reads /etc/lightdm/lightdm.conf last, so it wins over lightdm.conf.d.
+AUTOLOGIN_FILES = [
+    ("/etc/gdm3/custom.conf", "daemon", {"AutomaticLoginEnable": "true", "AutomaticLogin": None}),
+    ("/etc/gdm/custom.conf", "daemon", {"AutomaticLoginEnable": "True", "AutomaticLogin": None}),
+    ("/etc/lightdm/lightdm.conf", "Seat:*",
+     {"autologin-user": None, "autologin-user-timeout": "0"}),
+]
+
+
+def autologin_script(user):
+    """A shell script, run as root, that makes `user` the account logged in automatically, in
+    whichever display manager the guest has. A key that is there is changed; one that isn't is
+    added to its section, which is made if the file has none."""
+    lines = ["set -e", "found=no"]
+    for path, section, keys in AUTOLOGIN_FILES:
+        # The section's name as a sed and grep pattern, in which [, ] and * mean themselves.
+        pattern = "".join("\\" + char if char in "[]*" else char for char in f"[{section}]")
+        lines.append(f"if [ -f {path} ]; then found=yes")
+        lines.append(f"  grep -q '^{pattern}' {path} || printf '\\n[{section}]\\n' >> {path}")
+        for key, value in keys.items():
+            value = user if value is None else value
+            lines.append(
+                f"  if grep -qE '^#?[[:space:]]*{key}[[:space:]]*=' {path}; then "
+                f"sed -i -E 's/^#?[[:space:]]*{key}[[:space:]]*=.*/{key}={value}/' {path}; "
+                f"else sed -i '/^{pattern}/a {key}={value}' {path}; fi")
+        lines.append("fi")
+    lines.append('[ "$found" = yes ] || { echo "No GDM or LightDM configuration" >&2; exit 1; }')
+    return "\n".join(lines)
+
+
+def set_autologin(dom, user):
+    """Makes `user` the account the display manager logs in automatically, from its next start."""
+    result = subprocess.run(ssh_command(dom) + ["--", "sudo", "sh", "-s"],
+                            input=autologin_script(user), text=True)
+    if result.returncode != 0:
+        fail(f"Couldn't set the automatic login to {user}")
+
+
+def graphical_session_user(dom):
+    """The user whose desktop session is active on the guest's screen, if any."""
+    script = ("for s in $(loginctl list-sessions --no-legend | awk '{print $1}'); do "
+              "loginctl show-session \"$s\" -p Seat -p Type -p State -p Name; echo; done")
+    result = subprocess.run(ssh_command(dom) + ["--", script], capture_output=True, text=True)
+    # Each session as its properties, one "Key=value" a line, sessions apart by a blank line:
+    # loginctl lists them in an order of its own, whatever order they are asked for in.
+    for block in result.stdout.split("\n\n"):
+        session = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
+        if (session.get("Seat") == "seat0" and session.get("Type") in ("x11", "wayland")
+                and session.get("State") == "active"):
+            return session.get("Name")
+    return None
+
+
+def cmd_login(conn, args):
+    """Logs the guest's desktop in as the account, through the display manager's automatic login,
+    so that no password is typed: it ends the session on the screen, without asking."""
+    dom = domain(conn, args.guest)
+    require_running(dom)
+    account(args.account)
+    set_autologin(dom, args.account)
+    if subprocess.run(ssh_command(dom) + ["--", "sudo", "systemctl", "restart",
+                                          "display-manager"]).returncode != 0:
+        fail("Couldn't restart the display manager")
+    deadline = time.monotonic() + LOGIN_TIMEOUT
+    while time.monotonic() < deadline:
+        time.sleep(3)
+        if graphical_session_user(dom) == args.account:
+            # The desktop draws a little after the session is there.
+            time.sleep(5)
+            print(f"Logged in as {args.account}")
+            return
+    fail(f"{args.account} wasn't logged in within {LOGIN_TIMEOUT} s")
+
+
+def cmd_password(conn, args):
+    """Types the account's test password from vms/accounts.toml where the guest's keyboard focus
+    is, such as into a password dialog, without showing it. Claude doesn't run this: the user
+    does, or a script the user starts (issue 192)."""
+    dom = domain(conn, args.guest)
+    require_running(dom)
+    password = account(args.account)["password"]
+    for char in password:
+        press(dom, key_codes(char))
+    if args.enter:
+        press(dom, ["ret"])
+    print(f"Typed the password of {args.account}")
 
 
 # Sticks
@@ -532,12 +651,21 @@ def main():
     command("type", cmd_type, "Type the text, on a US keyboard layout", (["text"], {}))
     command("key", cmd_key, "Press keys, such as ctrl+alt+t or enter, one combination after "
             "another", (["keys"], {"nargs": "+"}))
+    as_user = (["--as"], {"dest": "user", "metavar": "ACCOUNT",
+                          "help": "an account in vms/accounts.toml; the guest's SSH user if "
+                                  "not given"})
     command("run", cmd_run, "Run a command in the guest over SSH, with its exit code",
-            (["command"], {"nargs": argparse.REMAINDER}))
-    command("launch", cmd_launch, "Start a program in the guest's desktop, where its window "
-            "appears", (["command"], {"nargs": argparse.REMAINDER}))
-    command("copy", cmd_copy,"Copy a file into the guest over SSH",
-            (["file"], {}), (["to"], {"nargs": "?", "default": "."}))
+            as_user, (["command"], {"nargs": argparse.REMAINDER}))
+    command("launch", cmd_launch, "Start a program in the desktop of the account logged in, "
+            "where its window appears", as_user, (["command"], {"nargs": argparse.REMAINDER}))
+    command("copy", cmd_copy, "Copy a file into the guest over SSH",
+            as_user, (["file"], {}), (["to"], {"nargs": "?", "default": "."}))
+    command("login", cmd_login, "Log the desktop in as an account in vms/accounts.toml, through "
+            "the automatic login, ending the session that is open",
+            (["account"], {}))
+    command("password", cmd_password, "Type an account's test password where the focus is "
+            "(for the user and scripts; Claude doesn't run it)",
+            (["account"], {}), (["--enter"], {"action": "store_true"}))
     command("wait-ssh", cmd_wait_ssh, "Wait until the guest answers on SSH",
             (["--timeout"], {"type": int, "default": 300}))
     command("plug", cmd_plug, "Plug a stick image into the guest",

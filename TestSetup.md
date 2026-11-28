@@ -70,14 +70,14 @@ There are three VMs, each with the desktop its distribution ships: Linux Mint 22
 
 **Each guest is defined** by its file in `vms/`, such as `vms/ubuntu-26.04.xml`, which `vms/driver.py define` turns into a libvirt guest with an empty 25 GB disk. The disks, the installers' ISOs and the stick images are kept in `~/.local/share/libvirt/images/`. A guest uses BIOS rather than UEFI, because libvirt can't take an internal snapshot of a guest with UEFI firmware, and an internal snapshot of the running guest lets a revert return straight to a desktop that is logged in. **Each guest has** the same settings, so that the driver needs nothing per guest but its name and the commands it runs:
 
-- automatic login for the test user, so that the desktop is there after a revert;
+- the accounts in `vms/accounts.toml`, `tester` (administrator) and `standard`, with known test passwords, made by `vms/setup.py`, and automatic login for `tester`, so that the desktop is there after a revert;
 - OpenSSH, with the host's key;
 - VNC graphics, listening only on the host, so that the user can watch and type in virt-manager, at a fixed resolution of 1280×800, so that screenshots can be compared between runs;
 - a USB tablet as pointer, so that clicks land on exact coordinates;
 - a USB 3 (`qemu-xhci`) controller, for plugging in sticks;
 - a snapshot named `clean`, taken once the guest is set up.
 
-The guests are installed by hand, with the driver doing the clicking and typing, and the user typing the test user's password; DevEnvSetup.md describes it. Building them from scripts is an idea for later (issue 170).
+The guests are installed by hand, with the driver doing the clicking and typing and the user typing `tester`'s test password, and then set up by `vms/setup.py`; DevEnvSetup.md describes it. Building them from scripts is an idea for later (issue 170).
 
 ## The driver
 

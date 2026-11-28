@@ -116,7 +116,7 @@ Each test VM is a guest in libvirt's user session on the host, defined by its fi
 | `mint-22.3` | Linux Mint 22.3, Cinnamon on X11 | `127.0.0.1:2602` | `127.0.0.1:5962` |
 | `fedora-45` | Fedora 45 Workstation, GNOME on Wayland | `127.0.0.1:2605` | `127.0.0.1:5965` |
 
-All were installed and updated on 2026-11-25. All have 4 CPUs, 4 GB of memory and a 25 GB disk (`~/.local/share/libvirt/images/babawus-<name>.qcow2`), BIOS, and a 1280×800 screen. Their user is `tester`, logged in automatically, with passwordless `sudo`, the host's SSH key and a US keyboard layout. The screen never blanks, locks or sleeps, and a stick that is plugged in is mounted without a file manager window opening. Their `clean` snapshot is running, logged in, with nothing open. To watch one, or type a password into it:
+All were installed and updated on 2026-11-25. All have 4 CPUs, 4 GB of memory and a 25 GB disk (`~/.local/share/libvirt/images/babawus-<name>.qcow2`), BIOS, and a 1280×800 screen. Each has the two accounts in `vms/accounts.toml`, with its test password: `tester`, an administrator with `sudo` that asks for no password, logged in automatically, and `standard`, without administrator rights. Both have the host's SSH key, and the keyboard layout is US. The screen never blanks, locks or sleeps, and a stick that is plugged in is mounted without a file manager window opening. Their `clean` snapshot is running, logged in as `tester`, with nothing open. To watch one:
 
 ```bash
 virt-manager --connect qemu:///session --show-domain-console babawus-<name>
@@ -141,6 +141,8 @@ This is what the driver does underneath, so that a guest can be reasoned about, 
 
 An image keeps what the guest wrote to it, so the same image gives the same stick next time. Copy one before a test that changes it, so that the original stays as it was: `cp --sparse=always <image> <copy>`. Don't plug the same image into two guests at once, and don't mount it on the host while a guest has it: both sides would write to it at once, and the file system on it would be damaged.
 
+**Accounts.** `vms/accounts.toml` lists the accounts every guest has, with their test passwords, and `vms/setup.py` makes a guest have exactly those (issue 192). Commands go over SSH as `tester` unless `--as standard` is given to `run`, `launch` or `copy`, and no password is needed for either. `vms/driver.py login <name> standard` logs the desktop in as `standard`: it changes the display manager's automatic login (GDM's `custom.conf`, LightDM's `lightdm.conf`) and restarts it, so the session on the screen ends without asking and nothing is typed at a login screen; `login <name> tester` goes back. Where a guest asks for a password, such as for Ext4 or `standard`'s `sudo`, `vms/driver.py password <name> <account>` types it from the file. Claude never runs that one, nor types a password itself; the user does, or a script the user starts (CLAUDE.md).
+
 **Real sticks.** For hardware steps, such as speed or pulling out a stick during a backup, a real stick is passed through from the host. `vms/driver.py sticks` lists the USB sticks on the host by serial number, `vms/driver.py pass <name> <serial>` hands that stick's USB device to the guest, and `vms/driver.py unpass <name>` gives it back. While the guest has it, the host doesn't see it. Only one real stick, and one guest, at a time. It needs the udev rule below, since QEMU runs as the user and must open the stick's USB device.
 
 ### Making a guest
@@ -150,37 +152,19 @@ All three guests were made this way (T-126, T-127, T-124). Each guest gets the n
 1. **Install libvirt (You, once).** On Ubuntu 26.04 the host already had libvirt, QEMU and `python3-libvirt`; otherwise install `qemu-system-x86 libvirt-daemon-system virt-manager python3-libvirt`. Nothing more is needed for the user session, apart from membership of the `kvm` group.
 2. **Download the installer (Claude).** The ISO goes into `~/.local/share/libvirt/images/`, checked against the distribution's SHA-256 list.
 3. **Define and start the guest (Claude).** `vms/driver.py define ubuntu-26.04`, then `vms/driver.py start ubuntu-26.04`. The guest boots the installer from the ISO, since its disk is empty.
-4. **Install (Claude, and You for the password).** Claude clicks and types through the installer with the driver: English, US keyboard, no extra codecs or proprietary software, erase the (virtual) disk, no encryption or LVM, name "Tester", user `tester`, logging in automatically. You type the password in virt-manager. Restart, `vms/driver.py eject <name>`, and press Enter when asked to remove the medium. Claude goes through the welcome screens: on Ubuntu it skips Ubuntu Pro and leaves location and reports off; on Mint it unticks "Show this dialog at startup". On Mint the installer takes about ten seconds to appear after its icon is double-clicked. Where the distributions differ:
+4. **Install (Claude, and You for the password).** Claude clicks and types through the installer with the driver: English, US keyboard, no extra codecs or proprietary software, erase the (virtual) disk, no encryption or LVM, name "Tester", user `tester`, logging in automatically. For the password, you type `tester`'s from `vms/accounts.toml` in virt-manager, or run `vms/driver.py password <name> tester` while the field has the focus. Restart, `vms/driver.py eject <name>`, and press Enter when asked to remove the medium. Claude goes through the welcome screens: on Ubuntu it skips Ubuntu Pro and leaves location and reports off; on Mint it unticks "Show this dialog at startup". On Mint the installer takes about ten seconds to appear after its icon is double-clicked. Where the distributions differ:
 
-   - **Fedora 45** asks for the language in its own language: search the list for "English (United States)". Set the host name with "edit" on the review page. Fedora makes the user at the first boot, in GNOME's setup: location services off, Copenhagen, no third-party repositories, then "Tester" and the password. Its SSH server is installed but off, and GNOME's setup logs in only that once, so Claude starts `sshd` instead of installing it, and turns on automatic login (step 5).
+   - **Fedora 45** asks for the language in its own language: search the list for "English (United States)". Set the host name with "edit" on the review page. Fedora makes the user at the first boot, in GNOME's setup: location services off, Copenhagen, no third-party repositories, then "Tester" and `tester`'s password, typed as above. Its SSH server is installed but off, and GNOME's setup logs in only that once, so Claude starts `sshd` instead of installing it, and turns on automatic login (step 5).
    - **Eject the ISO only once the guest asks to remove the medium, or has booted from its disk.** Ejecting it while Fedora's live system was still running made its restart hang, and the guest had to be turned off. The disk comes first in the boot order, so a guest that restarts with the ISO still in boots its installed system anyway.
-5. **SSH and sudo (Claude, and You for the password).** In a terminal in the guest (on GNOME, Fedora doesn't open one with Ctrl+Alt+T, so Claude finds it in the overview's search), Claude puts the host's public key into `~/.ssh/authorized_keys` and runs `sudo apt-get install -y openssh-server`, or on Fedora `restorecon -R ~/.ssh && sudo systemctl enable --now sshd`, and you type the password. Then Claude runs, in the same terminal, while `sudo` still remembers the password:
+5. **SSH and sudo (Claude, and You for the password).** In a terminal in the guest (on GNOME, Fedora doesn't open one with Ctrl+Alt+T, so Claude finds it in the overview's search), Claude puts the host's public key into `~/.ssh/authorized_keys` and runs `sudo apt-get install -y openssh-server`, or on Fedora `restorecon -R ~/.ssh && sudo systemctl enable --now sshd`, and you type `tester`'s password, or run `vms/driver.py password <name> tester --enter`. Then Claude runs, in the same terminal, while `sudo` still remembers the password:
 
 ```bash
 echo 'tester ALL=(ALL) NOPASSWD:ALL' | sudo tee /etc/sudoers.d/tester && sudo chmod 440 /etc/sudoers.d/tester && sudo visudo -c
 ```
 
-   On Fedora, Claude then turns on automatic login over SSH, by adding `AutomaticLoginEnable=True` and `AutomaticLogin=tester` under `[daemon]` in `/etc/gdm/custom.conf`; the other installers set it themselves.
+   `vms/setup.py`, in step 6, needs this `sudo` without a password, and turns on Fedora's automatic login, which its installer doesn't.
 
-6. **Updates and settings (Claude).** Over SSH: `sudo apt-get update && sudo apt-get -y full-upgrade`, or on Fedora `sudo dnf -y upgrade`, and reboot. Then stop the screen from blanking, locking and sleeping, so that screenshots stay readable and the driver isn't locked out, and stop the file manager from opening a window for every stick, which can keep a stick busy (see "Discoveries"). On GNOME:
-
-```bash
-export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus
-gsettings set org.gnome.desktop.session idle-delay 0
-gsettings set org.gnome.desktop.screensaver lock-enabled false
-gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type nothing
-gsettings set org.gnome.desktop.media-handling automount-open false
-```
-
-On Cinnamon:
-
-```bash
-export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus
-gsettings set org.cinnamon.desktop.session idle-delay 0
-gsettings set org.cinnamon.desktop.screensaver lock-enabled false
-gsettings set org.cinnamon.settings-daemon.plugins.power sleep-display-ac 0
-gsettings set org.cinnamon.desktop.media-handling automount-open false
-```
+6. **Updates and settings (Claude).** Over SSH: `sudo apt-get update && sudo apt-get -y full-upgrade`, or on Fedora `sudo dnf -y upgrade`, and reboot. Then `vms/setup.py <name>`, the step all guests share (T-167): it makes the accounts in `vms/accounts.toml`, gives them the host's SSH key, keeps their first login free of welcome screens, sets the desktop's defaults for every account (the screen never blanks, locks or sleeps, so that screenshots stay readable and the driver isn't locked out; the file manager opens no window for every stick, which can keep a stick busy, see "Discoveries"), and logs `tester` in automatically. It can be run again at any time.
 
 7. **Snapshot (Claude).** With the desktop logged in and nothing open: `vms/driver.py snapshot <name> clean`.
 
@@ -346,6 +330,7 @@ Flushing in chunks costs nothing measurable. Copying 256 MiB to exFAT, twice for
 These settings are fine for a disposable test VM, and wrong for a computer that matters:
 
 - `tester` can run anything as root without a password, and so can anything the driver runs in the guest.
+- The accounts' passwords are in `vms/accounts.toml`, in a public repository, so that scripts can log in and answer a password prompt. Never use them anywhere else.
 - SSH still accepts passwords. It listens only on the host's `127.0.0.1`, through QEMU's forward; set `PasswordAuthentication no` if a guest ever becomes reachable from outside the host.
 - The guests hold no GitHub token or other secret; keep it that way.
 

@@ -1,0 +1,23 @@
+# The accounts on every test VM, with their test passwords (T-167, issue 192). vms/setup.py makes
+# each guest have exactly these accounts, and vms/driver.py logs in as one ("login") and types its
+# password where a guest asks for it ("password").
+#
+# The passwords are known on purpose: they let scripts log in and answer a password prompt, so
+# that tests need no hands. The guests only listen on the host's 127.0.0.1, so a known password
+# exposes nothing beyond the host. Never use them anywhere else. Claude never types them into a
+# guest itself; the scripts do, when the user runs them (CLAUDE.md).
+#
+# The first administrator is the one logged in automatically in the clean snapshot.
+
+[tester]
+name = "Tester"
+password = "rto0lf55knz8"
+# In the administrators' group (sudo, or wheel on Fedora), with sudo that asks for no password, so
+# that commands over SSH need none either.
+administrator = true
+
+[standard]
+name = "Standard"
+password = "fx23ltzeyifx"
+# Not an administrator: Babawus greys out Ext4 for this account, and it has no sudo.
+administrator = false
