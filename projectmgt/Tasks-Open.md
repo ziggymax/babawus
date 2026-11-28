@@ -24,7 +24,6 @@ Babawus 1.2.0 is released (T-146), for Linux Mint, Ubuntu and Fedora. Next is re
 
 | ID | Task | Status | Source |
 | --- | --- | --- | --- |
-| T-170 | Build the Fedora 45 guest from scratch the same way, with kickstart | Todo | Issue 192 |
 | T-171 | Build the Linux Mint 22.3 guest from scratch the same way, with preseed, and the fewest clicks through the driver that its installer allows | Todo | Issue 192 |
 | T-172 | Give Babawus's widgets accessible names, so that a test, and a screen reader, can find each of them in every language | Todo | Issue 192 |
 | T-173 | Write the release test suite in `vms/`, which drives Babawus through AT-SPI in each guest and reports each step of the release checklist it covers; mark those steps in ReleaseChecklist.md, and change "A release, step by step" in TestSetup.md to run it | Todo | Issue 192 |
