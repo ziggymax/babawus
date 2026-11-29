@@ -8,6 +8,7 @@ mod log_window;
 mod restore_window;
 mod scroll;
 mod setup_page;
+mod widget_id;
 mod window;
 mod wrap;
 
@@ -37,6 +38,9 @@ fn main() -> glib::ExitCode {
     let (debugging, problems) = debug::take(&mut args);
     for problem in problems {
         eprintln!("Babawus: {problem}");
+    }
+    if debugging.on(debug::Topic::Ids) {
+        widget_id::turn_on();
     }
     window::set_debug(debugging);
     // With `--checklastbackup`, Babawus only opens if the last backup is too long ago, and then
@@ -93,7 +97,7 @@ fn activate(app: &Application, lock: &Rc<RefCell<Option<ComputerLock>>>) {
         window.present();
         return;
     }
-    follow_dark_style_at_start();
+    follow_dark_style();
     let username = glib::user_name();
     let username = username.to_string_lossy();
     let lock_file = platform::computer_lock_file();
@@ -124,6 +128,8 @@ fn show_reminder(app: &Application, days: i64, lock: &Rc<RefCell<Option<Computer
     let not_now = Button::with_label(Text::ReminderNotNow.get(language));
     let back_up = Button::with_label(Text::ReminderBackUp.get(language));
     back_up.add_css_class("suggested-action");
+    widget_id::set(&not_now, "reminder-not-now");
+    widget_id::set(&back_up, "reminder-back-up");
     let window = message_window(
         app,
         Text::WindowTitle.get(language),
@@ -153,6 +159,7 @@ fn show_already_open(app: &Application, user: &str) {
     let message = Text::AlreadyOpen.fill(language, &[("user", user)]);
     let ok = Button::with_label(Text::Ok.get(language));
     ok.add_css_class("suggested-action");
+    widget_id::set(&ok, "already-open-ok");
     let window = message_window(
         app,
         Text::WindowTitle.get(language),
@@ -176,6 +183,7 @@ fn show_no_english(app: &Application, reason: &str) {
     }
     let close = Button::with_label("Close");
     close.add_css_class("suggested-action");
+    widget_id::set(&close, "no-english-close");
     let detail = format!(
         "Its English language file is missing or damaged, so it has no texts to show. \
          Installing Babawus again puts the file back.\n\n{reason}"
@@ -208,6 +216,8 @@ fn message_window(
         .wrap(true)
         .xalign(0.0)
         .build();
+    widget_id::set(&heading, "message-heading");
+    widget_id::set(&detail, "message-detail");
     let row = GtkBox::new(Orientation::Horizontal, 8);
     row.set_halign(Align::End);
     for button in buttons {
@@ -227,33 +237,51 @@ fn message_window(
     content.set_margin_end(MARGIN);
     content.append(&logo);
     content.append(&texts);
-    ApplicationWindow::builder()
+    let window = ApplicationWindow::builder()
         .application(app)
         .title(title)
         .default_width(480)
         .resizable(false)
         .child(&content)
-        .build()
+        .build();
+    widget_id::set(&window, "message-window");
+    window
 }
 
-/// Makes the desktop's dark style apply from the start. GTK 4.22, on Ubuntu 26.04, knows at
-/// start that the style is dark, but draws its theme light until the style changes; GTK 4.24,
-/// on Fedora 45, draws it dark at once (issue 191). Setting a value of Babawus's own, and then
-/// handing the setting back to the desktop, is such a change, and leaves Babawus following the
-/// desktop's style as before. GTK before 4.20 has no such setting, and nothing is done.
-fn follow_dark_style_at_start() {
+/// Makes Babawus dark while the desktop's style is dark, from the start and when the style
+/// changes while Babawus is open. GTK 4.22, on Ubuntu 26.04, knows the style but draws its
+/// theme light at start, and loads Ubuntu's theme again without its resources, so that the
+/// window loses its background, when the style changes or when Babawus sets the style itself
+/// (issues 191, 193). Asking for the theme's dark variant, as programs did before GTK had the
+/// style, loads the theme properly, so that is kept the same as the style.
+///
+/// Nothing is done on GTK 4.24, on Fedora 45, which follows the style by itself, and where
+/// asking for the dark variant sets the style for good, so that Babawus would stay dark when
+/// the desktop turns light. Nor on GTK before 4.20, which has no such setting: there a dark
+/// theme has a name of its own. GTK 4.20 wasn't tried, and is treated as 4.22.
+fn follow_dark_style() {
     const SCHEME: &str = "gtk-interface-color-scheme";
-    let Some(settings) = gtk4::Settings::default() else {
-        return;
-    };
-    let Some(spec) = settings.find_property(SCHEME) else {
-        return;
-    };
-    let default = spec.default_value();
-    let number = |value: &glib::Value| glib::EnumValue::from_value(value).map(|(_, v)| v.value());
-    if number(&settings.property_value(SCHEME)) == number(default) {
+    /// The first GTK 4 that follows the style by itself.
+    const FOLLOWS_BY_ITSELF: u32 = 24;
+    if gtk4::minor_version() >= FOLLOWS_BY_ITSELF {
         return;
     }
-    settings.set_property_from_value(SCHEME, default);
-    settings.reset_property(SCHEME);
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let Some(settings) = gtk4::Settings::default() else {
+            return;
+        };
+        if settings.find_property(SCHEME).is_none() {
+            return;
+        }
+        let follow = |settings: &gtk4::Settings| {
+            let dark = glib::EnumValue::from_value(&settings.property_value(SCHEME))
+                .is_some_and(|(_, value)| value.nick() == "dark");
+            if settings.is_gtk_application_prefer_dark_theme() != dark {
+                settings.set_gtk_application_prefer_dark_theme(dark);
+            }
+        };
+        follow(&settings);
+        settings.connect_notify_local(Some(SCHEME), move |settings, _| follow(settings));
+    });
 }

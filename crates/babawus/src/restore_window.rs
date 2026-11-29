@@ -15,6 +15,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
+use crate::widget_id;
 use babawus_core::choose_screen::Totals;
 use babawus_core::fs::{FileKind, RealFs};
 use babawus_core::language::Language;
@@ -321,6 +322,26 @@ impl RestoreWindow {
             .default_height(HEIGHT)
             .child(&page)
             .build();
+        widget_id::set(&window, "restore-window");
+        widget_id::set(&heading, "restore-heading");
+        widget_id::set(&intro, "restore-intro");
+        widget_id::set(&versions_heading, "restore-versions-heading");
+        widget_id::set(&versions_hint, "restore-versions-hint");
+        widget_id::set(&versions, "restore-versions");
+        widget_id::set(&counting, "restore-counting");
+        widget_id::set(&totals, "restore-totals");
+        widget_id::set(&back_in_place, "restore-back-in-place");
+        widget_id::set(&into_folder, "restore-into-folder");
+        widget_id::set(&folder, "restore-folder");
+        widget_id::set(&choose, "restore-choose-folder");
+        widget_id::set(&folder_note, "restore-folder-note");
+        widget_id::set(&progress_text, "restore-progress-text");
+        widget_id::set(&progress, "restore-progress");
+        widget_id::set(&cancel, "restore-cancel");
+        widget_id::set(&result, "restore-result");
+        widget_id::set(&details, "restore-details");
+        widget_id::set(&open_folder, "restore-open-folder");
+        widget_id::set(&restore, "restore-restore");
         let backup = Backup {
             medium: &RealFs,
             root,
@@ -686,6 +707,10 @@ impl RestoreWindow {
             content.append(&note);
             let expander = TreeExpander::new();
             expander.set_child(Some(&content));
+            widget_id::set(&check, "restore-row-check");
+            widget_id::set(&name, "restore-row-name");
+            widget_id::set(&note, "restore-row-note");
+            widget_id::set(&expander, "restore-row");
             item.set_child(Some(&expander));
             let row = Rc::new(RowWidgets {
                 check: check.clone(),
@@ -767,6 +792,7 @@ impl RestoreWindow {
         selection.set_selected(gtk4::INVALID_LIST_POSITION);
         let open = self.open_folders();
         let view = ListView::new(Some(selection), Some(factory));
+        widget_id::set(&view, "restore-tree");
         self.tree_scroll.set_child(Some(&view));
         // Folders that were open stay open, after a restore or a change of language. Opening a
         // folder adds its rows right after it, so one pass down the list reaches folders inside
@@ -826,6 +852,7 @@ impl RestoreWindow {
             .map(|version| version.copy.clone());
         for version in versions {
             let button = CheckButton::with_label(&version_text(&version, local_clock, language));
+            widget_id::set(&button, "restore-version");
             button.set_tooltip_text(Some(Text::RestoreVersionTooltip.get(language)));
             button.set_sensitive(!row.left_out_above);
             button.set_group(Some(&self.version_group));

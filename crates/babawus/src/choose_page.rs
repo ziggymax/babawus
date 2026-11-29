@@ -30,6 +30,7 @@ use gtk4::{
 };
 
 use crate::icons;
+use crate::widget_id;
 
 const MARGIN: i32 = 32;
 const SPACING: i32 = 12;
@@ -245,6 +246,19 @@ impl ChoosePage {
         bottom.set_margin_end(MARGIN);
         bottom.append(&Separator::new(Orientation::Horizontal));
         bottom.append(&buttons);
+        widget_id::set(&title, "choose-title");
+        widget_id::set(&intro, "choose-intro");
+        widget_id::set(&hidden, "choose-hidden");
+        widget_id::set(&counting, "choose-counting");
+        widget_id::set(&totals, "choose-totals");
+        widget_id::set(&warning, "choose-warning");
+        widget_id::set(&patterns_section, "choose-patterns");
+        widget_id::set(&patterns_detail, "choose-patterns-detail");
+        widget_id::set(&pattern_entry, "choose-pattern-entry");
+        widget_id::set(&pattern_add, "choose-pattern-add");
+        widget_id::set(&pattern_problem, "choose-pattern-problem");
+        widget_id::set(&done, "choose-done");
+        widget_id::set(&cancel, "choose-cancel");
         let root = Box::new(Orientation::Vertical, 0);
         root.append(&page);
         root.append(&bottom);
@@ -451,6 +465,10 @@ impl ChoosePage {
             content.append(&note);
             let expander = TreeExpander::new();
             expander.set_child(Some(&content));
+            widget_id::set(&check, "choose-row-check");
+            widget_id::set(&name, "choose-row-name");
+            widget_id::set(&note, "choose-row-note");
+            widget_id::set(&expander, "choose-row");
             item.set_child(Some(&expander));
             let row = Rc::new(RowWidgets {
                 check: check.clone(),
@@ -506,6 +524,7 @@ impl ChoosePage {
             *row.entry.borrow_mut() = Some(entry);
         });
         let view = ListView::new(Some(NoSelection::new(Some(tree.clone()))), Some(factory));
+        widget_id::set(&view, "choose-tree");
         self.tree_scroll.set_child(Some(&view));
         match open {
             None => {
@@ -555,6 +574,8 @@ impl ChoosePage {
             text.set_label(&pattern);
             text.set_hexpand(true);
             let remove = Button::with_label(Text::ChoosePatternRemove.get(language));
+            widget_id::set(&text, "choose-pattern");
+            widget_id::set(&remove, "choose-pattern-remove");
             let weak = Rc::downgrade(&self.shared);
             remove.connect_clicked(move |_| {
                 let Some(shared) = weak.upgrade() else { return };

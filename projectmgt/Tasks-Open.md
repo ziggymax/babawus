@@ -24,7 +24,6 @@ Babawus 1.2.0 is released (T-146), for Linux Mint, Ubuntu and Fedora. Next is re
 
 | ID | Task | Status | Source |
 | --- | --- | --- | --- |
-| T-172 | Give Babawus's widgets accessible names, so that a test, and a screen reader, can find each of them in every language | Todo | Issue 192 |
 | T-173 | Write the release test suite in `vms/`, which drives Babawus through AT-SPI in each guest and reports each step of the release checklist it covers; mark those steps in ReleaseChecklist.md, and change "A release, step by step" in TestSetup.md to run it | Todo | Issue 192 |
 | T-176 | Explain in the user guide, in general terms, how several versions of a file are kept | Todo | The user, 2026-11-29 |
 | T-152 | Raise the version to 1.2.1, with its entry in the metainfo's `<releases>` for the planned day; the update step of ReleaseChecklist.md then raises the version from `1.2.1` to `1.2.2` | Todo | Issue 182 |
@@ -50,5 +49,6 @@ Problems seen once and not since. Each is closed if it can't be made to happen a
 
 | ID | Task | Status | Source |
 | --- | --- | --- | --- |
+| T-177 | Give Babawus's widgets accessible names in every language, so that a screen reader can say what each of them is: the buttons with only an icon, the entry fields, the lists and the marks. Left out of T-172 | Todo | Issue 192 |
 | T-027 | A "check this medium" function, for example using stored checksums | Todo | Requirements: "Not in Babawus yet" |
 | T-028 | Detect moved files, to avoid storing them twice. An APT repository, so that updates arrive through the Update Manager, could come at the same time | Todo | Requirements: "Not in Babawus yet", "Packaging" |

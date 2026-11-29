@@ -54,6 +54,7 @@ use crate::info_page::InfoPage;
 use crate::log_window::LogWindow;
 use crate::restore_window::RestoreWindow;
 use crate::setup_page::{Instead, SetupEvent, SetupPage};
+use crate::widget_id;
 
 const MARGIN: i32 = 24;
 const SPACING: i32 = 12;
@@ -437,6 +438,11 @@ pub fn show(app: &Application) {
         .child(&screens)
         .build();
 
+    widget_id::set(&window, "main-window");
+    widget_id::set(&title, "main-title");
+    widget_id::set(&advanced_marker, "advanced-marker");
+    widget_id::set(&menu, "menu");
+    widget_id::set(&list, "sticks");
     let this_window = Rc::new(Window {
         window,
         screens,
@@ -620,6 +626,7 @@ fn details_widgets() -> (DetailsWidgets, Overlay) {
     for action in Action::ALL {
         let button = Button::builder().halign(Align::Start).build();
         actions.append(&button);
+        widget_id::set(&button, action_id(action));
         buttons.insert(action, button);
     }
     let buttons_line = Separator::new(Orientation::Horizontal);
@@ -683,6 +690,19 @@ fn details_widgets() -> (DetailsWidgets, Overlay) {
     let overlay = Overlay::builder().child(&pane).build();
     overlay.add_overlay(&logo);
 
+    widget_id::set(&title, "stick-title");
+    widget_id::set(&about, "stick-about");
+    widget_id::set(&mark, "stick-mark");
+    widget_id::set(&spinner, "stick-spinner");
+    widget_id::set(&status, "stick-status");
+    widget_id::set(&last_backup, "stick-last-backup");
+    widget_id::set(&skipped, "stick-skipped-mark");
+    widget_id::set(&explanation, "stick-explanation");
+    widget_id::set(&notice, "stick-notice");
+    widget_id::set(&plug_in, "plug-in");
+    widget_id::set(&empty_advice, "plug-in-advice");
+    widget_id::set(&empty_notice, "plug-in-notice");
+    widget_id::set(&logo, "logo");
     let widgets = DetailsWidgets {
         pages,
         plug_in,
@@ -2800,6 +2820,17 @@ enum AfterLeaving {
     AdvancedOff,
 }
 
+/// The ID a test finds a stick's action button by (T-172).
+fn action_id(action: Action) -> &'static str {
+    match action {
+        Action::ShowHistory => "stick-show-history",
+        Action::WhatsBackedUp => "stick-whats-backed-up",
+        Action::Restore => "stick-restore",
+        Action::Prepare => "stick-prepare",
+        Action::ChangeSetup => "stick-change-setup",
+    }
+}
+
 /// A row of action buttons that wraps like words onto centred lines when it runs out of room.
 fn action_row() -> Box {
     let row = Box::new(Orientation::Horizontal, 0);
@@ -2854,6 +2885,11 @@ fn new_row(object_path: &str) -> RowWidgets {
     let row = ListBoxRow::builder().child(&content).build();
     row.add_css_class("babawus-stick-row");
     row.set_widget_name(object_path);
+    widget_id::set(&row, "stick-row");
+    widget_id::set(&label, "stick-row-label");
+    widget_id::set(&spinner, "stick-row-spinner");
+    widget_id::set(&eject, "stick-row-eject");
+    widget_id::set(&start_backup, "stick-row-start-backup");
     RowWidgets {
         row,
         stick,

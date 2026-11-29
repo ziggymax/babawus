@@ -19,6 +19,7 @@ use gtk4::{
 };
 
 use crate::icons;
+use crate::widget_id;
 
 const MARGIN: i32 = 32;
 const SPACING: i32 = 12;
@@ -138,6 +139,15 @@ impl InfoPage {
 
         let back = Button::new();
         back.set_halign(Align::Start);
+        widget_id::set(&title, "info-title");
+        widget_id::set(&heading, "info-heading");
+        widget_id::set(&spinner, "info-spinner");
+        widget_id::set(&loading_text, "info-loading");
+        widget_id::set(&intro, "info-intro");
+        widget_id::set(&list, "info-list");
+        widget_id::set(&left_out_heading, "info-left-out-heading");
+        widget_id::set(&left_out, "info-left-out");
+        widget_id::set(&back, "info-back");
         // Back stays in view while the rest scrolls.
         let bottom = Box::builder()
             .orientation(Orientation::Vertical)
