@@ -121,7 +121,17 @@ Claude uses the driver to drive the window in every guest, and the smoke test us
 
 The tools and the rule come only after Babawus has been tried, so that they can't hide a dependency missing from a package, and the `clean` snapshot has neither, so that the checklist runs with no rights a user wouldn't have (issue 170). It takes the packages from `target/containers/packages/`, where `containers/package.sh` leaves them, or from the folder given with `--packages`. Each guest is left running as the test left it, and its log and screenshot go to `target/smoke/`. The three guests take about 3 minutes.
 
-**`--debug`** lets a test ask Babawus what it sees, rather than compare screenshots, which differ between desktops. `babawus --debug=sticks` prints a line to standard error each time the start screen reads the list of sticks, such as `Babawus debug sticks: listed "SMOKE"`. More topics can be added to the same option, as a comma-separated list; an unknown topic is reported and ignored. It is for testing, so the Help and the README don't mention it (issue 170).
+**`--debug`** lets a test ask Babawus what it sees, rather than compare screenshots, which differ between desktops. `babawus --debug=sticks` prints a line to standard error each time the start screen reads the list of sticks, such as `Babawus debug sticks: listed "SMOKE"`. Topics are given as a comma-separated list; an unknown topic is reported and ignored. It is for testing, so the Help and the README don't mention it (issue 170).
+
+**`--debug=ids`** lets a test find Babawus's widgets whatever the language (T-172, issue 192). Each widget a test may need then carries a fixed ID as its accessible description, which a program in the guest reads through AT-SPI, the accessibility interface, with Python's `gi.repository.Atspi`, which all three guests have: `stick-row` for a stick's row in the list, `stick-row-start-backup` for its button, `backup-verdict` for how a backup ended. The IDs are in the code where each widget is made, as `widget_id::set(&widget, "…")`, and begin with their screen or window: `main-`, `stick-`, `plug-in`, `backup-`, `info-`, `format-`, `setup-`, `choose-`, `restore-`, `help-`, `log-`, `reminder-`, `message-`. What a test needs to know:
+
+- **Only what is showing is there.** AT-SPI lists a widget while it is shown, so a hidden button isn't found, which is also how a test sees that it is hidden.
+- **Widgets of one kind share an ID**, such as the rows of the list of sticks, the lines of a tree, or the "Remove" buttons. A test tells them apart by their texts, or their order.
+- **The menu button's ID is on two widgets**, the button and the one inside it that GTK makes; the inner one is the one that can be pressed.
+- **What GTK makes itself has no ID:** the menu's entries, and the questions, the About window and the folder chooser, which a test finds by their role and the order of their buttons.
+- **A widget is pressed** through its first action in AT-SPI, and a row is selected through its list's selection, so a test needs no coordinates.
+
+Without `ids`, no widget has such a description, since a screen reader reads a description out. AT-SPI also has an "accessible ID", which isn't read out, but the GTK 4.14 of Linux Mint 22 doesn't give it.
 
 **The release checklist** is run on each distribution's VM. Claude drives the window through the driver, GNOME on Wayland included, and checks the rest over SSH. The user does what needs hands, such as pulling out a real stick, and types passwords (issue 170).
 

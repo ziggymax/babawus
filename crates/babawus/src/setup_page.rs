@@ -19,6 +19,7 @@ use gtk4::{
 };
 
 use crate::icons;
+use crate::widget_id;
 
 const MARGIN: i32 = 32;
 const SPACING: i32 = 12;
@@ -179,6 +180,22 @@ impl SetupPage {
         let buttons = Box::new(Orientation::Horizontal, 8);
         buttons.append(&save);
         buttons.append(&back);
+        widget_id::set(&title, "setup-title");
+        widget_id::set(&heading, "setup-heading");
+        widget_id::set(&spinner, "setup-spinner");
+        widget_id::set(&loading_text, "setup-loading");
+        widget_id::set(&message, "setup-message");
+        widget_id::set(&start_new, "setup-start-new");
+        widget_id::set(&banner, "setup-banner");
+        widget_id::set(&here_heading, "setup-here-heading");
+        widget_id::set(&here_text, "setup-here");
+        widget_id::set(&choose, "setup-choose");
+        widget_id::set(&entries_heading, "setup-entries-heading");
+        widget_id::set(&entries, "setup-entries");
+        widget_id::set(&empty, "setup-empty");
+        widget_id::set(&notice, "setup-notice");
+        widget_id::set(&save, "setup-save");
+        widget_id::set(&back, "setup-back");
         // The buttons stay in view while the rest scrolls.
         let bottom = column();
         bottom.set_margin_bottom(MARGIN);
@@ -292,6 +309,7 @@ impl SetupPage {
         }
         for (index, (action, text)) in shown.here.actions.iter().enumerate() {
             let button = Button::with_label(text);
+            widget_id::set(&button, "setup-here-action");
             if index == 0 {
                 button.add_css_class("suggested-action");
             }
@@ -339,6 +357,7 @@ impl SetupPage {
             let folder = computer.folder.clone();
             let title = label(Some("babawus-next-step"));
             title.set_label(&computer.title);
+            widget_id::set(&title, "setup-computer");
             title.set_hexpand(true);
             let remove = self.remove_button(
                 SetupEvent::RemoveComputer {
@@ -348,6 +367,7 @@ impl SetupPage {
                 Text::SetupRemoveComputerTooltip,
                 language,
             );
+            widget_id::set(&remove, "setup-remove-computer");
             let top = Box::new(Orientation::Horizontal, SPACING);
             top.append(&title);
             top.append(&remove);
@@ -360,6 +380,7 @@ impl SetupPage {
             for account in &computer.accounts {
                 let text = label(None);
                 text.set_label(&account.text);
+                widget_id::set(&text, "setup-account");
                 text.set_hexpand(true);
                 let remove = self.remove_button(
                     SetupEvent::RemoveAccount {
@@ -370,6 +391,7 @@ impl SetupPage {
                     Text::SetupRemoveAccountTooltip,
                     language,
                 );
+                widget_id::set(&remove, "setup-remove-account");
                 let row = Box::new(Orientation::Horizontal, SPACING);
                 row.append(&text);
                 row.append(&remove);
@@ -379,6 +401,8 @@ impl SetupPage {
                     older_versions: number_field(&OLDER_VERSIONS),
                     run_check_days: number_field(&RUN_CHECK_DAYS),
                 };
+                widget_id::set(&fields.older_versions, "setup-older-versions");
+                widget_id::set(&fields.run_check_days, "setup-run-check-days");
                 fields
                     .older_versions
                     .set_tooltip_text(Some(Text::SetupOlderVersionsDetail.get(language)));

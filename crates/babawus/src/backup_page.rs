@@ -14,6 +14,7 @@ use gtk4::{
 };
 
 use crate::icons;
+use crate::widget_id;
 
 const MARGIN: i32 = 32;
 const SPACING: i32 = 12;
@@ -113,6 +114,24 @@ impl BackupPage {
         buttons.append(&eject);
         buttons.append(&back);
 
+        widget_id::set(&title, "backup-title");
+        widget_id::set(&spinner, "backup-spinner");
+        widget_id::set(&status, "backup-status");
+        widget_id::set(&overview, "backup-overview");
+        widget_id::set(&files_left, "backup-files-left");
+        widget_id::set(&bytes_left, "backup-bytes-left");
+        widget_id::set(&bar, "backup-progress");
+        widget_id::set(&mark, "backup-verdict-mark");
+        widget_id::set(&verdict_title, "backup-verdict");
+        widget_id::set(&reason, "backup-reason");
+        widget_id::set(&skipped, "backup-skipped");
+        widget_id::set(&next_step, "backup-next-step");
+        widget_id::set(&copied, "backup-copied");
+        widget_id::set(&last_backup, "backup-last-backup");
+        widget_id::set(&notice, "backup-notice");
+        widget_id::set(&cancel, "backup-cancel");
+        widget_id::set(&eject, "backup-eject");
+        widget_id::set(&back, "backup-back");
         let page = Box::builder()
             .orientation(Orientation::Vertical)
             .spacing(SPACING)

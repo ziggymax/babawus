@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
+use crate::widget_id;
 use babawus_core::fs::RealFs;
 use babawus_core::language::Language;
 use babawus_core::log_view::{Colours, LogLine, Style, is_dark_theme, read_log_lines};
@@ -98,6 +99,8 @@ impl LogWindow {
             .default_height(HEIGHT)
             .child(&scroll)
             .build();
+        widget_id::set(&window, "log-window");
+        widget_id::set(&view, "log-text");
         let file = gio::File::for_path(root.join(LOG_FILE));
         let monitor = file
             .monitor_file(gio::FileMonitorFlags::NONE, None::<&gio::Cancellable>)
