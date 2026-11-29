@@ -147,28 +147,243 @@ An image keeps what the guest wrote to it, so the same image gives the same stic
 
 **Real sticks.** For hardware steps, such as speed or pulling out a stick during a backup, a real stick is passed through from the host. `vms/driver.py sticks` lists the USB sticks on the host by serial number, `vms/driver.py pass <name> <serial>` hands that stick's USB device to the guest, and `vms/driver.py unpass <name>` gives it back. While the guest has it, the host doesn't see it. Only one real stick, and one guest, at a time. It needs the udev rule below, since QEMU runs as the user and must open the stick's USB device.
 
-### Making a guest
+### Making a guest by hand
 
-All three guests were made this way (T-126, T-127, T-124). Each guest gets the next SSH and VNC ports in its file in `vms/`; ports 2603, 2604, 5963 and 5964 belonged to the Ubuntu 24.04 and Debian 13 guests, which T-133 removed.
+A guest is made once per development computer, by hand, from this guide (T-174, issue 192). Every step is yours: the clicks in the installer's window, and the commands, which run in a terminal on the host, in the repository's folder, unless a step says "in the guest". It takes about an hour and a half a guest, most of it waiting.
 
-1. **Install libvirt (You, once).** On Ubuntu 26.04 the host already had libvirt, QEMU and `python3-libvirt`; otherwise install `qemu-system-x86 libvirt-daemon-system virt-manager python3-libvirt`. Nothing more is needed for the user session, apart from membership of the `kvm` group.
-2. **Download the installer (Claude).** The ISO goes into `~/.local/share/libvirt/images/`, checked against the distribution's SHA-256 list.
-3. **Define and start the guest (Claude).** `vms/driver.py define ubuntu-26.04`, then `vms/driver.py start ubuntu-26.04`. The guest boots the installer from the ISO, since its disk is empty.
-4. **Install (Claude, and You for the password).** Claude clicks and types through the installer with the driver: English, US keyboard, no extra codecs or proprietary software, erase the (virtual) disk, no encryption or LVM, name "Tester", user `tester`, logging in automatically. For the password, you type `tester`'s from `vms/accounts.toml` in virt-manager, or run `vms/driver.py password <name> tester` while the field has the focus. Restart, `vms/driver.py eject <name>`, and press Enter when asked to remove the medium. Claude goes through the welcome screens: on Ubuntu it skips Ubuntu Pro and leaves location and reports off; on Mint it unticks "Show this dialog at startup". On Mint the installer takes about ten seconds to appear after its icon is double-clicked. Where the distributions differ:
+The guide was written on 2026-11-29 from the notes of the installs of 2026-11-25, with the ISOs named below, and not by installing again. An installer's screens may be named or ordered a little differently from what is listed: the choices are what matters. Correct the guide where it was wrong when you follow it.
 
-   - **Fedora 45** asks for the language in its own language: search the list for "English (United States)". Set the host name with "edit" on the review page. Fedora makes the user at the first boot, in GNOME's setup: location services off, Copenhagen, no third-party repositories, then "Tester" and `tester`'s password, typed as above. Its SSH server is installed but off, and GNOME's setup logs in only that once, so Claude starts `sshd` instead of installing it, and turns on automatic login (step 5).
-   - **Eject the ISO only once the guest asks to remove the medium, or has booted from its disk.** Ejecting it while Fedora's live system was still running made its restart hang, and the guest had to be turned off. The disk comes first in the boot order, so a guest that restarts with the ISO still in boots its installed system anyway.
-5. **SSH and sudo (Claude, and You for the password).** In a terminal in the guest (on GNOME, Fedora doesn't open one with Ctrl+Alt+T, so Claude finds it in the overview's search), Claude puts the host's public key into `~/.ssh/authorized_keys` and runs `sudo apt-get install -y openssh-server`, or on Fedora `restorecon -R ~/.ssh && sudo systemctl enable --now sshd`, and you type `tester`'s password, or run `vms/driver.py password <name> tester --enter`. Then Claude runs, in the same terminal, while `sudo` still remembers the password:
+In the commands, `<name>` is the guest's name for the driver, and `<port>` its SSH port on the host:
+
+| `<name>` | `<port>` | ISO | Where it and its SHA-256 list are |
+| --- | --- | --- | --- |
+| `ubuntu-26.04` | 2601 | `ubuntu-26.04.1-desktop-amd64.iso` | `https://releases.ubuntu.com/26.04.1/`, `SHA256SUMS` |
+| `mint-22.3` | 2602 | `linuxmint-22.3-cinnamon-64bit.iso` | `https://mirrors.kernel.org/linuxmint/stable/22.3/`, `sha256sum.txt` |
+| `fedora-45` | 2605 | `Fedora-Workstation-Live-45-1.4.x86_64.iso` | `https://download.fedoraproject.org/pub/fedora/linux/releases/45/Workstation/x86_64/iso/`, `Fedora-Workstation-45-1.4-x86_64-CHECKSUM` |
+
+Ports 2603, 2604, 5963 and 5964 belonged to the Ubuntu 24.04 and Debian 13 guests, which T-133 removed. A guest for a new distribution needs a file of its own in `vms/`, copied from another guest's, with the next free SSH and VNC ports and its ISO's name.
+
+To make a guest again that is there already, remove the old one first, as "Removing a guest" below says, steps 1 to 3.
+
+#### 1. Install libvirt (once)
+
+On Ubuntu 26.04 the host already had libvirt, QEMU and `python3-libvirt`. Otherwise:
 
 ```bash
-echo 'tester ALL=(ALL) NOPASSWD:ALL' | sudo tee /etc/sudoers.d/tester && sudo chmod 440 /etc/sudoers.d/tester && sudo visudo -c
+sudo apt-get install -y qemu-system-x86 libvirt-daemon-system virt-manager python3-libvirt
 ```
 
-   `vms/setup.py`, in step 6, needs this `sudo` without a password, and turns on Fedora's automatic login, which its installer doesn't.
+Nothing more is needed for the user session, apart from membership of the `kvm` group, which `groups` shows. The driver uses your SSH key, `~/.ssh/id_ed25519`; make one with `ssh-keygen -t ed25519` if you have none.
 
-6. **Updates and settings (Claude).** Over SSH: `sudo apt-get update && sudo apt-get -y full-upgrade`, or on Fedora `sudo dnf -y upgrade`, and reboot. Then `vms/setup.py <name>`, the step all guests share (T-167): it makes the accounts in `vms/accounts.toml`, gives them the host's SSH key, keeps their first login free of welcome screens, sets the desktop's defaults for every account (the screen never blanks, locks or sleeps, so that screenshots stay readable and the driver isn't locked out; the file manager opens no window for every stick, which can keep a stick busy, see "Discoveries"), and logs `tester` in automatically. It can be run again at any time.
+#### 2. Download and check the ISO
 
-7. **Snapshot (Claude).** With the desktop logged in and nothing open: `vms/driver.py snapshot <name> clean`.
+The ISO goes into libvirt's images folder, under the name in the table, with its SHA-256 list beside it. For Ubuntu:
+
+```bash
+mkdir -p ~/.local/share/libvirt/images && cd ~/.local/share/libvirt/images && curl -fLO https://releases.ubuntu.com/26.04.1/ubuntu-26.04.1-desktop-amd64.iso -O https://releases.ubuntu.com/26.04.1/SHA256SUMS && sha256sum -c --ignore-missing SHA256SUMS
+```
+
+For Linux Mint:
+
+```bash
+mkdir -p ~/.local/share/libvirt/images && cd ~/.local/share/libvirt/images && curl -fLO https://mirrors.kernel.org/linuxmint/stable/22.3/linuxmint-22.3-cinnamon-64bit.iso -O https://mirrors.kernel.org/linuxmint/stable/22.3/sha256sum.txt && sha256sum -c --ignore-missing sha256sum.txt
+```
+
+For Fedora:
+
+```bash
+mkdir -p ~/.local/share/libvirt/images && cd ~/.local/share/libvirt/images && curl -fLO https://download.fedoraproject.org/pub/fedora/linux/releases/45/Workstation/x86_64/iso/Fedora-Workstation-Live-45-1.4.x86_64.iso -O https://download.fedoraproject.org/pub/fedora/linux/releases/45/Workstation/x86_64/iso/Fedora-Workstation-45-1.4-x86_64-CHECKSUM && sha256sum -c --ignore-missing Fedora-Workstation-45-1.4-x86_64-CHECKSUM
+```
+
+Each must end with the ISO's name and `OK`. Fedora's list is signed, so `sha256sum` also warns about lines that are improperly formatted, which does no harm. If the sum doesn't match, delete the ISO and download it again. The lists can be deleted afterwards; the ISO stays, since the guest's definition names it.
+
+A point release replaces the ISO at these addresses. If the name in the table is gone, take the newest one, and change the name in `vms/<name>.xml`, in the tables here and in step 2's command.
+
+#### 3. Define and start the guest
+
+```bash
+vms/driver.py define <name>
+```
+
+```bash
+vms/driver.py start <name>
+```
+
+`define` makes an empty 25 GB disk and gives the guest to libvirt; `start` boots it from the ISO, since the disk is empty, and forwards its SSH port. Then open its window, which is where the installer is clicked through:
+
+```bash
+virt-manager --connect qemu:///session --show-domain-console babawus-<name>
+```
+
+#### 4. Install the system
+
+The same on every guest:
+
+- **Language** English, **keyboard** English (US). The driver types for a US layout.
+- **Nothing extra:** no third-party software, proprietary drivers or multimedia codecs.
+- **The whole (virtual) disk**, erased, with no encryption and no LVM.
+- **The account:** name "Tester", user name `tester`, and `tester`'s password from `vms/accounts.toml`. Either type it, or, with the password field in focus in the guest, run this on the host, once for each field that asks for it:
+
+    ```bash
+    vms/driver.py password <name> tester
+    ```
+
+- **Logging in automatically**, where the installer offers it; step 7 sets it either way.
+- **The computer's name:** the guest's name with a hyphen for the dot, such as `ubuntu-26-04`. Nothing depends on it.
+- **Time zone:** your own.
+
+**Ubuntu 26.04.** At the boot menu, "Try or Install Ubuntu". Then, screen by screen:
+
+1. Language: English.
+2. Accessibility: nothing.
+3. Keyboard: English (US).
+4. Network: the wired connection, as offered.
+5. If it offers to update the installer: skip.
+6. "Install Ubuntu", not "Try".
+7. Type of installation: interactive.
+8. Applications: the default selection.
+9. Third-party software and extra media formats: both unticked.
+10. Disk: "Erase disk and install Ubuntu"; under the advanced features, none.
+11. The account, as above, with "Require my password to log in" unticked.
+12. Time zone.
+13. Review, and "Install". It takes about a quarter of an hour.
+14. "Restart now". When it says "Please remove the installation medium, then press ENTER", run `vms/driver.py eject ubuntu-26.04` on the host, and press Enter in the guest.
+15. At the first login, Ubuntu's welcome: skip Ubuntu Pro, send no reports, leave location services off, and finish.
+
+**Linux Mint 22.3.** At the boot menu, "Start Linux Mint 22.3 Cinnamon 64-bit", which boots to a live desktop. Double-click "Install Linux Mint" on the desktop; the installer takes about ten seconds to appear. Then:
+
+1. Language: English.
+2. Keyboard: English (US).
+3. Multimedia codecs: unticked.
+4. Installation type: "Erase disk and install Linux Mint"; under the advanced features, none. "Install Now", and "Continue" when it asks whether to write the changes to the disk.
+5. Time zone.
+6. The account, as above, with "Log in automatically" chosen.
+7. When it says the installation is complete: "Restart Now". When it says "Please remove the installation medium, then press ENTER", run `vms/driver.py eject mint-22.3` on the host, and press Enter in the guest.
+8. At the first login, Mint's welcome screen and its Update Manager's welcome may open: close them. Step 7 keeps them from coming back.
+
+**Fedora 45.** At the boot menu, "Start Fedora-Workstation-Live", which boots to a live desktop with a welcome window. Choose "Install Fedora…". Then:
+
+1. Language: the list is in each language's own name; search it for "English (United States)". Keyboard: English (US).
+2. Installation method: use the entire disk.
+3. Encryption: none.
+4. On the review page, set the computer's name with "edit". Then "Erase data and install".
+5. When it is done, leave the installer and restart the live system from its menu. **Don't eject the ISO yet:** ejecting it while the live system was running made the restart hang, and the guest had to be turned off with `vms/driver.py destroy fedora-45` and started again. The disk comes first in the boot order, so the guest boots its installed system with the ISO still in.
+6. Once it has booted from its disk, run `vms/driver.py eject fedora-45` on the host.
+7. Fedora makes the account now, in GNOME's setup: language and keyboard as above, location services off, your time zone, third-party repositories not enabled, then "Tester", `tester` and the password, as above. It logs in this once; step 7 turns on the automatic login, which Fedora's installer doesn't offer.
+
+#### 5. Turn on SSH, in the guest
+
+Open a terminal in the guest: Ctrl+Alt+T on Ubuntu and Linux Mint; on Fedora, press the Super key and search for "Terminal". On Ubuntu and Linux Mint, type:
+
+```bash
+sudo apt-get install -y openssh-server
+```
+
+On Fedora, whose SSH server is installed but off:
+
+```bash
+sudo systemctl enable --now sshd
+```
+
+`sudo` asks for `tester`'s password: type it, or run `vms/driver.py password <name> tester --enter` on the host. On Linux Mint, if apt says the lock is held, the Update Manager is refreshing: wait a minute and try again. Close the terminal.
+
+#### 6. Give the guest your SSH key, and `sudo` without a password
+
+From here on, everything runs on the host. If a guest was on this port before, forget its key first, as "The guests' SSH host keys" below says. Then:
+
+```bash
+ssh-copy-id -p <port> -o UserKnownHostsFile=~/.local/share/libvirt/babawus-known_hosts tester@127.0.0.1
+```
+
+Answer "yes" to the question about the guest's host key, and type `tester`'s password, here in the host's terminal. Then:
+
+```bash
+ssh -t -p <port> -o UserKnownHostsFile=~/.local/share/libvirt/babawus-known_hosts tester@127.0.0.1 "echo 'tester ALL=(ALL) NOPASSWD:ALL' | sudo tee /etc/sudoers.d/tester >/dev/null && sudo chmod 440 /etc/sudoers.d/tester && sudo visudo -c"
+```
+
+It asks for `tester`'s password once more, for `sudo`, and must end with every file "parsed OK". To check both, this must print `ok` without asking for anything:
+
+```bash
+vms/driver.py run <name> sudo -n echo ok
+```
+
+#### 7. Set the guest up
+
+```bash
+vms/setup.py <name>
+```
+
+This is the step all guests share (T-167): it makes the accounts in `vms/accounts.toml`, `tester` and `standard`, with their passwords, and removes any other; gives both your SSH key; keeps their first login free of welcome screens; sets the desktop's defaults for every account (the screen never blanks, locks or sleeps, so that screenshots stay readable and the driver isn't locked out; the file manager opens no window for every stick, which can keep a stick busy, see "Discoveries"); and logs `tester` in automatically. It can be run again at any time. Then restart the guest, so that all of it takes effect:
+
+```bash
+vms/driver.py shutdown <name>
+```
+
+```bash
+vms/driver.py start <name>
+```
+
+The guest must come up logged in as `tester`, without asking for a password and without a welcome window.
+
+#### 8. Take the first `clean` snapshot
+
+In the guest's window, close everything that is open, and any notification, so that the desktop is bare. Then:
+
+```bash
+vms/driver.py snapshot <name> clean
+```
+
+It takes about five minutes, and the guest stands still meanwhile.
+
+#### 9. Update the guest
+
+```bash
+vms/update.py <name>
+```
+
+This upgrades the system, restarts it, runs step 7's setup again, writes the package list `babawus-<name>-clean.packages`, and saves the updated guest as the new `clean`, with step 8's kept as `clean-previous` ("Updating a guest" above). The first upgrade after an install is the largest: allow half an hour.
+
+#### 10. Make the stick images
+
+The release checklist's stick A and stick B, empty, 16 GB each, and sparse, so that they take no room on the host until they are used:
+
+```bash
+vms/driver.py stick <name>-a.img 16G
+```
+
+```bash
+vms/driver.py stick <name>-b.img 16G
+```
+
+#### 11. Check the guest
+
+```bash
+vms/driver.py list
+```
+
+The guest must be running, with the snapshots `clean` and `clean-previous`. These must print `tester`, and then `standard`:
+
+```bash
+vms/driver.py run <name> whoami
+```
+
+```bash
+vms/driver.py run <name> --as standard whoami
+```
+
+Then run the smoke test on it, with packages built by `containers/package.sh` or fetched by `vms/fetch-packages.sh` ("Building and testing" above); it must pass:
+
+```bash
+vms/smoke.py <name>
+```
+
+The smoke test leaves Babawus installed, so return the guest to `clean` afterwards:
+
+```bash
+vms/driver.py revert <name> clean
+```
+
+Last, update the table at the top of "The test VMs" if the release or the day of installing changed.
 
 ### Real sticks (You, once)
 
