@@ -143,6 +143,8 @@ An image keeps what the guest wrote to it, so the same image gives the same stic
 
 **Updating a guest.** `vms/update.py <name> [<name> …]` brings guests up to date before release testing, side by side (T-168): back to `clean`, with the clock set; `clean` kept as `clean-previous`; the system upgraded (apt or dnf, and the snaps or flatpaks); restarted until `tester` is logged in again; `vms/setup.py`'s step again; and saved as the new `clean`. It stops if Babawus is installed, before or after, since `clean` must never hold it. It writes the guest's package list to `babawus-<name>-clean.packages` in the images folder, keeping the one before as `babawus-<name>-clean-previous.packages`, and prints a summary to paste into that guest's release checklist issue: the release, the kernel, GTK 4, GLib and udisks2. With two snapshots, and the upgrade, it takes about a quarter of an hour, for the three guests side by side as for one; the guests are paused while a snapshot is written. If an update breaks something, `vms/driver.py revert <name> clean-previous` returns to the guest before it, and `vms/driver.py snapshot <name> clean` makes that the `clean` again.
 
+**Checking a guest.** `vms/driver.py check <name>` reports, item by item, what the guest has and lacks of what a test VM needs, and for each gap the step of "Making a guest by hand" below, or the command, that mends it (T-175). It changes nothing in the guest, and ends with exit code 1 if anything is lacking. It checks: a `clean` snapshot, taken of the running guest; the 1280×800 screen; the host's forward of the SSH port; SSH with the host's key as every account in `vms/accounts.toml`; that the accounts are exactly those, each an administrator or not as the file says; `sudo` without a password for `tester`, and none for `standard`; `tester` logged in automatically, and on the screen; the desktop's defaults that `vms/setup.py` sets, as each account sees them; a US keyboard, for the system and for each account; and that Babawus isn't installed. It looks at the guest as it runs now, so to check what `clean` holds, revert to it first. It doesn't look at the stick images, the package lists or `clean-previous`.
+
 **Accounts.** `vms/accounts.toml` lists the accounts every guest has, with their test passwords, and `vms/setup.py` makes a guest have exactly those (issue 192). Commands go over SSH as `tester` unless `--as standard` is given to `run`, `launch` or `copy`, and no password is needed for either. `vms/driver.py login <name> standard` logs the desktop in as `standard`: it changes the display manager's automatic login (GDM's `custom.conf`, LightDM's `lightdm.conf`) and restarts it, so the session on the screen ends without asking and nothing is typed at a login screen; `login <name> tester` goes back. Where a guest asks for a password, such as for Ext4 or `standard`'s `sudo`, `vms/driver.py password <name> <account>` types it from the file. Claude never runs that one, nor types a password itself; the user does, or a script the user starts (CLAUDE.md).
 
 **Real sticks.** For hardware steps, such as speed or pulling out a stick during a backup, a real stick is passed through from the host. `vms/driver.py sticks` lists the USB sticks on the host by serial number, `vms/driver.py pass <name> <serial>` hands that stick's USB device to the guest, and `vms/driver.py unpass <name>` gives it back. While the guest has it, the host doesn't see it. Only one real stick, and one guest, at a time. It needs the udev rule below, since QEMU runs as the user and must open the stick's USB device.
@@ -358,18 +360,10 @@ vms/driver.py stick <name>-b.img 16G
 #### 11. Check the guest
 
 ```bash
-vms/driver.py list
+vms/driver.py check <name>
 ```
 
-The guest must be running, with the snapshots `clean` and `clean-previous`. These must print `tester`, and then `standard`:
-
-```bash
-vms/driver.py run <name> whoami
-```
-
-```bash
-vms/driver.py run <name> --as standard whoami
-```
+It must end with "has all a test VM needs". For anything the guest lacks, it names the step above that mends it ("Checking a guest" above). Also look at `vms/driver.py list`: the guest must have the snapshots `clean` and `clean-previous`.
 
 Then run the smoke test on it, with packages built by `containers/package.sh` or fetched by `vms/fetch-packages.sh` ("Building and testing" above); it must pass:
 

@@ -525,6 +525,231 @@ def cmd_password(conn, args):
     print(f"Typed the password of {args.account}")
 
 
+# Checking a guest
+
+GUIDE = '"Making a guest by hand" in DevEnvSetup.md'
+# The guide's steps that mend a gap, by their numbers there.
+STEPS = {
+    3: "Define and start the guest",
+    4: "Install the system",
+    5: "Turn on SSH, in the guest",
+    6: "Give the guest your SSH key, and sudo without a password",
+    7: "Set the guest up",
+    8: "Take the first clean snapshot",
+}
+SCREEN = (1280, 800)
+# What the check asks a guest, as an account in it: a shell script that changes nothing and
+# prints one "key=value" a line. @ACCOUNTS@ is the accounts' names, and @KEYS@ the dconf keys to
+# read.
+PROBE = r"""
+echo "users=$(getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 {print $1}' | tr '\n' ' ')"
+for user in @ACCOUNTS@; do echo "groups.$user=$(id -nG "$user" 2>/dev/null)"; done
+sudo -n true 2>/dev/null && echo sudo=yes || echo sudo=no
+for file in /etc/gdm3/custom.conf /etc/gdm/custom.conf /etc/lightdm/lightdm.conf; do
+    [ -f "$file" ] && sed -n -E \
+        's/^(AutomaticLoginEnable|AutomaticLogin|autologin-user)[[:space:]]*=[[:space:]]*/\1=/p' \
+        "$file"
+done
+if command -v dpkg-query >/dev/null; then
+    dpkg-query -W -f='${db:Status-Status} ${Version}\n' babawus 2>/dev/null \
+        | sed -n 's/^installed /babawus=/p'
+elif rpm -q babawus >/dev/null 2>&1; then
+    echo "babawus=$(rpm -q babawus)"
+fi
+echo "layout=$(localectl status 2>/dev/null | sed -n 's/^ *X11 Layout: *//p')"
+for key in @KEYS@; do echo "dconf.$key=$(dconf read "$key" 2>/dev/null)"; done
+true
+"""
+# A default that a desktop replaces with a value of its own once an account has logged in: GNOME
+# writes the version whose tour it would have shown. Any value keeps the tour away.
+SET_BY_THE_DESKTOP = {"/org/gnome/shell/welcome-dialog-last-shown-version"}
+# Where a desktop keeps the keyboard layouts an account has chosen: GNOME, and Cinnamon.
+INPUT_SOURCES = ["/org/gnome/desktop/input-sources/sources",
+                 "/org/cinnamon/desktop/input-sources/sources"]
+
+
+def desktop_defaults():
+    """The dconf keys vms/setup.py sets for every account, with their values, by their paths."""
+    # Here and not at the top, since setup.py imports this file.
+    import configparser
+    import setup
+    parser = configparser.ConfigParser(interpolation=None)
+    parser.optionxform = str
+    parser.read_string(setup.DCONF_DEFAULTS)
+    return {f"/{section}/{key}": value
+            for section in parser.sections() for key, value in parser[section].items()}
+
+
+def has_forward(dom):
+    """Whether QEMU forwards the guest's SSH port, which it forgets when it stops."""
+    port, _user = ssh_settings(dom)
+    return any(fields[:1] == ["TCP[HOST_FORWARD]"] and fields[2:4] == ["127.0.0.1", port]
+               for fields in (line.split() for line in hmp(dom, "info usernet").splitlines()))
+
+
+def probe(dom, user, keys):
+    """What the guest answers the probe as `user`, or None if SSH as that account fails."""
+    script = (PROBE.replace("@ACCOUNTS@", " ".join(accounts()))
+              .replace("@KEYS@", " ".join(keys)))
+    result = subprocess.run(ssh_command(dom, user) + ["--", "sh", "-s"], input=script,
+                            capture_output=True, text=True)
+    if result.returncode != 0:
+        return None
+    answers = {}
+    for line in result.stdout.splitlines():
+        key, _, value = line.partition("=")
+        # A guest with both GDM's files would answer a key twice: the last one counts.
+        answers[key] = value.strip()
+    return answers
+
+
+def cmd_check(conn, args):
+    """Reports what the guest, as it runs now, has and lacks of what a test VM needs, and the
+    step of the guide that mends each gap (T-175, issue 192). It changes nothing in the guest."""
+    name = args.guest
+    dom = domain(conn, name)
+    gaps = 0
+
+    def step(number):
+        return f"step {number}, \"{STEPS[number]}\", of {GUIDE}"
+
+    def report(good, item, lacking=None, fix=None):
+        nonlocal gaps
+        if good:
+            print(f"ok     {item}")
+        else:
+            gaps += 1
+            print(f"LACKS  {lacking or item}\n         Fix: {fix}")
+
+    def skipped(item, reason):
+        nonlocal gaps
+        gaps += 1
+        print(f"?      {item}: not checked, {reason}")
+
+    # What libvirt knows, without the guest's help.
+    try:
+        snapshot = ET.fromstring(dom.snapshotLookupByName("clean").getXMLDesc())
+        state = snapshot.findtext("state")
+        report(state == "running", "A clean snapshot, of the running guest",
+               f"The clean snapshot was taken while the guest was {state}, so a revert doesn't "
+               f"return to a desktop that is logged in",
+               f"start the guest, and take it again as in {step(8)}")
+    except libvirt.libvirtError:
+        report(False, None, "There is no clean snapshot", step(8))
+    if not dom.isActive():
+        report(False, None, "The guest isn't running", f"vms/driver.py start {name}")
+        skipped("Everything inside the guest", "since it isn't running")
+        sys.exit(1)
+    report(True, "The guest is running")
+    size = tuple(screen_size(dom))
+    report(size == SCREEN, f"The screen is {SCREEN[0]}x{SCREEN[1]}",
+           f"The screen is {size[0]}x{size[1]}, not {SCREEN[0]}x{SCREEN[1]}",
+           f"if the desktop is up, set the display to {SCREEN[0]}x{SCREEN[1]} in the guest's "
+           f"settings; if vms/{name}.xml was changed, vms/driver.py define {name}, and restart "
+           f"the guest")
+
+    # What the guest answers, over SSH as each account.
+    everyone = accounts()
+    first = first_administrator()
+    defaults = desktop_defaults()
+    keys = list(defaults) + INPUT_SOURCES
+    if not has_forward(dom):
+        report(False, None, "The host doesn't forward the guest's SSH port, which QEMU forgets "
+               "when it stops", f"vms/driver.py start {name}, which forwards it again and "
+               f"leaves a running guest as it is")
+        skipped("Everything inside the guest", "without SSH")
+        sys.exit(1)
+    answers = {user: probe(dom, user, keys) for user in everyone}
+    port, ssh_user = ssh_settings(dom)
+    main_answers = answers.get(ssh_user)
+    if main_answers is None:
+        report(False, None, f"SSH as {ssh_user} doesn't answer on 127.0.0.1:{port}, or refuses "
+               f"the host's key", f"{step(5)}, then {step(6)}; if the guest was installed "
+               f"again on this port, \"The guests' SSH host keys\" in DevEnvSetup.md first")
+        skipped("Everything inside the guest", "without SSH")
+        sys.exit(1)
+    report(True, f"SSH as {ssh_user}, with the host's key")
+    report(main_answers.get("sudo") == "yes", f"sudo without a password for {ssh_user}",
+           f"{ssh_user}'s sudo asks for a password", step(6))
+
+    users = main_answers.get("users", "").split()
+    missing = [user for user in everyone if user not in users]
+    extra = [user for user in users if user not in everyone]
+    report(not missing and not extra,
+           f"The accounts are exactly those in {ACCOUNTS_FILE.name}: {', '.join(everyone)}",
+           "The accounts aren't those in " + ACCOUNTS_FILE.name + ":"
+           + (f" missing {', '.join(missing)};" if missing else "")
+           + (f" not in the file {', '.join(extra)};" if extra else ""), step(7))
+    for user, details in everyone.items():
+        if user in missing:
+            continue
+        groups = main_answers.get(f"groups.{user}", "").split()
+        admin = [group for group in groups if group in ("sudo", "wheel")]
+        if details["administrator"]:
+            report(bool(admin), f"{user} is an administrator (in {' '.join(admin)})",
+                   f"{user} isn't in the administrators' group (sudo, or wheel on Fedora)",
+                   step(7))
+        else:
+            admin += [group for group in groups if group == "adm"]
+            report(not admin, f"{user} is not an administrator",
+                   f"{user} is in {' '.join(admin)}, and should be in no administrators' group",
+                   step(7))
+        if user != ssh_user:
+            theirs = answers[user]
+            report(theirs is not None, f"SSH as {user}, with the host's key",
+                   f"SSH as {user} doesn't answer, or refuses the host's key", step(7))
+            if theirs is not None and not details["administrator"]:
+                report(theirs.get("sudo") == "no", f"{user} has no sudo",
+                       f"{user} has sudo without a password", step(7))
+
+    enabled = main_answers.get("AutomaticLoginEnable", "true").lower() == "true"
+    automatic = main_answers.get("AutomaticLogin") or main_answers.get("autologin-user")
+    report(enabled and automatic == first, f"{first} is logged in automatically",
+           f"The automatic login is {'for ' + automatic if enabled and automatic else 'off'}, "
+           f"not for {first}", f"vms/driver.py login {name} {first}, or {step(7)}")
+    on_screen = graphical_session_user(dom)
+    report(on_screen == first, f"{first}'s desktop is on the screen",
+           f"{on_screen or 'Nobody'} is logged in on the screen, not {first}",
+           f"vms/driver.py login {name} {first}")
+
+    for user in everyone:
+        theirs = answers[user]
+        if theirs is None:
+            skipped(f"The desktop's defaults and the keyboard for {user}", "without SSH as them")
+            continue
+        wrong = [f"{key} is {theirs.get('dconf.' + key) or 'not set'}, not {value}"
+                 for key, value in defaults.items()
+                 if theirs.get("dconf." + key) != value
+                 and not (key in SET_BY_THE_DESKTOP and theirs.get("dconf." + key))]
+        report(not wrong, f"The desktop's defaults for {user}: no blanking, locking or "
+               f"sleeping, no window for every stick, no welcome",
+               f"The desktop's defaults for {user} differ: " + "; ".join(wrong),
+               f"{step(7)}; a value the account has set itself stays until it is reset in the "
+               f"guest, with dconf reset <key>, as that account")
+        chosen = [theirs.get("dconf." + key, "") for key in INPUT_SOURCES]
+        other = [value for value in chosen if value not in ("", "[('xkb', 'us')]")]
+        report(not other, f"A US keyboard for {user}",
+               f"{user}'s keyboard layouts are {' and '.join(other)}, not US alone, which the "
+               f"driver types for", "choose English (US) as the only layout in the guest's "
+               "keyboard settings, as that account")
+    layout = main_answers.get("layout", "")
+    report(layout == "us", "A US keyboard for the system",
+           f"The system's keyboard layout is {layout or 'not set'}, not us",
+           f"sudo localectl set-x11-keymap us in the guest; when installing, {step(4)}")
+
+    babawus = main_answers.get("babawus")
+    report(not babawus, "Babawus isn't installed",
+           f"Babawus {babawus} is installed, which the clean snapshot must never hold",
+           f"vms/driver.py revert {name} clean, and check again; if clean holds it, remove it "
+           f"in the guest, and then {step(8)}")
+
+    if gaps:
+        print(f"\n{name}, as it runs now, lacks {gaps} of what a test VM needs.")
+        sys.exit(1)
+    print(f"\n{name}, as it runs now, has all a test VM needs. To check its clean snapshot, "
+          f"revert to it first.")
+
+
 # Sticks
 
 def stick_path(name):
@@ -682,6 +907,8 @@ def main():
     command("password", cmd_password, "Type an account's test password where the focus is "
             "(for the user and scripts; Claude doesn't run it)",
             (["account"], {}), (["--enter"], {"action": "store_true"}))
+    command("check", cmd_check, "Report what the guest has and lacks of what a test VM needs, "
+            "changing nothing, with the step of the guide that mends each gap")
     command("wait-ssh", cmd_wait_ssh, "Wait until the guest answers on SSH",
             (["--timeout"], {"type": int, "default": 300}))
     command("plug", cmd_plug, "Plug a stick image into the guest",

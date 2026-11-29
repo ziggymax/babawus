@@ -24,7 +24,6 @@ Babawus 1.2.0 is released (T-146), for Linux Mint, Ubuntu and Fedora. Next is re
 
 | ID | Task | Status | Source |
 | --- | --- | --- | --- |
-| T-175 | Add `vms/driver.py check <guest>`, which reports, without changing anything, what a guest has and lacks: the accounts and their groups, SSH for both, `tester`'s `sudo` without a password, automatic login, the desktop's defaults, no Babawus, a `clean` snapshot, a US keyboard, the screen size; and for each gap, the step of the guide that fixes it | Todo | Issue 192 |
 | T-172 | Give Babawus's widgets accessible names, so that a test, and a screen reader, can find each of them in every language | Todo | Issue 192 |
 | T-173 | Write the release test suite in `vms/`, which drives Babawus through AT-SPI in each guest and reports each step of the release checklist it covers; mark those steps in ReleaseChecklist.md, and change "A release, step by step" in TestSetup.md to run it | Todo | Issue 192 |
 | T-176 | Explain in the user guide, in general terms, how several versions of a file are kept | Todo | The user, 2026-11-29 |
