@@ -536,6 +536,7 @@ STEPS = {
     6: "Give the guest your SSH key, and sudo without a password",
     7: "Set the guest up",
     8: "Take the first clean snapshot",
+    10: "Make the stick images",
 }
 SCREEN = (1280, 800)
 # What the check asks a guest, as an account in it: a shell script that changes nothing and
@@ -636,6 +637,12 @@ def cmd_check(conn, args):
                f"start the guest, and take it again as in {step(8)}")
     except libvirt.libvirtError:
         report(False, None, "There is no clean snapshot", step(8))
+    # The release checklist's sticks A and B, which vms/checklist.py plugs in (T-187).
+    for slot in ("a", "b"):
+        image = IMAGES / f"{name}-{slot}.img"
+        report(image.is_file(), f"Stick {slot.upper()}'s image, {image.name}",
+               f"There is no image for stick {slot.upper()}, {image}",
+               f"vms/driver.py stick {image.name} 16G, as in {step(10)}")
     if not dom.isActive():
         report(False, None, "The guest isn't running", f"vms/driver.py start {name}")
         skipped("Everything inside the guest", "since it isn't running")
