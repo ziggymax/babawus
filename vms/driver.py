@@ -753,8 +753,10 @@ def cmd_check(conn, args):
 # Sticks
 
 def stick_path(name):
-    path = Path(name)
-    return path if path.is_absolute() or path.parent != Path(".") else IMAGES / name
+    """A bare name is a file in the images folder; anything else is a path, made whole, since
+    libvirt reads it from a folder of its own. The name itself is looked at, since Path would
+    turn "./x.img" into a bare name."""
+    return IMAGES / name if "/" not in name else Path(name).resolve()
 
 
 def cmd_stick(conn, args):
