@@ -16,7 +16,6 @@ use gtk4::{
 };
 
 use crate::icons;
-use crate::widget_id;
 
 const MARGIN: i32 = 32;
 /// Above the heading. Less than at the sides, so that the page fits the window at its opening
@@ -215,29 +214,6 @@ impl FormatPage {
         buttons.append(&add);
         buttons.append(&try_again);
         buttons.append(&back);
-        widget_id::set(&title, "format-title");
-        widget_id::set(&intro, "format-intro");
-        widget_id::set(&target_name, "format-target-name");
-        widget_id::set(&target_contents, "format-target-contents");
-        widget_id::set(&no_drives, "format-no-drives");
-        widget_id::set(&label_entry, "format-label");
-        widget_id::set(&label_problem, "format-label-problem");
-        widget_id::set(&exfat, "format-exfat");
-        widget_id::set(&ext4, "format-ext4");
-        widget_id::set(&ext4_note, "format-ext4-note");
-        widget_id::set(&warning, "format-warning");
-        widget_id::set(&understood, "format-understood");
-        widget_id::set(&spinner, "format-spinner");
-        widget_id::set(&working, "format-working");
-        widget_id::set(&working_detail, "format-working-detail");
-        widget_id::set(&result_mark, "format-result-mark");
-        widget_id::set(&result_title, "format-result-title");
-        widget_id::set(&result_detail, "format-result-detail");
-        widget_id::set(&result_message, "format-result-message");
-        widget_id::set(&erase, "format-erase");
-        widget_id::set(&add, "format-add");
-        widget_id::set(&try_again, "format-try-again");
-        widget_id::set(&back, "format-back");
         // The buttons stay in view while the rest scrolls.
         let bottom = column();
         bottom.set_margin_bottom(MARGIN);

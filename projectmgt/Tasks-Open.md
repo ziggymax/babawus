@@ -20,11 +20,10 @@ Sections run from what comes next to what may never happen: the version being wo
 
 ## Now
 
-Babawus 1.2.0 is released (T-146), for Linux Mint, Ubuntu and Fedora. Next is release 1.2.1, which fixes 1.2.0's two known issues and the "Prepare a stick" page (see "Release 1.2.1" in [ReleasePlanning.md](ReleasePlanning.md); issue 182). It is released as "A release, step by step" in [TestSetup.md](../TestSetup.md) says. The test VMs have accounts with test passwords, and are made by hand from a guide and checked and updated by scripts (T-166 to T-175; issue 192). Driving the window by a test suite is given up (issue 194): before 1.2.1, the widget IDs added for it are taken out again (T-183), and the release checklist is run by hand, helped by a script that takes the developer through it step by step (T-185). The user guide also explains how several versions of a file are kept (T-176).
+Babawus 1.2.0 is released (T-146), for Linux Mint, Ubuntu and Fedora. Next is release 1.2.1, which fixes 1.2.0's two known issues and the "Prepare a stick" page (see "Release 1.2.1" in [ReleasePlanning.md](ReleasePlanning.md); issue 182). It is released as "A release, step by step" in [TestSetup.md](../TestSetup.md) says. The test VMs have accounts with test passwords, and are made by hand from a guide and checked and updated by scripts (T-166 to T-175; issue 192). Driving the window by a test suite is given up (issue 194): the widget IDs added for it are taken out again (T-183), and before 1.2.1 the release checklist is run by hand, helped by a script that takes the developer through it step by step (T-185). The user guide also explains how several versions of a file are kept (T-176).
 
 | ID | Task | Status | Source |
 | --- | --- | --- | --- |
-| T-183 | Take T-172's widget IDs out of Babawus again: `widget_id.rs`, the `ids` topic of `--debug` and the calls in each page, with TestSetup.md's description of them; T-178's fix, which merged with them, stays | Todo | Issue 194 |
 | T-184 | Make the driver take a stick image by a relative path, made whole before it goes to libvirt, as on T-173's abandoned branch | Todo | Issue 194 |
 | T-185 | Write the release test manager in `vms/`, which takes the developer through ReleaseChecklist.md step by step on a guest: each step ticked off with notes, what a step needs outside the window done through the driver, progress saved after every step, and the run written as the text of that guest's checklist issue; change "A release, step by step" in TestSetup.md to use it | Todo | Issue 194 |
 | T-176 | Explain in the user guide, in general terms, how several versions of a file are kept | Todo | The user, 2026-11-29 |
@@ -46,6 +45,7 @@ Problems seen once and not since. Each is closed if it can't be made to happen a
 | ID | Task | Status | Source |
 | --- | --- | --- | --- |
 | T-043 | Find out why the buttons under "You on this computer" were once drawn squeezed under the line below them, after the setup had been read again in another state. Seen once on the VM while checking T-040 ([#55](https://github.com/ziggymax/babawus/pull/55)), and not again in four tries; main may have it too. If it can't be made to happen again, close it | Todo | [#55](https://github.com/ziggymax/babawus/pull/55) |
+| T-186 | Find out why two of `format_media`'s tests on real file systems failed once on Fedora 45, in the smoke test of 2026-11-30 for T-183: udisks2 found `/dev/loop0p1` busy when wiping it, and then couldn't set up a loop device; the same packages passed every test when run again. Perhaps the desktop mounting the old file system, as in issue 61. If it can't be made to happen again, close it | Todo | T-183 |
 
 ## Later versions
 

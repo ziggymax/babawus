@@ -5,7 +5,6 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use crate::widget_id;
 use babawus_core::help::{self, Block};
 use babawus_core::language::Language;
 use babawus_core::text::Text;
@@ -95,12 +94,6 @@ impl HelpWindow {
             .default_height(HEIGHT)
             .child(&content)
             .build();
-        widget_id::set(&window, "help-window");
-        widget_id::set(&view, "help-text");
-        widget_id::set(&search, "help-search");
-        widget_id::set(&count, "help-count");
-        widget_id::set(&previous, "help-previous");
-        widget_id::set(&next, "help-next");
         let help_window = Rc::new(Self {
             window,
             search,
