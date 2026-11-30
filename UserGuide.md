@@ -28,7 +28,7 @@ Babawus keeps the backups on the stick as ordinary files in ordinary folders, so
     └── laptop                  -- the computer "laptop"
         └── anna                -- Anna's files from "laptop"
 
-Inside an account's folder, the files sit in the same folders as in the home folder: `/home/anna/Documents/letter.odt` on "mint" is kept as `backup/mint/anna/Documents/letter.odt`. The older versions of a file are in a folder next to it, as the Help explains. Babawus's own files, its setup and the log, are in the hidden folder `.babawus`.
+Inside an account's folder, the files sit in the same folders as in the home folder: `/home/anna/Documents/letter.odt` on "mint" is kept as `backup/mint/anna/Documents/letter.odt`. The older versions of a file are in a folder next to it, as "Older versions of a file" below explains. Babawus's own files, its setup and the log, are in the hidden folder `.babawus`.
 
 **How Babawus knows a computer.** Babawus recognises a computer by an ID of its own, made from the computer's machine ID, which each Linux installation gets when it is installed, and not by the computer's name. The computer's folder is named after the computer's name when it is added to the stick, and if that name is taken already, Babawus adds `-2`, `-3` and so on: a second computer called "mint" gets `mint-2`. Renaming the computer later changes nothing. An account is known by its user name.
 
@@ -45,6 +45,27 @@ Inside an account's folder, the files sit in the same folders as in the home fol
 - **Nothing is shared between the folders.** A file kept on two computers is backed up twice, once in each computer's folder, and all computers and accounts share the stick's space. The Restore window only shows the files of the account that opens it, on that computer. To get a file from another computer, or another person, copy it from their folder on the stick with the file manager.
 - **Everyone with the stick can read everything on it.** The files are not encrypted, and Babawus makes them readable by everyone, so that any computer can read the stick. On a stick shared by several people, each of them can read the others' backups. Keep the stick somewhere safe.
 - **Only the home folder is backed up.** Files elsewhere, such as in `/etc` or on another disk, are not, unless they are inside your home folder.
+
+### Older versions of a file
+
+Babawus never overwrites a file on the stick without keeping it. When a backup finds that a file has changed since the last one, the copy on the stick becomes an **older version**, and the new copy takes its place. The older versions are kept in a folder next to the file, named like the file with `[]` where the last dot was, and each one is named after the time it was replaced:
+
+    Documents
+    ├── letter.odt                          -- the newest copy
+    └── letter[]odt                         -- the older versions of letter.odt
+        ├── letter[2026-11-02_191230].odt   -- replaced on 2 November at 19:12:30
+        └── letter[2026-11-09_083015].odt   -- replaced on 9 November at 08:30:15
+
+A file without an extension, such as `Makefile`, gets a folder `Makefile[]`, with versions such as `Makefile[2026-11-02_191230]`.
+
+Each backup profile keeps up to a set number of older versions of each file, 10 unless it is changed. When a file gets one more than that, the oldest is removed. The number is set under "Advanced", with "Change setup…" and "Older versions to keep", from 1 to 99, for each account on its own. Fewer versions leave more room on the stick; lowering the number removes the extra versions at the next backup.
+
+Things to keep in mind:
+
+- **A version is only made when a backup runs.** If you change a file three times between two backups, only the last of those changes is on the stick, and the one before it becomes the older version.
+- **Deleted files stay on the stick.** A file you delete on the computer is never deleted from the stick, and neither are its older versions. They stay, and take room, until you delete them from the stick yourself with the file manager.
+- **The time in a version's name is in UTC.** It is when the version was replaced on the stick, in universal time, so it can differ from your clock by some hours. The file itself keeps the time it was last changed, which the file manager shows as usual.
+- **Getting an older version back.** Press "Restore files…" below the stick, select the file, and choose a version on the right: each shows when it was replaced. Or open the version folder in the file manager and copy the version you want, giving it its proper name again.
 
 ## Finding out what went wrong
 
