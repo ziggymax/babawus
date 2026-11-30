@@ -1,6 +1,6 @@
 //! Test and debug output, turned on with `--debug=<topics>`, such as `babawus --debug=sticks`.
-//! A topic that is on makes Babawus print what it sees to standard error, where a test can
-//! read it without looking at the screen, or, for `ids`, lets a test find the widgets. It is for testing, so the Help and the README don't
+//! Each topic that is on makes Babawus print what it sees to standard error, where a test can
+//! read it without looking at the screen. It is for testing, so the Help and the README don't
 //! mention it; TestSetup.md does (issue 170, T-128).
 
 use crate::media::Snapshot;
@@ -14,19 +14,15 @@ pub const OPTION: &str = "--debug";
 pub enum Topic {
     /// The sticks the start screen lists, each time the list is read again.
     Sticks,
-    /// Not output: each widget a test may need carries a fixed ID, the same in every
-    /// language, as its accessible description, where a test finds it through AT-SPI (T-172).
-    Ids,
 }
 
 impl Topic {
-    const ALL: [Topic; 2] = [Topic::Sticks, Topic::Ids];
+    const ALL: [Topic; 1] = [Topic::Sticks];
 
     /// The topic's name in the option.
     pub fn name(self) -> &'static str {
         match self {
             Topic::Sticks => "sticks",
-            Topic::Ids => "ids",
         }
     }
 
@@ -118,27 +114,6 @@ mod tests {
     }
 
     #[test]
-    fn ids_is_a_topic_beside_sticks() {
-        let mut given = args(&["babawus", "--debug=sticks,ids"]);
-
-        let (debug, problems) = take(&mut given);
-
-        assert!(debug.on(Topic::Sticks));
-        assert!(debug.on(Topic::Ids));
-        assert!(problems.is_empty());
-        assert_eq!(given, args(&["babawus"]));
-    }
-
-    #[test]
-    fn ids_is_off_unless_asked_for() {
-        let mut given = args(&["babawus", "--debug=sticks"]);
-
-        let (debug, _problems) = take(&mut given);
-
-        assert!(!debug.on(Topic::Ids));
-    }
-
-    #[test]
     fn without_the_option_nothing_is_on_and_the_arguments_stay() {
         let mut given = args(&["babawus", "--checklastbackup"]);
 
@@ -169,7 +144,7 @@ mod tests {
         assert!(debug.on(Topic::Sticks));
         assert_eq!(
             problems,
-            ["Unknown --debug topic \"locks\"; the topics are: sticks, ids"]
+            ["Unknown --debug topic \"locks\"; the topics are: sticks"]
         );
         assert_eq!(given, args(&["babawus"]));
     }

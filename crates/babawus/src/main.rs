@@ -8,7 +8,6 @@ mod log_window;
 mod restore_window;
 mod scroll;
 mod setup_page;
-mod widget_id;
 mod window;
 mod wrap;
 
@@ -38,9 +37,6 @@ fn main() -> glib::ExitCode {
     let (debugging, problems) = debug::take(&mut args);
     for problem in problems {
         eprintln!("Babawus: {problem}");
-    }
-    if debugging.on(debug::Topic::Ids) {
-        widget_id::turn_on();
     }
     window::set_debug(debugging);
     // With `--checklastbackup`, Babawus only opens if the last backup is too long ago, and then
@@ -128,8 +124,6 @@ fn show_reminder(app: &Application, days: i64, lock: &Rc<RefCell<Option<Computer
     let not_now = Button::with_label(Text::ReminderNotNow.get(language));
     let back_up = Button::with_label(Text::ReminderBackUp.get(language));
     back_up.add_css_class("suggested-action");
-    widget_id::set(&not_now, "reminder-not-now");
-    widget_id::set(&back_up, "reminder-back-up");
     let window = message_window(
         app,
         Text::WindowTitle.get(language),
@@ -159,7 +153,6 @@ fn show_already_open(app: &Application, user: &str) {
     let message = Text::AlreadyOpen.fill(language, &[("user", user)]);
     let ok = Button::with_label(Text::Ok.get(language));
     ok.add_css_class("suggested-action");
-    widget_id::set(&ok, "already-open-ok");
     let window = message_window(
         app,
         Text::WindowTitle.get(language),
@@ -183,7 +176,6 @@ fn show_no_english(app: &Application, reason: &str) {
     }
     let close = Button::with_label("Close");
     close.add_css_class("suggested-action");
-    widget_id::set(&close, "no-english-close");
     let detail = format!(
         "Its English language file is missing or damaged, so it has no texts to show. \
          Installing Babawus again puts the file back.\n\n{reason}"
@@ -216,8 +208,6 @@ fn message_window(
         .wrap(true)
         .xalign(0.0)
         .build();
-    widget_id::set(&heading, "message-heading");
-    widget_id::set(&detail, "message-detail");
     let row = GtkBox::new(Orientation::Horizontal, 8);
     row.set_halign(Align::End);
     for button in buttons {
@@ -237,15 +227,13 @@ fn message_window(
     content.set_margin_end(MARGIN);
     content.append(&logo);
     content.append(&texts);
-    let window = ApplicationWindow::builder()
+    ApplicationWindow::builder()
         .application(app)
         .title(title)
         .default_width(480)
         .resizable(false)
         .child(&content)
-        .build();
-    widget_id::set(&window, "message-window");
-    window
+        .build()
 }
 
 /// Makes Babawus dark while the desktop's style is dark, from the start and when the style
