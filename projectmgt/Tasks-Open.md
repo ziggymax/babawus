@@ -24,7 +24,7 @@ Babawus 1.2.0 is released (T-146), for Linux Mint, Ubuntu and Fedora. Next is re
 
 | ID | Task | Status | Source |
 | --- | --- | --- | --- |
-| T-185 | Write the release test manager in `vms/`, which takes the developer through ReleaseChecklist.md step by step on a guest: each step ticked off with notes, what a step needs outside the window done through the driver, progress saved after every step, and the run written as the text of that guest's checklist issue; change "A release, step by step" in TestSetup.md to use it | Todo | Issue 194 |
+| T-187 | Make `vms/driver.py check` report whether a guest has its stick images, `<guest>-a.img` and `<guest>-b.img` in the images folder, which DevEnvSetup.md's step 10 makes and `vms/checklist.py` plugs in; the three guests made before the guide have them under other names | Todo | T-185 |
 | T-176 | Explain in the user guide, in general terms, how several versions of a file are kept | Todo | The user, 2026-11-29 |
 | T-152 | Raise the version to 1.2.1, with its entry in the metainfo's `<releases>` for the planned day; the update step of ReleaseChecklist.md then raises the version from `1.2.1` to `1.2.2` | Todo | Issue 182 |
 | T-153 | Run the smoke test on every guest, and the whole release checklist on Linux Mint 22.3, on the 1.2.1 packages GitHub built for T-152's commit, recorded in an issue "Release 1.2.1 checklist on Linux Mint 22.3" | Todo | Issue 182 |

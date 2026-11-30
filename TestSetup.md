@@ -109,7 +109,7 @@ Claude uses the driver to drive the window in every guest, and the smoke test us
 | Tests on real file systems | CI, the VMs | CI, Claude over SSH | Every pull request, and when needed |
 | Packages install and find their libraries | Clean container images, CI | `containers/package.sh` | Every pull request |
 | Smoke test | Every VM | `vms/smoke.py`, without Claude | Before each release |
-| Release checklist ([ReleaseChecklist.md](projectmgt/ReleaseChecklist.md)) | Each distribution's VM | Claude, with the user | Before each release |
+| Release checklist ([ReleaseChecklist.md](projectmgt/ReleaseChecklist.md)) | Each distribution's VM | The user, with `vms/checklist.py` | Before each release |
 
 **The smoke test**, `vms/smoke.py`, tries the packages on every guest, one after another, without Claude (T-128). For each guest it:
 
@@ -123,7 +123,7 @@ The tools and the rule come only after Babawus has been tried, so that they can'
 
 **`--debug`** lets a test ask Babawus what it sees, rather than compare screenshots, which differ between desktops. `babawus --debug=sticks` prints a line to standard error each time the start screen reads the list of sticks, such as `Babawus debug sticks: listed "SMOKE"`. More topics can be added to the same option, as a comma-separated list; an unknown topic is reported and ignored. It is for testing, so the Help and the README don't mention it (issue 170).
 
-**The release checklist** is run on each distribution's VM. Claude drives the window through the driver, GNOME on Wayland included, and checks the rest over SSH. The user does what needs hands, such as pulling out a real stick, and types passwords (issue 170).
+**The release checklist** is run by hand on each distribution's VM, with `vms/checklist.py <guest> <version> --packages <folder>` (T-185, issue 194). It shows the checklist's steps in a full-screen terminal, with the guest's column of the table where a step points to it, and takes a key for each answer: passed, failed, a note, a screenshot. What a step needs outside the window is done through the driver when the step comes up, as a hidden comment after the step names it, such as `<!-- vm: plug A -->`: reverting the guest and setting its clock, plugging in or pulling out stick A or B, making `~/BabawusTest`, copying the package into Downloads, and logging in as an account. Stick A and stick B are the guest's `<guest>-a.img` and `<guest>-b.img` in the images folder (DevEnvSetup.md, "Making a guest by hand", step 10). A stick that a step pulls out at a given moment, such as during a backup, is pulled out with `vms/driver.py unplug <guest> --slot a`, from another terminal. Every answer is saved in `target/checklist/<version>/<guest>/run.json`, with the screenshots beside it, so that a run can be stopped and taken up again; failing a step takes a screenshot by itself. `issue.md` beside them is always the text of the guest's checklist issue, and on quitting the script prints the `gh issue create` command that posts it; the screenshots that matter are attached by hand. The user types passwords (issue 170).
 
 There is no automated test suite for the window: the logic behind each screen is tested in `babawus-core`, and the checklist covers the window itself. A suite that drove the window through AT-SPI was tried and given up, since each desktop needed workarounds of its own (issue 194).
 
@@ -133,7 +133,7 @@ There is no automated test suite for the window: the logic behind each screen is
 2. CI builds the `.deb` and the `.rpm` for main's commit and keeps them, with `SHA256SUMS` (T-129). `vms/fetch-packages.sh` downloads them into `target/github-packages/<commit>/` and checks the sums.
 3. Every VM is updated and saved as its new `clean`: `vms/update.py mint-22.3 ubuntu-26.04 fedora-45` (T-168). The summary it prints for each guest goes into that guest's checklist issue.
 4. The smoke test runs on every VM, on those packages: `vms/smoke.py --packages target/github-packages/<commit>`.
-5. The release checklist runs on each distribution's VM, on the same packages.
+5. The release checklist runs on each distribution's VM, on the same packages: `vms/checklist.py <guest> <version> --packages target/github-packages/<commit>`, one guest at a time.
 6. Once the checklists have passed, a last pull request sets the day the release is made in the metainfo's `<release>` entry (issue 180), since the date is built into the packages. CI builds that commit's packages, they are downloaded as in step 2, and the smoke test runs on them on every VM. The checklists aren't run again, since only the date differs.
 7. That commit is tagged, and the GitHub release gets the same three files: `gh release create v<version> --target <commit> --title "Babawus <version>" --notes-file <notes> target/github-packages/<commit>/*`. Nothing is built again, so the released files are the ones that were tested.
 
