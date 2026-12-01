@@ -4,9 +4,8 @@
   (issue 175, T-141). Ubuntu's App Center doesn't read it in a local .deb.
 
   The summary and the description are those of the packages, in crates/babawus/Cargo.toml, and
-  tests/metainfo.rs checks that they stay the same. The pull request that raises the version to a
-  release adds its <release> at the top of <releases>, newest first ("A release, step by step"
-  in TestSetup.md); interim versions get none.
+  tests/metainfo.rs checks that they stay the same. There is no <releases>, so that the packages
+  carry no release date, and the tested packages can be released as they are (issue 196).
 -->
 <component type="desktop-application">
   <id>io.github.ziggymax.Babawus</id>
@@ -49,8 +48,4 @@
   </supports>
 
   <content_rating type="oars-1.1"/>
-
-  <releases>
-    <release version="1.2.0" date="2026-11-27"/>
-  </releases>
 </component>

@@ -1,10 +1,9 @@
 //! Checks that the AppStream metainfo stays in step with the packages (issue 175, T-141): the
-//! same summary and description, the IDs the desktop entry and the icon have, and, for a release
-//! version, a `<release>` entry for it at the top.
+//! same summary and description, the IDs the desktop entry and the icon have, and no release
+//! dates (issue 196).
 
 const METAINFO: &str = include_str!("../assets/io.github.ziggymax.Babawus.metainfo.xml");
 const CARGO: &str = include_str!("../Cargo.toml");
-const WORKSPACE: &str = include_str!("../../../Cargo.toml");
 const APP_ID: &str = "io.github.ziggymax.Babawus";
 
 /// The text between the first `<tag>` (or `<tag ...>`) and its `</tag>`, after `from`.
@@ -68,24 +67,9 @@ fn the_summary_and_description_are_those_of_the_packages() {
 }
 
 #[test]
-fn a_release_version_is_the_newest_release_listed() {
-    let workspace: toml::Table = WORKSPACE.parse().unwrap();
-    let version = workspace["workspace"]["package"]["version"]
-        .as_str()
-        .unwrap();
-    let releases = first(METAINFO, "releases");
-    let newest = releases
-        .split("version=\"")
-        .nth(1)
-        .and_then(|rest| rest.split('"').next());
-    if version.contains('-') {
-        // An interim version, such as 1.2.0-alpha.2, has no entry of its own.
-        assert!(newest.is_none_or(|newest| !newest.contains('-')));
-    } else {
-        assert_eq!(
-            newest,
-            Some(version),
-            "add <release version=\"{version}\" date=\"YYYY-MM-DD\"/> at the top of <releases> in the metainfo"
-        );
-    }
+fn no_release_is_listed() {
+    // A <release> needs a date, which would have to be built into the packages before the day
+    // they are released; the tested packages are released as they are (issue 196).
+    let body = &METAINFO[METAINFO.find("<component").unwrap()..];
+    assert!(!body.contains("<release"), "the metainfo lists no releases");
 }
