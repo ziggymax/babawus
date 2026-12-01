@@ -175,7 +175,7 @@ There is no step for pulling out a stick during "Finishing…": it lasted less t
 
 ## Updating
 
-- [ ] Build the packages again on the host with the version raised (for example from `1.2.0` to `1.2.1` in `Cargo.toml`, and for `babawus` and `babawus-core` in `Cargo.lock`, which the build won't change by itself; not committed), with `containers/package.sh`, copy the distribution's package into the VM, and update to it as the table says. → It installs over the old one, as an update.
+- [ ] Build the packages again on the host with the version raised (for example from `1.2.1` to `1.2.2` in `Cargo.toml`, and for `babawus` and `babawus-core` in `Cargo.lock`, which the build won't change by itself; not committed), with `containers/package.sh`, copy the distribution's package into the VM, and update to it as the table says. → It installs over the old one, as an update.
 - [ ] Start Babawus. → It runs, keeps the chosen language, and stick A and its history are as before.
 - [ ] Run `ls /usr/share/babawus/languages`. → `da.toml  de.toml  en.toml  fr.toml`: the update kept the file added by hand.
 
