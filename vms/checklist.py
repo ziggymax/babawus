@@ -196,6 +196,9 @@ class Run:
     def issue_text(self):
         out = [f"Run with `vms/checklist.py {self.guest} {self.version}`, "
                f"started {self.started.replace('T', ' ')}.", ""]
+        # The commit whose packages were tested, which ./release.py looks for (T-188).
+        if self.packages and re.fullmatch(r"[0-9a-f]{40}", self.packages.name):
+            out[0] += f" On the packages CI built for {self.packages.name}."
         for item in self.checklist.items:
             if not isinstance(item, Step):
                 out.append(item)
