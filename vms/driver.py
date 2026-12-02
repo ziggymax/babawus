@@ -637,7 +637,7 @@ def cmd_check(conn, args):
                f"start the guest, and take it again as in {step(8)}")
     except libvirt.libvirtError:
         report(False, None, "There is no clean snapshot", step(8))
-    # The release checklist's sticks A and B, which vms/checklist.py plugs in (T-187).
+    # Sticks A and B, for testing by hand (T-187).
     for slot in ("a", "b"):
         image = IMAGES / f"{name}-{slot}.img"
         report(image.is_file(), f"Stick {slot.upper()}'s image, {image.name}",

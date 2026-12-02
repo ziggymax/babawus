@@ -1,12 +1,12 @@
 # Babawus development environment setup
 
-This guide explains how to set up the computers Babawus is developed and tested on, and records what was learned on them. Since 1.2.0 (issue 169), Babawus is developed on **the host**, a computer with Ubuntu and GNOME on Wayland that also runs the VMs. **The test VMs**, one per distribution, run on the host under libvirt and are for sticks, the desktop and the release checklist; Ubuntu 26.04 and Linux Mint 22.3 were made on 2026-11-25 (T-126, T-127). [TestSetup.md](TestSetup.md) explains what each part of the set-up is for and how they fit together; this guide has the steps. The host is described as it is on 2026-11-19. Until 2026-11-25 the test machine was a Linux Mint VM in VirtualBox; what was learned on it is under "Discoveries".
+This guide explains how to set up the computers Babawus is developed and tested on, and records what was learned on them. Since 1.2.0, Babawus is developed on **the host**, a computer with Ubuntu and GNOME on Wayland that also runs the VMs. **The test VMs**, one per distribution, run on the host under libvirt and are for sticks, the desktop and testing by hand; Ubuntu 26.04 and Linux Mint 22.3 were made on 2026-11-25. [TestSetup.md](TestSetup.md) explains what each part of the set-up is for and how they fit together; this guide has the steps. The host is described as it is on 2026-11-19. Until 2026-11-25 the test machine was a Linux Mint VM in VirtualBox; what was learned on it is under "Discoveries".
 
 The steps are split between **You** (things that need `sudo` on the host, a password, an account or a physical USB stick) and **Claude** (everything that can be done from a session without a password).
 
 ## Building and testing
 
-Babawus is a Cargo workspace: `crates/babawus-core` holds all logic and no UI code, and `crates/babawus` is the thin GTK 4 UI on top. See [Requirements.md](projectmgt/Requirements.md) for what it must do. [Tasks-Open.md](projectmgt/Tasks-Open.md) lists all outstanding work, so add anything that is left for later there.
+Babawus is a Cargo workspace: `crates/babawus-core` holds all logic and no UI code, and `crates/babawus` is the thin GTK 4 UI on top. See [Requirements.md](projectmgt/Requirements.md) for what it must do.
 
 To build, install Rust, `cargo-deb`, `cargo-about` and `libgtk-4-dev`, then use the commands below. The rest of this guide explains how to set up the host and rebuild the test VM.
 
@@ -19,14 +19,12 @@ To build, install Rust, `cargo-deb`, `cargo-about` and `libgtk-4-dev`, then use 
 | List the drives Babawus may format, or format one (this erases it) | `cargo run -p babawus-core --example format` |
 | List the USB media, or eject one | `cargo run -p babawus-core --example eject` |
 | Add this computer and account to a mounted Babawus medium, with what to back up, without the configuration editor | `cargo run -p babawus-core --example add_account -- <medium root> Documents` |
-| The manual checklist to run on real sticks before each release | [ReleaseChecklist.md](projectmgt/ReleaseChecklist.md) |
 | Check formatting and lints | `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` |
 | Run clippy and the unit tests on every supported distribution, in podman containers (`--list` names them; give names to run only those) | `containers/check.sh` |
 | Build the `.deb` package, with the licences of the crates it is built from in `THIRD-PARTY-LICENSES` | `containers/licences.sh && cargo deb -p babawus` |
 | Build the `.deb` in the Ubuntu 24.04 container and the `.rpm` in the Fedora one, and check that each installs in clean images of the distributions it is for (give `deb` or `rpm` to build only that one) | `containers/package.sh` |
 | Download the `.deb`, the `.rpm` and their `SHA256SUMS` that CI built for main's newest commit, or the commit given, and check the sums; the folder is printed last | `vms/fetch-packages.sh [commit]` |
 | Try the packages on every test VM, without Claude: install, a stick, and the tests on real file systems | `vms/smoke.py [--packages <folder>] [guest ...]` |
-| Work through the release checklist on a test VM, step by step, and write its issue | `vms/checklist.py <guest> <version> --packages <folder>` |
 
 ## The host
 
@@ -39,7 +37,7 @@ To build, install Rust, `cargo-deb`, `cargo-about` and `libgtk-4-dev`, then use 
 | Containers | podman 5.7.0, rootless |
 | Claude access | Sessions run directly on the host |
 
-The host is a computer that matters, so it has no passwordless `sudo` and no polkit rule for udisks2 (issue 169). On the host, Claude builds, runs `cargo test`, clippy and the containers. `containers/check.sh` builds an image for each distribution, from `containers/apt.Containerfile` or `dnf.Containerfile`, and keeps each one's build output in `target/containers/`; CI runs the same script, one distribution per job. `containers/package.sh` builds the `.deb` with `cargo-deb` in the Ubuntu 24.04 container and installs it with apt in clean images of Ubuntu 24.04 and 26.04, and builds the `.rpm` with `cargo-generate-rpm` in the Fedora container and installs it with dnf in a clean Fedora image. It puts the licences of the crates into each package as `THIRD-PARTY-LICENSES`, made by `containers/licences.sh` with `cargo-about`, checks each install with `ldd`, and leaves the packages in `target/containers/packages/`. CI does the same, the `.deb` in a job of its own and the `.rpm` in its Fedora job. Both scripts take the distributions from `containers/common.sh`. The tests on real file systems need both, so they run in CI and, when needed, in a test VM over SSH. Claude can't click or take screenshots on the host's own Wayland desktop, so you try the window on the host yourself; Claude drives the window in the test VMs with `vms/driver.py`, which works on Wayland there.
+The host is a computer that matters, so it has no passwordless `sudo` and no polkit rule for udisks2. On the host, Claude builds, runs `cargo test`, clippy and the containers. `containers/check.sh` builds an image for each distribution, from `containers/apt.Containerfile` or `dnf.Containerfile`, and keeps each one's build output in `target/containers/`; CI runs the same script, one distribution per job. `containers/package.sh` builds the `.deb` with `cargo-deb` in the Ubuntu 24.04 container and installs it with apt in clean images of Ubuntu 24.04 and 26.04, and builds the `.rpm` with `cargo-generate-rpm` in the Fedora container and installs it with dnf in a clean Fedora image. It puts the licences of the crates into each package as `THIRD-PARTY-LICENSES`, made by `containers/licences.sh` with `cargo-about`, checks each install with `ldd`, and leaves the packages in `target/containers/packages/`. CI does the same, the `.deb` in a job of its own and the `.rpm` in its Fedora job. Both scripts take the distributions from `containers/common.sh`. The tests on real file systems need both, so they run in CI and, when needed, in a test VM over SSH. Claude can't click or take screenshots on the host's own Wayland desktop, so you try the window on the host yourself; Claude drives the window in the test VMs with `vms/driver.py`, which works on Wayland there.
 
 ### 1. Install packages (You)
 
@@ -105,7 +103,7 @@ containers/licences.sh && cargo deb -p babawus
 podman run --rm docker.io/library/ubuntu:24.04 cat /etc/os-release
 ```
 
-A `.deb` built on the host depends on the host's newer libraries, so it is for trying out only. The `.deb` that is released is built on Ubuntu 24.04 (issue 169), with `containers/package.sh deb`. Finally, run `cargo run -p babawus` and check that the window opens.
+A `.deb` built on the host depends on the host's newer libraries, so it is for trying out only. The `.deb` that is released is built on Ubuntu 24.04, with `containers/package.sh deb`. Finally, run `cargo run -p babawus` and check that the window opens.
 
 ## The test VMs
 
@@ -125,7 +123,7 @@ virt-manager --connect qemu:///session --show-domain-console babawus-<name>
 
 ### How the guests work
 
-This is what the driver does underneath, so that a guest can be reasoned about, and mended by hand, without reading `vms/driver.py` (T-166).
+This is what the driver does underneath, so that a guest can be reasoned about, and mended by hand, without reading `vms/driver.py`.
 
 **Where things are.** Each guest is a libvirt domain, `babawus-<name>`, in the user session (`qemu:///session`), so it runs as the user, with no more rights than any other program of theirs. Its disk, `~/.local/share/libvirt/images/babawus-<name>.qcow2`, holds the installed system and its snapshots; the installers' ISOs and the stick images are in the same folder. `vms/<name>.xml` describes the guest, and `vms/driver.py define <name>` gives it to libvirt.
 
@@ -142,17 +140,17 @@ This is what the driver does underneath, so that a guest can be reasoned about, 
 
 An image keeps what the guest wrote to it, so the same image gives the same stick next time. Copy one before a test that changes it, so that the original stays as it was: `cp --sparse=always <image> <copy>`. Don't plug the same image into two guests at once, and don't mount it on the host while a guest has it: both sides would write to it at once, and the file system on it would be damaged.
 
-**Updating a guest.** `vms/update.py <name> [<name> …]` brings guests up to date before release testing, side by side (T-168): back to `clean`, with the clock set; `clean` kept as `clean-previous`; the system upgraded (apt or dnf, and the snaps or flatpaks); restarted until `tester` is logged in again; `vms/setup.py`'s step again; and saved as the new `clean`. It stops if Babawus is installed, before or after, since `clean` must never hold it. It writes the guest's package list to `babawus-<name>-clean.packages` in the images folder, keeping the one before as `babawus-<name>-clean-previous.packages`, and prints a summary to paste into that guest's release checklist issue: the release, the kernel, GTK 4, GLib and udisks2. With two snapshots, and the upgrade, it takes about a quarter of an hour, for the three guests side by side as for one; the guests are paused while a snapshot is written. If an update breaks something, `vms/driver.py revert <name> clean-previous` returns to the guest before it, and `vms/driver.py snapshot <name> clean` makes that the `clean` again.
+**Updating a guest.** `vms/update.py <name> [<name> …]` brings guests up to date before testing a release, side by side: back to `clean`, with the clock set; `clean` kept as `clean-previous`; the system upgraded (apt or dnf, and the snaps or flatpaks); restarted until `tester` is logged in again; `vms/setup.py`'s step again; and saved as the new `clean`. It stops if Babawus is installed, before or after, since `clean` must never hold it. It writes the guest's package list to `babawus-<name>-clean.packages` in the images folder, keeping the one before as `babawus-<name>-clean-previous.packages`, and prints a summary: the release, the kernel, GTK 4, GLib and udisks2. With two snapshots, and the upgrade, it takes about a quarter of an hour, for the three guests side by side as for one; the guests are paused while a snapshot is written. If an update breaks something, `vms/driver.py revert <name> clean-previous` returns to the guest before it, and `vms/driver.py snapshot <name> clean` makes that the `clean` again.
 
-**Checking a guest.** `vms/driver.py check <name>` reports, item by item, what the guest has and lacks of what a test VM needs, and for each gap the step of "Making a guest by hand" below, or the command, that mends it (T-175). It changes nothing in the guest, and ends with exit code 1 if anything is lacking. It checks: a `clean` snapshot, taken of the running guest; the stick images `<name>-a.img` and `<name>-b.img` in the images folder, which `vms/checklist.py` plugs in as stick A and B; the 1280×800 screen; the host's forward of the SSH port; SSH with the host's key as every account in `vms/accounts.toml`; that the accounts are exactly those, each an administrator or not as the file says; `sudo` without a password for `tester`, and none for `standard`; `tester` logged in automatically, and on the screen; the desktop's defaults that `vms/setup.py` sets, as each account sees them; a US keyboard, for the system and for each account; and that Babawus isn't installed. It looks at the guest as it runs now, so to check what `clean` holds, revert to it first. It doesn't look at what is on the stick images, the package lists or `clean-previous`.
+**Checking a guest.** `vms/driver.py check <name>` reports, item by item, what the guest has and lacks of what a test VM needs, and for each gap the step of "Making a guest by hand" below, or the command, that mends it. It changes nothing in the guest, and ends with exit code 1 if anything is lacking. It checks: a `clean` snapshot, taken of the running guest; the stick images `<name>-a.img` and `<name>-b.img` in the images folder, stick A and B for testing by hand; the 1280×800 screen; the host's forward of the SSH port; SSH with the host's key as every account in `vms/accounts.toml`; that the accounts are exactly those, each an administrator or not as the file says; `sudo` without a password for `tester`, and none for `standard`; `tester` logged in automatically, and on the screen; the desktop's defaults that `vms/setup.py` sets, as each account sees them; a US keyboard, for the system and for each account; and that Babawus isn't installed. It looks at the guest as it runs now, so to check what `clean` holds, revert to it first. It doesn't look at what is on the stick images, the package lists or `clean-previous`.
 
-**Accounts.** `vms/accounts.toml` lists the accounts every guest has, with their test passwords, and `vms/setup.py` makes a guest have exactly those (issue 192). Commands go over SSH as `tester` unless `--as standard` is given to `run`, `launch` or `copy`, and no password is needed for either. `vms/driver.py login <name> standard` logs the desktop in as `standard`: it changes the display manager's automatic login (GDM's `custom.conf`, LightDM's `lightdm.conf`) and restarts it, so the session on the screen ends without asking and nothing is typed at a login screen; `login <name> tester` goes back. Where a guest asks for a password, such as for Ext4 or `standard`'s `sudo`, `vms/driver.py password <name> <account>` types it from the file. Claude never runs that one, nor types a password itself; the user does, or a script the user starts (CLAUDE.md).
+**Accounts.** `vms/accounts.toml` lists the accounts every guest has, with their test passwords, and `vms/setup.py` makes a guest have exactly those. Commands go over SSH as `tester` unless `--as standard` is given to `run`, `launch` or `copy`, and no password is needed for either. `vms/driver.py login <name> standard` logs the desktop in as `standard`: it changes the display manager's automatic login (GDM's `custom.conf`, LightDM's `lightdm.conf`) and restarts it, so the session on the screen ends without asking and nothing is typed at a login screen; `login <name> tester` goes back. Where a guest asks for a password, such as for Ext4 or `standard`'s `sudo`, `vms/driver.py password <name> <account>` types it from the file. Claude never runs that one, nor types a password itself; the user does, or a script the user starts.
 
 **Real sticks.** For hardware steps, such as speed or pulling out a stick during a backup, a real stick is passed through from the host. `vms/driver.py sticks` lists the USB sticks on the host by serial number, `vms/driver.py pass <name> <serial>` hands that stick's USB device to the guest, and `vms/driver.py unpass <name>` gives it back. While the guest has it, the host doesn't see it. Only one real stick, and one guest, at a time. It needs the udev rule below, since QEMU runs as the user and must open the stick's USB device.
 
 ### Making a guest by hand
 
-A guest is made once per development computer, by hand, from this guide (T-174, issue 192). Every step is yours: the clicks in the installer's window, and the commands, which run in a terminal on the host, in the repository's folder, unless a step says "in the guest". It takes about an hour and a half a guest, most of it waiting.
+A guest is made once per development computer, by hand, from this guide. Every step is yours: the clicks in the installer's window, and the commands, which run in a terminal on the host, in the repository's folder, unless a step says "in the guest". It takes about an hour and a half a guest, most of it waiting.
 
 The guide was written on 2026-11-29 from the notes of the installs of 2026-11-25, with the ISOs named below, and not by installing again. An installer's screens may be named or ordered a little differently from what is listed: the choices are what matters. Correct the guide where it was wrong when you follow it.
 
@@ -164,7 +162,7 @@ In the commands, `<name>` is the guest's name for the driver, and `<port>` its S
 | `mint-22.3` | 2602 | `linuxmint-22.3-cinnamon-64bit.iso` | `https://mirrors.kernel.org/linuxmint/stable/22.3/`, `sha256sum.txt` |
 | `fedora-45` | 2605 | `Fedora-Workstation-Live-45-1.4.x86_64.iso` | `https://download.fedoraproject.org/pub/fedora/linux/releases/45/Workstation/x86_64/iso/`, `Fedora-Workstation-45-1.4-x86_64-CHECKSUM` |
 
-Ports 2603, 2604, 5963 and 5964 belonged to the Ubuntu 24.04 and Debian 13 guests, which T-133 removed. A guest for a new distribution needs a file of its own in `vms/`, copied from another guest's, with the next free SSH and VNC ports and its ISO's name.
+Ports 2603, 2604, 5963 and 5964 belonged to the Ubuntu 24.04 and Debian 13 guests, which were removed. A guest for a new distribution needs a file of its own in `vms/`, copied from another guest's, with the next free SSH and VNC ports and its ISO's name.
 
 To make a guest again that is there already, remove the old one first, as "Removing a guest" below says, steps 1 to 3.
 
@@ -316,7 +314,7 @@ vms/driver.py run <name> sudo -n echo ok
 vms/setup.py <name>
 ```
 
-This is the step all guests share (T-167): it makes the accounts in `vms/accounts.toml`, `tester` and `standard`, with their passwords, and removes any other; gives both your SSH key; keeps their first login free of welcome screens; sets the desktop's defaults for every account (the screen never blanks, locks or sleeps, so that screenshots stay readable and the driver isn't locked out; the file manager opens no window for every stick, which can keep a stick busy, see "Discoveries"); and logs `tester` in automatically. It can be run again at any time. Then restart the guest, so that all of it takes effect:
+This is the step all guests share: it makes the accounts in `vms/accounts.toml`, `tester` and `standard`, with their passwords, and removes any other; gives both your SSH key; keeps their first login free of welcome screens; sets the desktop's defaults for every account (the screen never blanks, locks or sleeps, so that screenshots stay readable and the driver isn't locked out; the file manager opens no window for every stick, which can keep a stick busy, see "Discoveries"); and logs `tester` in automatically. It can be run again at any time. Then restart the guest, so that all of it takes effect:
 
 ```bash
 vms/driver.py shutdown <name>
@@ -348,7 +346,7 @@ This upgrades the system, restarts it, runs step 7's setup again, writes the pac
 
 #### 10. Make the stick images
 
-The release checklist's stick A and stick B, empty, 16 GB each, and sparse, so that they take no room on the host until they are used:
+Stick A and stick B for testing by hand, empty, 16 GB each, and sparse, so that they take no room on the host until they are used:
 
 ```bash
 vms/driver.py stick <name>-a.img 16G
@@ -411,7 +409,7 @@ ssh-keygen -R '[127.0.0.1]:2603' -f ~/.local/share/libvirt/babawus-known_hosts
 
 ### Removing a guest
 
-As the Ubuntu 24.04 and Debian 13 guests were removed (T-133), with your yes, since it can't be undone:
+As the Ubuntu 24.04 and Debian 13 guests were removed, with your yes, since it can't be undone:
 
 1. Turn it off and remove it from libvirt, with its snapshots: `vms/driver.py destroy <name>`, then `virsh -c qemu:///session undefine babawus-<name> --snapshots-metadata`. The `clean` snapshot is inside the disk, so it goes with it.
 2. Delete its disk, `~/.local/share/libvirt/images/babawus-<name>.qcow2`, and its installer ISO if nothing else uses it.
@@ -420,7 +418,7 @@ As the Ubuntu 24.04 and Debian 13 guests were removed (T-133), with your yes, si
 
 ### What was learned
 
-- **passt doesn't work in the user session on Ubuntu 26.04.** Its AppArmor profile lets neither libvirt nor the user signal it, so it outlived its guest and kept port 2601 until `sudo kill`, and the guest got no DHCP answer from it. The guests use QEMU's own network, and the driver forwards SSH itself (issue 170).
+- **passt doesn't work in the user session on Ubuntu 26.04.** Its AppArmor profile lets neither libvirt nor the user signal it, so it outlived its guest and kept port 2601 until `sudo kill`, and the guest got no DHCP answer from it. The guests use QEMU's own network, and the driver forwards SSH itself.
 - **BIOS, not UEFI**, because libvirt can't take an internal snapshot of a guest with UEFI firmware.
 - **The guest draws a moment behind** what the driver sends: take a screenshot a second after typing.
 - **A notification can cover the top of the screen**, such as "Connection failed" or "Updates Available", over a window's buttons; close it with its × first.
@@ -465,7 +463,7 @@ Babawus's own formatting, through udisks2, on the 16 GB Kingston stick:
 
 - **Times:** Ext4 took 57.7 seconds and exFAT 3.0 seconds, including unmounting, partitioning, mounting and creating the configuration.
 - **Ext4 result:** the root folder, `.babawus` and `backup` were owned by the user with mode `0777`, the default ACL was set, there were no reserved blocks, and every block group was initialised. No `ext4lazyinit` thread was running afterwards.
-- **The old file system came back:** when an old partition started where the new one did, the new one showed the old file system, and Cinnamon mounted it while udisks2 was wiping it. Babawus now wipes the old partitions first (see issue 61).
+- **The old file system came back:** when an old partition started where the new one did, the new one showed the old file system, and Cinnamon mounted it while udisks2 was wiping it. Babawus now wipes the old partitions first.
 - **Loop devices detach themselves:** when udisks2 mounts a loop device for the user who set it up, it sets the device to detach itself once unmounted. Reformatting one in a test then fails, because unmounting it removes the device. The test turns that off again with the `SetAutoclear` method.
 - **Setting up loop devices at once:** two `udisksctl loop-setup` calls at the same time can pick the same free device, and one fails with "Device or resource busy". The test helper sets them up one at a time.
 - **Ejecting:** unmounting and powering off the stick took 0.2 seconds. udisks2 sent it `SYNCHRONIZE CACHE` and `START STOP UNIT`, and removed it from the USB bus, so it left the VM. It came back once it was attached again from the host. With a file open on the stick, unmounting failed with udisks2's `DeviceBusy` error.
@@ -525,7 +523,7 @@ Flushing in chunks costs nothing measurable. Copying 256 MiB to exFAT, twice for
 - **Guest Additions:** the Guest Additions packages aren't installed. The kernel's own `vboxguest` module is loaded, and nothing so far has needed more.
 - **Slow package mirror in CI:** Ubuntu's mirror once delivered at 24 kB/s, which took a run from one minute to nearly thirteen. CI now caches the downloaded packages and uses a short `apt` timeout. `apt-get update` still needs the mirror.
 - **Graphics warnings:** the app prints `libEGL warning: DRI3 error` on this VM, and its window still works. This is probably because the VM has no accelerated graphics, but that hasn't been confirmed.
-- **Polkit:** the VM has a rule, `/etc/polkit-1/rules.d/49-babawus-dev.rules`, that lets `steen` use every udisks2 action without a password, so that tests and Claude's sessions over SSH can format and unmount. That, not SSH, is why formatting the real stick never asked for a password here, Ext4 included. Without the rule, Mint asks the desktop user for nothing on exFAT, and asks for an administrator's password on Ext4 and for unmounting another account's stick (T-024, issues 108 to 110). To see what an ordinary computer would ask, move the rule away for a moment, ask `pkcheck --action-id <action> --process <pid>` about a Babawus started from the desktop menu (one started over SSH belongs to the SSH session), and put the rule back. The rule:
+- **Polkit:** the VM has a rule, `/etc/polkit-1/rules.d/49-babawus-dev.rules`, that lets `steen` use every udisks2 action without a password, so that tests and Claude's sessions over SSH can format and unmount. That, not SSH, is why formatting the real stick never asked for a password here, Ext4 included. Without the rule, Mint asks the desktop user for nothing on exFAT, and asks for an administrator's password on Ext4 and for unmounting another account's stick. To see what an ordinary computer would ask, move the rule away for a moment, ask `pkcheck --action-id <action> --process <pid>` about a Babawus started from the desktop menu (one started over SSH belongs to the SSH session), and put the rule back. The rule:
 
   ```js
   // Development VM only: let the dev account use udisks2 from SSH sessions.

@@ -15,8 +15,7 @@ For each guest, side by side when there are several:
 6. vms/setup.py's step run again, in case an update changed what it set;
 7. checked again that Babawus isn't installed;
 8. its package list written to babawus-<guest>-clean.packages next to its disk, with the list
-   before kept as babawus-<guest>-clean-previous.packages, and a summary printed, which the
-   release checklist's issue for that guest records;
+   before kept as babawus-<guest>-clean-previous.packages, and a summary printed;
 9. saved as the new `clean`.
 
 A guest is paused while a snapshot is written, which takes minutes, and an upgrade takes as long
