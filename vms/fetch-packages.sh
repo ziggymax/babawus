@@ -1,14 +1,14 @@
 #!/bin/sh
 # Downloads the .deb, the .rpm and their SHA256SUMS that CI built for a commit, and checks the
-# sums (T-129). These are the files a release's smoke test and checklist run on, and that are
-# then attached to its GitHub release (TestSetup.md, "A release, step by step").
+# sums (T-129). These are the files a release's smoke test and checklist run on, and that the
+# Release workflow then attaches to its GitHub release (TestSetup.md, "A release, step by step").
 #
 #   vms/fetch-packages.sh              main's newest commit on GitHub
 #   vms/fetch-packages.sh <commit>     that commit, such as a pull request's newest
 #
 # They go into target/github-packages/<commit>/, and the folder is printed last, for
-# vms/smoke.py --packages. CI keeps only the newest packages of each branch (T-134), so an older
-# commit's are gone; the local copy is what the smoke test, the checklist and the release use.
+# vms/smoke.py --packages. CI keeps a pull request's newest packages only (T-134), and main's
+# for 90 days (T-188); the release is made from CI's copy, which ./release.py checks is still there.
 set -eu
 repo=$(cd "$(dirname "$0")/.." && pwd)
 cd "$repo"

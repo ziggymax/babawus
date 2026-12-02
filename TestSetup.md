@@ -46,7 +46,10 @@ CI runs on every pull request and every push to main, with the same scripts as t
 - **check:** fmt, clippy, the Windows build of `babawus-core`, and all tests, including those on real file systems, directly on an Ubuntu 24.04 runner, where a polkit rule lets the runner use udisks2.
 - **check (ubuntu-26.04, fedora-45):** `containers/check.sh` for each of these. The Fedora job also builds the `.rpm` and installs it in a clean Fedora.
 - **package (deb):** builds the `.deb` in the Ubuntu 24.04 container and installs it on Ubuntu 24.04 and 26.04.
-- **packages:** keeps the `.deb` and the `.rpm` that the jobs above built, with a `SHA256SUMS` file, as the run's artifact `packages` (T-129). Only the newest of each branch is kept: the job deletes the packages of older runs on the same branch, and its two hand-offs, so that a pull request's packages can be tried on a VM and a release made from main's, without old ones piling up (T-134). `vms/fetch-packages.sh [commit]` downloads them and checks the sums.
+- **packages:** keeps the `.deb` and the `.rpm` that the jobs above built, with a `SHA256SUMS` file, as the run's artifact `packages` (T-129). A pull request keeps only its newest: the job deletes the packages of its older runs, and its two hand-offs, so that a pull request's packages can be tried on a VM without old ones piling up (T-134). Main keeps the packages of every commit until GitHub drops them, after 90 days, since a release is published from a commit that later merges have passed (T-188, issue 196). `vms/fetch-packages.sh [commit]` downloads them and checks the sums.
+- **release:** `./release.py check --ci` on the newest entry of `releases.toml`, if it isn't released yet (see "A release, step by step"); otherwise it passes at once.
+
+A second workflow, **Release**, publishes a release once its entry is on main.
 
 The Ubuntu containers set apt up with `containers/apt-setup.sh`: a short timeout and retries, and in CI the runner's own mirror (`UBUNTU_MIRROR`) in place of Ubuntu's, which on a slow day took a job past its 30 minutes (T-133).
 
@@ -57,7 +60,7 @@ The Ubuntu containers set apt up with `containers/apt-setup.sh`: a short timeout
 - Both install Babawus's MIT licence and `THIRD-PARTY-LICENSES`, the licences of the crates it is built from, made with `cargo-about` (issue 171).
 - An interim version such as 1.2.0-alpha.1 is numbered `1.2.0~alpha.1` in both, so that it sorts before 1.2.0.
 
-For a release, GitHub builds both packages, and the smoke test and the checklist run on those very files, which are then attached to the GitHub release, with their `SHA256SUMS` (T-129).
+For a release, GitHub builds both packages, and the smoke test and the checklist run on those very files, which the Release workflow then attaches to the GitHub release, with their `SHA256SUMS`, as they are (T-129, T-188).
 
 ## The VMs
 
@@ -129,12 +132,15 @@ There is no automated test suite for the window: the logic behind each screen is
 
 ## A release, step by step
 
+A release is made from the file of releases, `releases.toml`, at the root, newest first: each entry has the version, the date it is released, the commit whose packages were tested, and the release message (T-188, issue 196). The packages are built once, for the tested commit, and released as they are, so nothing is dated or built again after the tests.
+
 1. The interim versions are done and tagged on main ([ReleasePlanning.md](projectmgt/ReleasePlanning.md)), and the release's version is merged to main. **In the same pull request, the README's "Supported platforms" is brought up to date** (T-139, issue 174): the distributions, desktops and packages the release supports, and how its packages are tested, so that the commit that is tagged carries it. A note such as "Until 1.2.0 is released, …" goes once that release is made. The packages carry no release date, so none is set here (issue 196).
-2. CI builds the `.deb` and the `.rpm` for main's commit and keeps them, with `SHA256SUMS` (T-129). `vms/fetch-packages.sh` downloads them into `target/github-packages/<commit>/` and checks the sums.
+2. CI builds the `.deb` and the `.rpm` for main's commit and keeps them, with `SHA256SUMS` (T-129). This is the **tested commit**. `vms/fetch-packages.sh` downloads them into `target/github-packages/<commit>/` and checks the sums. From here on, only documents may change on main: the files in `projectmgt/`, and the Markdown files at the root. A change to anything else needs a new tested commit, and the tests start again.
 3. Every VM is updated and saved as its new `clean`: `vms/update.py mint-22.3 ubuntu-26.04 fedora-45` (T-168). The summary it prints for each guest goes into that guest's checklist issue.
 4. The smoke test runs on every VM, on those packages: `vms/smoke.py --packages target/github-packages/<commit>`.
-5. The release checklist runs on each distribution's VM, on the same packages: `vms/checklist.py <guest> <version> --packages target/github-packages/<commit>`, one guest at a time.
-6. Once the checklists have passed, the tested commit is tagged, and the GitHub release gets the same three files: `gh release create v<version> --target <commit> --title "Babawus <version>" --notes-file <notes> target/github-packages/<commit>/*`. Nothing is built again, so the released files are the ones that were tested. T-188 makes this step a pull request that adds the release to a file of releases, which CI then publishes (issue 196).
+5. The release checklist runs on each distribution's VM, on the same packages: `vms/checklist.py <guest> <version> --packages target/github-packages/<commit>`, one guest at a time. The issue it writes names the tested commit. Each issue is posted, and closed once every box above "Afterwards" is ticked.
+6. Once the checklists have passed, a pull request adds the release's entry at the top of `releases.toml`, with the day it is released, the tested commit written out in full, and the message, which the user reviews. The message is written between `'''` and has the parts below. `./release.py check` checks it before the pull request is opened, and CI's `release` job again on the pull request: the version and the date are newer than the previous entry's, and the date no later than today; `Cargo.toml` at the tested commit has the entry's version; only documents changed since that commit; its packages are still kept by CI, and for how long; the message has its parts; and, only locally, each distribution's checklist issue, "Release <version> checklist on <distribution>", is closed, names the commit, has every box above "Afterwards" ticked, and is linked from the message.
+7. Once the pull request is on main, the Release workflow (`.github/workflows/release.yml`) runs `./release.py publish`: it checks the entry again, downloads the tested commit's packages from CI, checks them against their `SHA256SUMS`, tags the tested commit `v<version>`, and makes the GitHub release, "Babawus <version>", with the message and the three files. If it fails, it can be run again from the Actions tab once the cause is fixed: an entry that is released already is left alone.
 
 **The release message** always has these parts, after what is new (T-139, issue 174), so that a user sees which distributions the release is for, and what its very files went through:
 
