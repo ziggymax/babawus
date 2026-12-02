@@ -1,7 +1,7 @@
 //! Ejecting through udisks2, on loop devices that the tests create themselves.
 //!
 //! A loop device has no drive, so it can't be powered off: these tests check unmounting with
-//! [`Sticks::unmount_all`], and powering off is on the manual checklist.
+//! [`Sticks::unmount_all`], and powering off is tested by hand.
 
 #[allow(dead_code)]
 mod support;

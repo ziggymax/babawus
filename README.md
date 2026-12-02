@@ -86,7 +86,7 @@ Windows is planned; macOS is not.
 **How the packages are tested.**
 
 - **Every change** is built, and its automated tests run, on each of these distributions, in GitHub's CI. The tests that format and fill real USB file systems run on Ubuntu 24.04, the base of Linux Mint 22. The `.deb` is installed in clean Ubuntu 24.04 and 26.04, and the `.rpm` in a clean Fedora 45, to check that everything it needs comes with it.
-- **Every release** is tested on the very `.deb` and `.rpm` that are released, which GitHub builds. They are installed as a user would in a virtual machine for each distribution, Linux Mint 22.3 (Cinnamon, X11), Ubuntu 26.04 and Fedora 45 (both GNOME, Wayland), and tried there: first by an automated smoke test, which also runs the tests on real file systems, then by hand with the whole [release checklist](projectmgt/ReleaseChecklist.md), on USB sticks. Ubuntu 24.04 has no machine of its own: Linux Mint 22 is built on its packages, so Mint's tests cover them.
+- **Every release** is tested on the very `.deb` and `.rpm` that are released, which GitHub builds. They are installed as a user would in a virtual machine for each distribution, Linux Mint 22.3 (Cinnamon, X11), Ubuntu 26.04 and Fedora 45 (both GNOME, Wayland), and tried there: first by an automated smoke test, which also runs the tests on real file systems, then by hand, on USB sticks. Ubuntu 24.04 has no machine of its own: Linux Mint 22 is built on its packages, so Mint's tests cover them.
 
 Each release's notes say which distributions its files were tested on. [TestSetup.md](TestSetup.md) describes the set-up.
 
@@ -117,16 +117,9 @@ Every document in the project, and who it is for, sorted by who it is for.
 | [LICENSE](LICENSE) | Everyone | Babawus's licence, MIT |
 | [UserGuide.md](UserGuide.md) | Users | The practical details: starting Babawus on each desktop, setting up the reminder at login, how the files are kept on the stick, where to find a stick's log, and what is left behind after uninstalling |
 | [AddingALanguage.md](AddingALanguage.md) | Translators | How to write a language file for a new language and put it in place, without a new build |
-| [ReleaseChecklist.md](projectmgt/ReleaseChecklist.md) | Testers | The checklist run by hand on each distribution before each release |
 | [DevEnvSetup.md](DevEnvSetup.md) | Developers | The steps for setting up the host and the test VMs, the commands for building and testing, and what was learned along the way |
 | [TestSetup.md](TestSetup.md) | Developers | How Babawus is built, tested and released on every distribution: the containers, CI, the packages, the VMs, the driver and the smoke test, and why |
-| [CLAUDE.md](CLAUDE.md) | Developers | How work on Babawus is done with Claude: where things are written down, a task step by step, pull requests, and checking on the test VMs |
 | [Requirements.md](projectmgt/Requirements.md) | Developers | The authoritative description of how Babawus behaves, with the glossary, the user stories and the technical requirements |
-| [ReleasePlanning.md](projectmgt/ReleasePlanning.md) | Developers | The latest release, the plan for the next one with its interim versions, and ideas for later releases |
-| [Tasks-Open.md](projectmgt/Tasks-Open.md) | Developers | The central list of outstanding work |
-| [Tasks-Done.md](projectmgt/Tasks-Done.md) | Developers | The finished tasks, in the order they were done |
-| [Issues-Unsettled.md](projectmgt/Issues-Unsettled.md) | Developers | The design questions that are still open |
-| [Issues-Resolved.md](projectmgt/Issues-Resolved.md) | Developers | The design questions that have been decided, with the decisions and the reasons for them |
 
 ## Licence
 

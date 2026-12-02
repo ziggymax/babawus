@@ -166,11 +166,10 @@ jobs:
           retention-days: 1
 
   # Both packages, with their SHA-256 sums, kept as the run's artifact "packages" (T-129). For a
-  # release, the smoke test and the checklist run on the artifact of main's commit, and the
-  # release workflow attaches the same files to the GitHub release (TestSetup.md, "A release, step
-  # by step"). A pull request keeps only its newest, so that old ones don't pile up (T-134). Main
-  # keeps all of them, for 90 days, since a release is published after later commits have been
-  # merged, its own pull request at least (T-188, issue 196).
+  # release, the smoke test and testing by hand run on the artifact of main's commit, and the
+  # same files are attached to the GitHub release (TestSetup.md, "Making a release"). A pull
+  # request keeps only its newest, so that old ones don't pile up (T-134). Main keeps all of
+  # them, for 90 days, so that a commit's packages can be tested for as long as that takes.
   packages:
     needs: [distribution, package-deb]
     runs-on: ubuntu-24.04
@@ -227,22 +226,3 @@ jobs:
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
           done
 
-  # The release's checks, when releases.toml has a new entry at the top: the release workflow
-  # publishes it once it is on main. When the newest entry is released already, this passes at
-  # once (T-188, issue 196).
-  release:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          # The tested commit, and the files changed since it.
-          fetch-depth: 0
-
-      - name: Check the newest release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: ./release.py check --ci

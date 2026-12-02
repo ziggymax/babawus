@@ -5,7 +5,7 @@
 # The passwords are known on purpose: they let scripts log in and answer a password prompt, so
 # that tests need no hands. The guests only listen on the host's 127.0.0.1, so a known password
 # exposes nothing beyond the host. Never use them anywhere else. Claude never types them into a
-# guest itself; the scripts do, when the user runs them (CLAUDE.md).
+# guest itself; the scripts do, when the user runs them.
 #
 # The first administrator is the one logged in automatically in the clean snapshot.
 
