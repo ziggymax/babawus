@@ -26,10 +26,9 @@ In the order to do them. State is Pending or In progress.
 
 | ID | Task, and when it is done | State | Links |
 | --- | --- | --- | --- |
-| T-196 | A trimmed ReleaseChecklist.md and a plain `vms/checklist.py`; done when a run on one test VM writes its results file | Pending | I-198 |
-| T-153 | Smoke test on all three test VMs, then the release checklist on Linux Mint 22.3, on 8d208bf's packages; done when both pass, or each failure has a task | Pending | T-196 |
-| T-154 | The release checklist on Ubuntu 26.04, on the same packages | Pending | T-196 |
-| T-155 | The release checklist on Fedora 45, on the same packages | Pending | T-196 |
+| T-153 | Smoke test on all three test VMs, then the [release checklist](ReleaseChecklist.md) on Linux Mint 22.3, on 8d208bf's packages; done when both pass, or each failure has a task | Pending | |
+| T-154 | The release checklist on Ubuntu 26.04, on the same packages | Pending | |
+| T-155 | The release checklist on Fedora 45, on the same packages | Pending | |
 | T-156 | Release 1.2.1: tag `v1.2.1` on 8d208bf and a GitHub release with the same `.deb`, `.rpm` and `SHA256SUMS`, and notes the user has reviewed ("Making a release" in [TestSetup.md](../TestSetup.md)) | Pending | |
 | T-157 | Check the published 1.2.1: the tag, the notes, and the files' sums match the tested ones | Pending | |
 
