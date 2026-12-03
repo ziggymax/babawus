@@ -120,6 +120,10 @@ Every document in the project, and who it is for, sorted by who it is for.
 | [DevEnvSetup.md](DevEnvSetup.md) | Developers | The steps for setting up the host and the test VMs, the commands for building and testing, and what was learned along the way |
 | [TestSetup.md](TestSetup.md) | Developers | How Babawus is built, tested and released on every distribution: the containers, CI, the packages, the VMs, the driver and the smoke test, and why |
 | [Requirements.md](projectmgt/Requirements.md) | Developers | The authoritative description of how Babawus behaves, with the glossary, the user stories and the technical requirements |
+| [CLAUDE.md](CLAUDE.md) | Developers | How work on Babawus is done with Claude: where things are written, a task step by step, pull requests and the test VMs |
+| [Now.md](projectmgt/Now.md) | Developers | Where Babawus stands: the next release, its tasks and the open issues |
+| [Roadmap.md](projectmgt/Roadmap.md) | Developers | Later releases and ideas, highest priority first |
+| [history/](projectmgt/history/) | Developers | Per release, the tasks done and the issues resolved for it, with their decisions |
 
 ## Licence
 
