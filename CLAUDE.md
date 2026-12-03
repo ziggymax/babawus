@@ -47,4 +47,4 @@ Read [projectmgt/Now.md](projectmgt/Now.md) first: it is where the project stand
 
 ## Releases
 
-A release follows "Making a release" in TestSetup.md. The user reviews the release notes before it is made.
+A release follows "Making a release" in TestSetup.md, with [ReleaseChecklist.md](projectmgt/ReleaseChecklist.md) run on each test VM. The user reviews the release notes before it is made.
