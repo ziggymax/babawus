@@ -3,7 +3,6 @@ use std::time::SystemTime;
 use super::testing::{english, german};
 use super::*;
 use crate::fs::fake::FakeFs;
-use crate::platform::RealFs;
 use crate::ports::fake::FakeLocations;
 
 const ENGLISH_FILE: &str = include_str!("../../../../languages/en.toml");
@@ -43,13 +42,25 @@ fn codes(loaded: &Loaded) -> Vec<&'static str> {
 
 #[test]
 fn every_file_in_the_source_tree_is_complete_and_offered_without_problems() {
-    let loaded = Languages::load(&RealFs, &folder(&FakeLocations::default())).unwrap();
+    let source = folder(&FakeLocations::default());
+    let copy = FakeFs::new();
+    let mut toml_files = 0;
+    for entry in std::fs::read_dir(&source).unwrap() {
+        let path = entry.unwrap().path();
+        toml_files += usize::from(
+            path.extension()
+                .is_some_and(|extension| extension == "toml"),
+        );
+        copy.add_file(
+            source.join(path.file_name().unwrap()),
+            &std::fs::read(&path).unwrap(),
+            SystemTime::UNIX_EPOCH,
+        );
+    }
 
-    let files = RealFs.read_dir(&folder(&FakeLocations::default())).unwrap();
-    let toml_files = files
-        .iter()
-        .filter(|name| name.to_string_lossy().ends_with(".toml"));
-    assert_eq!(loaded.languages.all().len(), toml_files.count());
+    let loaded = Languages::load(&copy, &source).unwrap();
+
+    assert_eq!(loaded.languages.all().len(), toml_files);
     assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
     assert_eq!(loaded.languages.english(), english());
     assert_eq!(loaded.languages.find("de"), Some(german()));

@@ -1,0 +1,13 @@
+[package]
+name = "babawus-gtk"
+description = "Babawus's window, in GTK 4"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+babawus-core.workspace = true
+gtk4.workspace = true
+# TODO(T-202): the window reaches nothing but the core, and main() wires the ports.
+babawus-linux.workspace = true

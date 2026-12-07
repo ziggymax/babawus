@@ -24,11 +24,10 @@ What is new, for the release notes:
 
 ## Tasks
 
-In the order to do them. State is Pending or In progress. T-198 and T-201 to T-207 are done on the `rewrite` branch, each as one or more commits naming the task; the existing tests keep passing throughout.
+In the order to do them. State is Pending or In progress. T-201 to T-207 are done on the `rewrite` branch, each as one or more commits naming the task; the existing tests keep passing throughout.
 
 | ID | Task, and when it is done | State | Links |
 | --- | --- | --- | --- |
-| T-198 | Split into crates: the core, a Linux platform crate, a Windows placeholder platform crate, a GTK GUI crate and the `babawus` app crate with `main()`; the tests that use the real system move out of the core; done when the packages build, the tests pass, and CI builds the core for Windows (R-1, R-3, R-14) | Pending | I-200 |
 | T-201 | A contract test suite for every port, run against its fake and the Linux implementation; done when each port has one (R-15) | Pending | I-200 |
 | T-202 | The GUI reaches nothing but the G-interface: no `platform` or `RealFs` in the GTK crate, wiring only in `main()` (R-2, R-3) | Pending | I-200 |
 | T-203 | Long work on the core's worker threads, with messages and cancel tokens; done when the GUI has no `gio::spawn_blocking` (R-7) | Pending | I-200 |

@@ -20,7 +20,7 @@ pub(crate) const DIR_MODE: u32 = 0o777;
 const REPLACEMENT: &str = "replacement";
 
 /// Reads a whole file.
-pub(crate) fn read_file(fs: &dyn FileSystem, path: &Path) -> io::Result<Vec<u8>> {
+pub fn read_file(fs: &dyn FileSystem, path: &Path) -> io::Result<Vec<u8>> {
     let mut data = Vec::new();
     fs.open(path)?.read_to_end(&mut data)?;
     Ok(data)

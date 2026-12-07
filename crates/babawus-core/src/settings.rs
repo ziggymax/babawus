@@ -103,9 +103,6 @@ mod tests {
     use super::*;
     use crate::fs::fake::FakeFs;
     use crate::language::testing;
-    use crate::log::new_run_id;
-    use crate::platform::RealFs;
-    use crate::ports::fake::RANDOMNESS;
 
     fn chosen(code: &str) -> Settings {
         Settings {
@@ -306,19 +303,5 @@ mod tests {
         english().save(&fake, &path()).unwrap();
 
         assert!(fake.content_is_flushed(path()));
-    }
-
-    #[test]
-    fn saving_works_on_a_real_file_system() {
-        let folder =
-            std::env::temp_dir().join(format!("babawus-settings-{}", new_run_id(&RANDOMNESS)));
-        let path = folder.join("deep/er/babawus/settings.toml");
-
-        german().save(&RealFs, &path).unwrap();
-        english().save(&RealFs, &path).unwrap();
-
-        let settings = Settings::load(&RealFs, &path);
-        std::fs::remove_dir_all(&folder).unwrap();
-        assert_eq!(settings, english());
     }
 }

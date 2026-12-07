@@ -24,7 +24,6 @@ pub mod log_view;
 pub mod media;
 pub mod medium;
 pub mod names;
-pub mod platform;
 pub mod ports;
 pub mod reminder;
 pub mod restore;
