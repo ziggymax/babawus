@@ -9,6 +9,7 @@ Read [projectmgt/Now.md](projectmgt/Now.md) first: it is where the project stand
 - **Now.md:** where things stand, the next release's scope, its tasks and the open issues. Current state only.
 - **[Roadmap.md](projectmgt/Roadmap.md):** later releases and ideas, highest priority first.
 - **[Requirements.md](projectmgt/Requirements.md):** how Babawus behaves. It changes in the same pull request as the behaviour.
+- **[design_architecture.md](design_and_architecture/design_architecture.md):** how Babawus is built: its layers, and the rules every change is reviewed against. A change to the design is decided under an issue first, and the document changes in the same pull request.
 - **`projectmgt/history/<version>.md`:** the tasks done and issues resolved for that release, moved there from Now.md as soon as they are finished.
 - **Numbers:** tasks are `T-n`, issues `I-n`; numbers never change or get reused. The next free one is the highest in `projectmgt/` plus one, on a fresh `origin/main`: `grep -rohE 'T-[0-9]+' projectmgt | sort -t- -k2 -n | tail -1` (likewise `I-`). Numbers up to T-194 and issue 197 are in the old files, at the tag `before-simplification` under `projectmgt/`.
 - **To-dos in the code** name their task: `// TODO(T-012): …`.
@@ -32,6 +33,7 @@ Read [projectmgt/Now.md](projectmgt/Now.md) first: it is where the project stand
 
 ## Pull requests and CI
 
+- After the work is done and ready for a PR, run a /code-review on the changes. The /code-review should not only focus on the correctness of the PR particulars but evaluate the changes against the over-all design, including the rules in [design_architecture.md](design_and_architecture/design_architecture.md)
 - Before pushing to an existing pull request, check it is still open: `gh pr view <n> --json state`.
 - If CI fails, first turn off auto-merge (`gh pr merge <n> --disable-auto`), say what failed, and ask before pushing a fix.
 - A branch stacked on one that was squash-merged is carried over with `git rebase --onto origin/main <old base> <branch>`. Ask before a force-push.
