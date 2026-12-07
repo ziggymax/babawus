@@ -3,12 +3,11 @@
 //! in Requirements.md and issues 78-81 and 183. What to show comes from [`babawus_core::format_screen`]; this module only puts it on
 //! the screen. The window keeps what the user has chosen in the widgets themselves.
 
-use babawus_core::format_screen::{DriveChoice, ResultShown, ext4_allowed, ext4_note};
+use babawus_core::format_screen::{DriveChoice, ResultShown};
 use babawus_core::language::Language;
 use babawus_core::start_screen::Mark;
 use babawus_core::text::Text;
 use babawus_core::verdict_screen::VerdictMark;
-use babawus_core::versions::Format;
 use gtk4::prelude::*;
 use gtk4::{
     Align, Box, Button, CheckButton, Entry, Image, Label, Orientation, PolicyType, ScrolledWindow,
@@ -54,8 +53,6 @@ pub struct FormatPage {
     ext4_detail: Label,
     /// Why Ext4 can't be chosen, or that it asks for a password.
     ext4_note: Label,
-    /// Whether this account is an administrator, who may choose Ext4 (issue 108).
-    administrator: bool,
     warning: Label,
     warning_row: Box,
     pub understood: CheckButton,
@@ -102,8 +99,7 @@ fn choice(button: &CheckButton, detail: &Label) -> Box {
 }
 
 impl FormatPage {
-    /// `administrator` says whether this account may choose Ext4.
-    pub fn new(administrator: bool) -> Self {
+    pub fn new() -> Self {
         let title = label(Some("babawus-title"));
 
         let intro = label(None);
@@ -135,7 +131,6 @@ impl FormatPage {
         let ext4_note = label(None);
         ext4_note.set_margin_start(28);
         ext4_note.set_visible(false);
-        ext4.set_sensitive(ext4_allowed(administrator));
         let warning = label(Some("babawus-next-step"));
         warning.set_hexpand(true);
         let warning_mark = icons::image(&icons::mark(Mark::Attention), 24);
@@ -243,7 +238,6 @@ impl FormatPage {
             ext4,
             ext4_detail,
             ext4_note,
-            administrator,
             warning,
             warning_row,
             understood,
@@ -304,17 +298,10 @@ impl FormatPage {
         self.no_drives.set_visible(choice.is_none());
     }
 
-    pub fn format(&self) -> Format {
-        if self.ext4.is_active() {
-            Format::Ext4
-        } else {
-            Format::ExFat
-        }
-    }
-
-    /// Shows the line under the Ext4 choice that goes with this account and what is chosen.
-    pub fn show_ext4_note(&self, language: Language) {
-        let note = ext4_note(self.administrator, self.ext4.is_active(), language);
+    /// Whether this account may choose Ext4 (issue 108), and the line under the Ext4 choice
+    /// that goes with this account and what is chosen.
+    pub fn show_ext4(&self, allowed: bool, note: Option<&str>) {
+        self.ext4.set_sensitive(allowed);
         set_optional(&self.ext4_note, note);
     }
 

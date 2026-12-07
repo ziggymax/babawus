@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use babawus_core::config::{OLDER_VERSIONS, RUN_CHECK_DAYS};
 use babawus_core::language::Language;
-use babawus_core::setup_screen::{ComputerShown, HereAction, OverviewShown};
+use babawus_core::setup_screen::{ComputerShown, OverviewShown};
 use babawus_core::start_screen::Mark;
 use babawus_core::text::Text;
 use gtk4::prelude::*;
@@ -23,28 +23,7 @@ use crate::icons;
 const MARGIN: i32 = 32;
 const SPACING: i32 = 12;
 
-/// Something the user pressed in a part of the page that is built anew each time.
-#[derive(Clone, Debug)]
-pub enum SetupEvent {
-    Here(HereAction),
-    /// Remove the computer with this ID, whose folder is named.
-    RemoveComputer {
-        id: String,
-        folder: String,
-    },
-    RemoveAccount {
-        id: String,
-        folder: String,
-        username: String,
-    },
-    /// A backup profile's numbers were changed (issue 136).
-    Numbers {
-        id: String,
-        username: String,
-        older_versions: u32,
-        run_check_days: u32,
-    },
-}
+pub use babawus_core::app::SetupEvent;
 
 /// A backup profile's two number fields.
 struct NumberFields {
