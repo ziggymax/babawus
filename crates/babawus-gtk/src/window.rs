@@ -11,7 +11,9 @@ use std::sync::Arc;
 use std::sync::mpsc::TryRecvError;
 use std::time::{Duration, SystemTime};
 
+use crate::work;
 use babawus_core::backup_screen::Tracker;
+use babawus_core::work::Job;
 
 use babawus_core::autostart;
 use babawus_core::coverage_screen::{Gathered, coverage_screen};
@@ -1232,7 +1234,7 @@ impl Window {
         let this = self.this.clone();
         let username = self.username.clone();
         let ports = Arc::clone(&self.ports);
-        let checking = gio::spawn_blocking(move || {
+        let checking = Job::start(move |_| {
             let viewer = Viewer {
                 system: &*ports.files,
                 locks: &*ports.locks,
@@ -1250,7 +1252,9 @@ impl Window {
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             // The check can only fail by panicking, which has been reported already.
-            let Ok(results) = checking.await else { return };
+            let Some(results) = work::finished(checking).await else {
+                return;
+            };
             if let Some(window) = weak.upgrade() {
                 window.checked(generation, results);
             }
@@ -1505,10 +1509,10 @@ impl Window {
         let generation = self.open_info(&medium, view);
         let root = medium.root.clone();
         let ports = Arc::clone(&self.ports);
-        let reading = gio::spawn_blocking(move || read_runs(&*ports.files, &root).ok());
+        let reading = Job::start(move |_| read_runs(&*ports.files, &root).ok());
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
-            let runs = reading.await.ok().flatten();
+            let runs = work::finished(reading).await.flatten();
             if let Some(window) = weak.upgrade() {
                 window.info_read(generation, |view| {
                     if let InfoView::History { runs: read, .. } = view {
@@ -1679,7 +1683,7 @@ impl Window {
         let root = medium.root.clone();
         let home = self.ports.locations.home_folder();
         let ports = Arc::clone(&self.ports);
-        let reading = gio::spawn_blocking(move || {
+        let reading = Job::start(move |_| {
             let viewer = Viewer {
                 system: &*ports.files,
                 locks: &*ports.locks,
@@ -1691,7 +1695,9 @@ impl Window {
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             // Reading can only fail by panicking, which has been reported already.
-            let gathered = reading.await.unwrap_or(Gathered::Unreadable);
+            let gathered = work::finished(reading)
+                .await
+                .unwrap_or(Gathered::Unreadable);
             if let Some(window) = weak.upgrade() {
                 window.info_read(generation, |view| {
                     *view = InfoView::Coverage(Some(gathered));
@@ -1946,7 +1952,7 @@ impl Window {
         self.show_screen("setup");
         self.show_setup();
         let ports = Arc::clone(&self.ports);
-        let reading = gio::spawn_blocking(move || {
+        let reading = Job::start(move |_| {
             let medium = setup_screen::Medium {
                 files: &*ports.files,
                 root: &root,
@@ -1963,9 +1969,9 @@ impl Window {
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             // Reading can only fail by panicking, which has been reported already.
-            let stage = reading
+            let stage = work::finished(reading)
                 .await
-                .unwrap_or_else(|_| SetupStage::Failed(String::new()));
+                .unwrap_or_else(|| SetupStage::Failed(String::new()));
             if let Some(window) = weak.upgrade() {
                 window.setup_read(generation, stage, None);
             }
@@ -1995,7 +2001,7 @@ impl Window {
         };
         self.show_setup();
         let ports = Arc::clone(&self.ports);
-        let starting = gio::spawn_blocking(move || {
+        let starting = Job::start(move |_| {
             let medium = setup_screen::Medium {
                 files: &*ports.files,
                 root: &root,
@@ -2008,9 +2014,9 @@ impl Window {
         });
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
-            let stage = starting
+            let stage = work::finished(starting)
                 .await
-                .unwrap_or_else(|_| SetupStage::Failed(String::new()));
+                .unwrap_or_else(|| SetupStage::Failed(String::new()));
             if let Some(window) = weak.upgrade() {
                 window.setup_read(generation, stage, None);
             }
@@ -2161,7 +2167,7 @@ impl Window {
         let this = self.this.clone();
         let username = self.username.clone();
         let ports = Arc::clone(&self.ports);
-        let saving = gio::spawn_blocking(move || {
+        let saving = Job::start(move |_| {
             let medium = setup_screen::Medium {
                 files: &*ports.files,
                 root: &root,
@@ -2185,7 +2191,7 @@ impl Window {
         glib::spawn_future_local(async move {
             let Some(window) = weak.upgrade() else { return };
             let language = window.language.get();
-            let Ok((editor, result)) = saving.await else {
+            let Some((editor, result)) = work::finished(saving).await else {
                 window.setup_failed(generation, String::new());
                 return;
             };
@@ -2471,14 +2477,13 @@ impl Window {
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             let (id, name) = (drive.clone(), label.clone());
-            let result = gio::spawn_blocking(move || sticks.format(&id, file_system, &name))
-                .await
-                .unwrap_or_else(|_| {
-                    Err(FormatError::Failed {
-                        step: Step::Unmount,
-                        message: "the formatting thread panicked".to_owned(),
-                    })
-                });
+            let formatting = Job::start(move |_| sticks.format(&id, file_system, &name));
+            let result = work::finished(formatting).await.unwrap_or_else(|| {
+                Err(FormatError::Failed {
+                    step: Step::Unmount,
+                    message: "the formatting thread panicked".to_owned(),
+                })
+            });
             let Some(window) = weak.upgrade() else { return };
             let stage = match result {
                 Ok(root) => FormatStage::Done {
@@ -2584,11 +2589,10 @@ impl Window {
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             let id = drive_id.clone();
-            let result = gio::spawn_blocking(move || sticks.eject(&id))
+            let ejecting = Job::start(move |_| sticks.eject(&id));
+            let result = work::finished(ejecting)
                 .await
-                .unwrap_or_else(|_| {
-                    Err(EjectError::Failed("the eject thread panicked".to_owned()))
-                });
+                .unwrap_or_else(|| Err(EjectError::Failed("the eject thread panicked".to_owned())));
             let Some(window) = weak.upgrade() else { return };
             // The stick has left, so there is nothing more to do with it here.
             let gone = matches!(result, Ok(_) | Err(EjectError::Gone));

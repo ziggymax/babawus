@@ -38,6 +38,7 @@ pub mod time;
 pub mod verdict;
 pub mod verdict_screen;
 pub mod versions;
+pub mod work;
 
 /// The version of Babawus.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

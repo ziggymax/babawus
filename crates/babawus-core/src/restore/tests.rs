@@ -115,7 +115,7 @@ impl Setup {
             &plan,
             resolution,
             &clock,
-            &Progress::default(),
+            &mut |_| {},
             &AtomicBool::new(false),
         )
     }
@@ -494,13 +494,9 @@ fn a_cancelled_restore_stops_before_the_next_file() {
     let plan = setup.plan(&ticked(&["Documents"]));
     let cancel = AtomicBool::new(true);
 
-    let outcome = setup.backup().restore(
-        &plan,
-        Resolution::Skip,
-        &clock,
-        &Progress::default(),
-        &cancel,
-    );
+    let outcome = setup
+        .backup()
+        .restore(&plan, Resolution::Skip, &clock, &mut |_| {}, &cancel);
 
     assert!(outcome.cancelled);
     assert_eq!(outcome.restored, 0);
@@ -513,13 +509,9 @@ fn cancel_pressed_while_a_file_is_flushed_leaves_the_file_there_alone() {
     let cancel = Arc::new(AtomicBool::new(false));
     setup.system.raise_on_sync(cancel.clone());
 
-    let outcome = setup.backup().restore(
-        &plan,
-        Resolution::Replace,
-        &clock,
-        &Progress::default(),
-        &cancel,
-    );
+    let outcome = setup
+        .backup()
+        .restore(&plan, Resolution::Replace, &clock, &mut |_| {}, &cancel);
 
     assert!(outcome.cancelled);
     assert_eq!(outcome.restored, 0);
@@ -637,7 +629,7 @@ fn files_can_go_into_another_folder_below_which_they_keep_their_folders() {
         &plan,
         Resolution::Skip,
         &clock,
-        &Progress::default(),
+        &mut |_| {},
         &AtomicBool::new(false),
     );
 
@@ -696,7 +688,7 @@ fn nothing_is_ever_restored_onto_the_stick() {
         &plan,
         Resolution::Skip,
         &clock,
-        &Progress::default(),
+        &mut |_| {},
         &AtomicBool::new(false),
     );
 
@@ -748,7 +740,7 @@ fn a_file_in_the_way_of_the_target_folder_stops_every_file() {
         &plan,
         Resolution::Skip,
         &clock,
-        &Progress::default(),
+        &mut |_| {},
         &AtomicBool::new(false),
     );
 
@@ -814,4 +806,36 @@ fn files_left_over_by_a_restore_that_crashed_are_removed_where_it_writes() {
         setup.system.metadata(&elsewhere).is_ok(),
         "not a folder it writes to"
     );
+}
+
+#[test]
+fn a_restore_on_a_worker_thread_reports_its_progress_and_ends() {
+    let report = "Documents/report.pdf";
+    let setup = Setup::new(Format::Ext4);
+    let plan = setup.plan(&ticked(&[report]));
+    let system = Arc::new(setup.system);
+    let restoring = Restoring {
+        medium: Arc::new(setup.medium),
+        root: PathBuf::from(ROOT),
+        format: setup.format,
+        system: system.clone(),
+        home: PathBuf::from(HOME),
+        clock: Arc::new(crate::ports::fake::FakeClock::at(time(0))),
+    };
+
+    let running = restoring.start(plan, Resolution::Replace, Arc::default());
+    let messages: Vec<Message> = running.messages.iter().collect();
+
+    let Some((Message::Ended(outcome), progress)) = messages.split_last() else {
+        panic!("no end: {messages:?}");
+    };
+    assert_eq!(outcome.restored, 1);
+    let Some(Message::Progress(last)) = progress.last() else {
+        panic!("no progress: {messages:?}");
+    };
+    assert_eq!(*last, Progress { files: 1, bytes: 6 });
+    let path = PathBuf::from(HOME).join(report);
+    let mut data = Vec::new();
+    system.open(&path).unwrap().read_to_end(&mut data).unwrap();
+    assert_eq!(data, b"newest");
 }

@@ -8,12 +8,14 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::work;
 use babawus_core::language::Language;
 use babawus_core::log_view::{Colours, LogLine, Style, is_dark_theme, read_log_lines};
 use babawus_core::medium::LOG_FILE;
 use babawus_core::ports::Ports;
 use babawus_core::text::Text;
 use babawus_core::verdict_screen::VerdictMark;
+use babawus_core::work::Job;
 use gtk4::prelude::*;
 use gtk4::{
     Application, PolicyType, ScrolledWindow, TextBuffer, TextTag, TextView, WrapMode, gio, glib,
@@ -205,10 +207,10 @@ impl LogWindow {
     fn read(self: &Rc<Self>) {
         let root = self.root.clone();
         let ports = Arc::clone(&self.ports);
-        let reading = gio::spawn_blocking(move || read_log_lines(&*ports.files, &root).ok());
+        let reading = Job::start(move |_| read_log_lines(&*ports.files, &root).ok());
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
-            let lines = reading.await.ok().flatten();
+            let lines = work::finished(reading).await.flatten();
             if let Some(log_window) = weak.upgrade() {
                 log_window.show(lines);
             }

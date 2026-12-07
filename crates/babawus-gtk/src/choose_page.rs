@@ -14,6 +14,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::work;
 use babawus_core::choose_screen::{
     Choice, Entry, children, home_entry, pattern_problem_text, totals_text,
 };
@@ -22,6 +23,7 @@ use babawus_core::language::Language;
 use babawus_core::ports::Ports;
 use babawus_core::start_screen::Mark;
 use babawus_core::text::Text;
+use babawus_core::work::Job;
 use gtk4::prelude::*;
 use gtk4::{
     Align, Box, Button, CheckButton, Entry as TextEntry, Expander, Image, Label, ListItem,
@@ -582,11 +584,13 @@ impl ChoosePage {
         let choice = self.choice();
         let home = self.shared.home.clone();
         let ports = Arc::clone(&self.shared.ports);
-        let counting = gio::spawn_blocking(move || choice.count(&*ports.files, &home, &cancel));
+        let counting = Job::with_cancel(cancel, move |cancel| {
+            choice.count(&*ports.files, &home, cancel)
+        });
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             // Cancelled, or failed by panicking, which has been reported already.
-            let Ok(Some(counted)) = counting.await else {
+            let Some(Some(counted)) = work::finished(counting).await else {
                 return;
             };
             if let Some(page) = weak.upgrade()

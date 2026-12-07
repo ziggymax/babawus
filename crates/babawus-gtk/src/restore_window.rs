@@ -13,14 +13,16 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::TryRecvError;
 use std::time::{Duration, SystemTime};
 
+use crate::work;
 use babawus_core::choose_screen::Totals;
 use babawus_core::fs::FileKind;
 use babawus_core::language::Language;
 use babawus_core::ports::Ports;
 use babawus_core::restore::{
-    Backup, Choice, Copy, Item, Outcome, Plan, Progress, Resolution, Version,
+    Backup, Choice, Copy, Item, Message, Outcome, Plan, Progress, Resolution, Restoring, Version,
 };
 use babawus_core::restore_screen::{
     progress_text, question, result_text, row_note, totals_text, version_text,
@@ -28,6 +30,7 @@ use babawus_core::restore_screen::{
 use babawus_core::text::Text;
 use babawus_core::time::local_clock;
 use babawus_core::versions::Format;
+use babawus_core::work::Job;
 use gtk4::prelude::*;
 use gtk4::{
     AlertDialog, Align, Box, Button, CheckButton, FileDialog, Image, Label, ListBox, ListItem,
@@ -621,12 +624,13 @@ impl RestoreWindow {
         let ports = Arc::clone(&self.shared.ports);
         let root = self.shared.root.clone();
         let format = self.shared.format;
-        let counting =
-            gio::spawn_blocking(move || backup_at(&ports, root, format).count(&choice, &cancel));
+        let counting = Job::with_cancel(cancel, move |cancel| {
+            backup_at(&ports, root, format).count(&choice, cancel)
+        });
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             // Cancelled, or failed by panicking, which has been reported already.
-            let Ok(Some(counted)) = counting.await else {
+            let Some(Some(counted)) = work::finished(counting).await else {
                 return;
             };
             if let Some(window) = weak.upgrade()
@@ -884,12 +888,12 @@ impl RestoreWindow {
         let ports = Arc::clone(&self.shared.ports);
         let root = self.shared.root.clone();
         let format = self.shared.format;
-        let planning = gio::spawn_blocking(move || {
-            backup_at(&ports, root, format).plan(&choice, &target, &cancel)
+        let planning = Job::with_cancel(cancel, move |cancel| {
+            backup_at(&ports, root, format).plan(&choice, &target, cancel)
         });
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
-            let plan = planning.await.ok().flatten();
+            let plan = work::finished(planning).await.flatten();
             let Some(window) = weak.upgrade() else { return };
             match plan {
                 Some(plan) if !window.cancelled() => window.ask_and_restore(plan),
@@ -954,46 +958,58 @@ impl RestoreWindow {
         };
         let total = plan.files.len();
         let bytes = plan.bytes().max(1);
-        let progress = Arc::new(Progress::default());
         let target = plan.target.clone();
-        let ports = Arc::clone(&self.shared.ports);
-        let root = self.shared.root.clone();
-        let format = self.shared.format;
-        let counted = progress.clone();
-        let restoring = gio::spawn_blocking(move || {
-            let clock = |time| local_clock(&*ports.clock, time);
-            backup_at(&ports, root, format).restore(&plan, resolution, &clock, &counted, &cancel)
-        });
+        let ports = &self.shared.ports;
+        let running = Restoring {
+            medium: Arc::clone(&ports.files),
+            root: self.shared.root.clone(),
+            format: self.shared.format,
+            system: Arc::clone(&ports.files),
+            home: self.shared.home.clone(),
+            clock: Arc::clone(&ports.clock),
+        }
+        .start(plan, resolution, cancel);
         let language = self.shared.language.get();
         self.progress_text
             .set_label(&progress_text(0, total, language));
         let weak = Rc::downgrade(self);
-        let shown = progress.clone();
+        let mut target = Some(target);
         glib::timeout_add_local(PROGRESS_UPDATES, move || {
             let Some(window) = weak.upgrade() else {
                 return glib::ControlFlow::Break;
             };
-            if window.running.borrow().is_none() {
-                return glib::ControlFlow::Break;
+            // Only the last progress matters for the screen.
+            let mut progress = None;
+            let ended = loop {
+                match running.messages.try_recv() {
+                    Ok(Message::Progress(now)) => progress = Some(now),
+                    Ok(Message::Ended(outcome)) => break Some(Some(outcome)),
+                    Err(TryRecvError::Empty) => break None,
+                    // The worker panicked, which has been reported already.
+                    Err(TryRecvError::Disconnected) => break Some(None),
+                }
+            };
+            if let Some(Progress {
+                files,
+                bytes: copied,
+            }) = progress
+            {
+                window.progress_text.set_label(&progress_text(
+                    files,
+                    total,
+                    window.shared.language.get(),
+                ));
+                window
+                    .progress
+                    .set_fraction((copied as f64 / bytes as f64).min(1.0));
             }
-            let done = shown.files.load(Ordering::Relaxed);
-            let copied = shown.bytes.load(Ordering::Relaxed);
-            window.progress_text.set_label(&progress_text(
-                done,
-                total,
-                window.shared.language.get(),
-            ));
-            window
-                .progress
-                .set_fraction((copied as f64 / bytes as f64).min(1.0));
-            glib::ControlFlow::Continue
-        });
-        let weak = Rc::downgrade(self);
-        glib::spawn_future_local(async move {
-            let outcome = restoring.await.ok();
-            if let Some(window) = weak.upgrade() {
-                *window.restored_to.borrow_mut() = Some(target);
-                window.finished(outcome, total);
+            match ended {
+                None => glib::ControlFlow::Continue,
+                Some(outcome) => {
+                    *window.restored_to.borrow_mut() = target.take();
+                    window.finished(outcome, total);
+                    glib::ControlFlow::Break
+                }
             }
         });
     }

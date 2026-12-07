@@ -28,7 +28,6 @@ In the order to do them. State is Pending or In progress. T-202 to T-207 are don
 
 | ID | Task, and when it is done | State | Links |
 | --- | --- | --- | --- |
-| T-203 | Long work on the core's worker threads, with messages and cancel tokens; done when the GUI has no `gio::spawn_blocking` (R-7) | Pending | I-200 |
 | T-204 | Flow logic out of `window.rs` into the core's screen models; done when the GUI only draws state and sends intents (R-5) | Pending | I-200 |
 | T-205 | Domain errors; done when no operating system error text reaches the screen (R-9) | Pending | I-200 |
 | T-206 | Names on every stick are Unicode, and Windows' reserved names are refused; Requirements.md and Help updated (R-11) | Pending | I-200 |
