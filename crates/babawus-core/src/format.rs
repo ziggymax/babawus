@@ -2,7 +2,7 @@
 //! preparing the new file system.
 //!
 //! See "Format USB media" and "Formatting a medium" in Requirements.md. The calls that format are in
-//! [`crate::platform::Sticks`], which follows the plan worked out here.
+//! [`crate::ports::Sticks`], which follows the plan worked out here.
 
 use std::io;
 use std::path::{Path, PathBuf};

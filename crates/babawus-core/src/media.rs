@@ -2,7 +2,7 @@
 //!
 //! See "Start Babawus and see status" and "Formatting a medium" in Requirements.md. This module
 //! only works on what udisks2 has reported, so it can be tested without it.
-//! [`crate::platform::Sticks`] fills in a [`Snapshot`] and reports changes.
+//! [`crate::ports::Sticks`] fills in a [`Snapshot`] and reports changes.
 
 use std::io::ErrorKind;
 use std::path::PathBuf;

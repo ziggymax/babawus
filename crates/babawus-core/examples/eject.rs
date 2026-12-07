@@ -5,11 +5,11 @@
 
 use std::time::Instant;
 
-use babawus_core::platform::Sticks;
-use gio::glib;
+use babawus_core::platform::RealSticks;
+use babawus_core::ports::Sticks;
 
 fn main() {
-    let udisks = Sticks::connect().expect("connect to udisks2");
+    let udisks = RealSticks::connect().expect("connect to udisks2");
     let Some(id) = std::env::args().nth(1) else {
         println!("USB media:");
         let snapshot = udisks.snapshot();
@@ -24,6 +24,6 @@ fn main() {
         return;
     };
     let start = Instant::now();
-    let result = glib::MainContext::default().block_on(udisks.eject(&id));
+    let result = udisks.eject(&id);
     println!("{result:?} after {:.1} s", start.elapsed().as_secs_f64());
 }

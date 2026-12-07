@@ -14,8 +14,9 @@ use babawus_core::config::{Config, save};
 use babawus_core::identity::this_computer_id;
 use babawus_core::lock::ThisProcess;
 use babawus_core::media::{Drive, Medium, Snapshot, Status, Viewer, Volume};
-use babawus_core::platform::Sticks;
+use babawus_core::platform::RealSticks;
 use babawus_core::platform::{RealFs, System};
+use babawus_core::ports::Sticks;
 use babawus_core::versions::Format;
 use gio::glib;
 use support::{LoopMedium, MediumFormat};
@@ -30,26 +31,20 @@ fn volume_at<'a>(snapshot: &'a Snapshot, root: &Path) -> Option<&'a Volume> {
         .find(|volume| volume.mount_point.as_deref() == Some(root))
 }
 
-/// Runs `test` with its own main context, so that tests running side by side don't share one.
-fn with_context(test: impl FnOnce(&glib::MainContext)) {
-    let context = glib::MainContext::new();
-    context
-        .with_thread_default(|| test(&context))
-        .expect("use the main context");
+/// Runs `test` with a connection of its own to udisks2.
+fn with_udisks(test: impl FnOnce(&RealSticks)) {
+    let udisks = RealSticks::connect().expect("connect to udisks2");
+    test(&udisks);
 }
 
-/// Runs the main context until `done` holds, or fails after a while.
-fn wait_until(context: &glib::MainContext, done: impl FnMut() -> bool) {
-    wait_for(context, done, || "(not recorded for this wait)".to_owned());
+/// Waits until `done` holds, or fails after a while.
+fn wait_until(done: impl FnMut() -> bool) {
+    wait_for(done, || "(not recorded for this wait)".to_owned());
 }
 
 /// Like [`wait_until`], but a failure also says what `seen` returns: what udisks2 reported
 /// instead, so that a failure on CI shows why (T-044).
-fn wait_for(
-    context: &glib::MainContext,
-    mut done: impl FnMut() -> bool,
-    seen: impl Fn() -> String,
-) {
+fn wait_for(mut done: impl FnMut() -> bool, seen: impl Fn() -> String) {
     let start = Instant::now();
     while !done() {
         assert!(
@@ -57,14 +52,12 @@ fn wait_for(
             "udisks2 did not report the change. It reported: {}",
             seen()
         );
-        if !context.iteration(false) {
-            std::thread::sleep(Duration::from_millis(20));
-        }
+        std::thread::sleep(Duration::from_millis(20));
     }
 }
 
 /// What udisks2 reports about the file system mounted at `root`, for a failure message.
-fn reported(udisks: &Sticks, root: &Path) -> String {
+fn reported(udisks: &RealSticks, root: &Path) -> String {
     match volume_at(&udisks.snapshot(), root) {
         Some(volume) => format!("{volume:?}"),
         None => "no volume mounted there".to_owned(),
@@ -72,22 +65,20 @@ fn reported(udisks: &Sticks, root: &Path) -> String {
 }
 
 fn reports_the_file_system(format: MediumFormat, name: &str) {
-    with_context(|context| {
-        let udisks = Sticks::connect().expect("connect to udisks2");
+    with_udisks(|udisks| {
         let medium = LoopMedium::new(format, 32 * MIB);
 
         // udisks2 reads the mount table on its own schedule, and can list the mount before it
         // has probed the label and file system, so wait for those too.
         let mut snapshot = Snapshot::default();
         wait_for(
-            context,
             || {
                 snapshot = udisks.snapshot();
                 volume_at(&snapshot, medium.path()).is_some_and(|volume| {
                     !volume.label.is_empty() && !volume.file_system.is_empty()
                 })
             },
-            || reported(&udisks, medium.path()),
+            || reported(udisks, medium.path()),
         );
 
         let volume = volume_at(&snapshot, medium.path()).unwrap();
@@ -118,25 +109,49 @@ fn ext4_is_reported() {
     reports_the_file_system(MediumFormat::Ext4, "ext4");
 }
 
+/// The connection's thread spawns tasks that may only be dropped on that thread, so dropping
+/// the connection must leave the last of them there.
+#[test]
+#[ignore = "needs udisks2"]
+fn drops_after_listening_for_changes() {
+    let udisks = RealSticks::connect().expect("connect to udisks2");
+    let _changes = udisks.changes();
+    let _ = udisks.snapshot();
+
+    drop(udisks);
+}
+
+/// The window's thread owns GLib's default main context, so the connection must not need it.
+#[test]
+#[ignore = "needs udisks2"]
+fn connects_while_another_thread_owns_the_default_main_context() {
+    let default = glib::MainContext::default();
+    let _owner = default.acquire().expect("own the default main context");
+
+    let udisks = RealSticks::connect().expect("connect to udisks2");
+
+    let _ = udisks.snapshot();
+}
+
 #[test]
 #[ignore = "needs sudo, loop devices and udisks2"]
 fn changes_are_reported() {
-    with_context(|context| {
-        let udisks = Sticks::connect().expect("connect to udisks2");
-        let calls = std::rc::Rc::new(std::cell::Cell::new(0));
-        let counter = calls.clone();
-        udisks.connect_changed(move || counter.set(counter.get() + 1));
+    with_udisks(|udisks| {
+        let changes = udisks.changes();
 
         let medium = LoopMedium::new(MediumFormat::ExFat, 32 * MIB);
-        wait_until(context, || {
-            calls.get() > 0 && volume_at(&udisks.snapshot(), medium.path()).is_some()
+        let mut notices = 0;
+        wait_until(|| {
+            notices += changes.try_iter().count();
+            notices > 0 && volume_at(&udisks.snapshot(), medium.path()).is_some()
         });
 
         let root = medium.path().to_owned();
-        let before = calls.get();
+        let before = notices;
         drop(medium);
-        wait_until(context, || {
-            calls.get() > before && volume_at(&udisks.snapshot(), &root).is_none()
+        wait_until(|| {
+            notices += changes.try_iter().count();
+            notices > before && volume_at(&udisks.snapshot(), &root).is_none()
         });
     });
 }
@@ -148,8 +163,7 @@ fn a_real_babawus_medium_is_ready() {
         (MediumFormat::ExFat, Format::ExFat),
         (MediumFormat::Ext4, Format::Ext4),
     ] {
-        with_context(|context| {
-            let udisks = Sticks::connect().expect("connect to udisks2");
+        with_udisks(|udisks| {
             let loop_medium = LoopMedium::new(format, 32 * MIB);
             let root = loop_medium.path();
             let computer_id = this_computer_id(&System).unwrap().expect("a computer ID");
@@ -167,12 +181,11 @@ fn a_real_babawus_medium_is_ready() {
             // The status depends on the file system, which udisks2 can report after the mount.
             let mut snapshot = Snapshot::default();
             wait_for(
-                context,
                 || {
                     snapshot = udisks.snapshot();
                     volume_at(&snapshot, root).is_some_and(|volume| !volume.file_system.is_empty())
                 },
-                || reported(&udisks, root),
+                || reported(udisks, root),
             );
             let medium = Medium {
                 drive: Drive::default(),
@@ -193,7 +206,7 @@ fn a_real_babawus_medium_is_ready() {
             );
 
             loop_medium.remount_read_only();
-            wait_until(context, || {
+            wait_until(|| {
                 volume_at(&udisks.snapshot(), root).is_some_and(|volume| volume.read_only)
             });
             let medium = Medium {

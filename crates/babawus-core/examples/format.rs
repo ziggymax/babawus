@@ -7,15 +7,15 @@
 use std::time::Instant;
 
 use babawus_core::format::suggest_label;
-use babawus_core::platform::Sticks;
+use babawus_core::platform::RealSticks;
+use babawus_core::ports::Sticks;
 use babawus_core::versions::Format;
-use gio::glib;
 
 const CONFIRM: &str = "--erase-everything";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let udisks = Sticks::connect().expect("connect to udisks2");
+    let udisks = RealSticks::connect().expect("connect to udisks2");
     let snapshot = udisks.snapshot();
     let [id, format, label, confirm] = args.as_slice() else {
         println!("Drives that may be formatted:");
@@ -45,7 +45,7 @@ fn main() {
 
     println!("Formatting…");
     let start = Instant::now();
-    let result = glib::MainContext::default().block_on(udisks.format(id, format, label));
+    let result = udisks.format(id, format, label);
     let seconds = start.elapsed().as_secs_f64();
     match result {
         Ok(root) => println!("Done in {seconds:.1} s, mounted at {}", root.display()),

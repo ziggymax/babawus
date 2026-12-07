@@ -8,7 +8,7 @@ use std::io::{self, ErrorKind};
 use std::path::PathBuf;
 use std::time::SystemTime;
 
-pub use sticks::Sticks;
+pub use sticks::RealSticks;
 
 use crate::ports::{Clock, Identity, Locations, Locks, Randomness, Taken};
 

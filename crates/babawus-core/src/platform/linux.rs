@@ -14,7 +14,7 @@ use std::time::SystemTime;
 
 pub use files::RealFs;
 pub use flush::take_computer_lock;
-pub use sticks::Sticks;
+pub use sticks::RealSticks;
 
 use crate::ports::{Clock, Identity, Locations, Locks, Randomness, Taken};
 

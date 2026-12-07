@@ -2,7 +2,7 @@
 //!
 //! These use sudo, loop devices and udisks2, so a plain `cargo test` skips them. A loop device
 //! has no drive, so it can't pass the check for USB media: these tests format it with
-//! [`Sticks::format_target`], and the check itself is tested in the unit tests.
+//! [`RealSticks::format_target`], and the check itself is tested in the unit tests.
 
 #[allow(dead_code)]
 mod support;
@@ -15,24 +15,16 @@ use std::time::{Duration, Instant};
 use babawus_core::config::{self, Config, Loaded};
 use babawus_core::format::{Table, Target};
 use babawus_core::media::{Drive, Snapshot};
-use babawus_core::platform::RealFs;
-use babawus_core::platform::{FormatError, Step, Sticks};
+use babawus_core::platform::{RealFs, RealSticks};
+use babawus_core::ports::{FormatError, Step, Sticks};
 use babawus_core::versions::Format;
-use gio::glib;
 use support::BlankLoop;
 
 const MIB: u64 = 1024 * 1024;
 const WAIT: Duration = Duration::from_secs(20);
 
-fn with_context(test: impl FnOnce(&glib::MainContext)) {
-    let context = glib::MainContext::new();
-    context
-        .with_thread_default(|| test(&context))
-        .expect("use the main context");
-}
-
 /// Waits until udisks2 reports the loop device, and returns what it reports.
-fn wait_for(context: &glib::MainContext, udisks: &Sticks, blank: &BlankLoop) -> Snapshot {
+fn wait_for(udisks: &RealSticks, blank: &BlankLoop) -> Snapshot {
     let start = Instant::now();
     loop {
         let snapshot = udisks.snapshot();
@@ -45,9 +37,7 @@ fn wait_for(context: &glib::MainContext, udisks: &Sticks, blank: &BlankLoop) -> 
             return snapshot;
         }
         assert!(start.elapsed() < WAIT, "udisks2 did not report {path}");
-        if !context.iteration(false) {
-            std::thread::sleep(Duration::from_millis(20));
-        }
+        std::thread::sleep(Duration::from_millis(20));
     }
 }
 
@@ -82,14 +72,10 @@ fn format(
     format: Format,
     label: &str,
 ) -> Result<std::path::PathBuf, FormatError> {
-    let mut result = None;
-    with_context(|context| {
-        let udisks = Sticks::connect().expect("connect to udisks2");
-        let snapshot = wait_for(context, &udisks, blank);
-        let target = target(&snapshot, blank, table);
-        result = Some(context.block_on(udisks.format_target(&target, format, label)));
-    });
-    result.unwrap()
+    let udisks = RealSticks::connect().expect("connect to udisks2");
+    let snapshot = wait_for(&udisks, blank);
+    let target = target(&snapshot, blank, table);
+    udisks.format_target(&target, format, label)
 }
 
 /// `lsblk`'s value of `column` for `device`.
@@ -259,17 +245,15 @@ fn an_invalid_label_changes_nothing() {
 #[test]
 #[ignore = "needs udisks2"]
 fn a_drive_that_is_not_attached_is_refused() {
-    with_context(|context| {
-        let udisks = Sticks::connect().expect("connect to udisks2");
-        let error = context
-            .block_on(udisks.format("No-Such-Drive", Format::ExFat, "BACKUP-A"))
-            .unwrap_err();
-        assert!(matches!(
-            error,
-            FormatError::Refused(babawus_core::format::Refusal::Gone)
-        ));
-        assert!(error.nothing_erased());
-    });
+    let udisks = RealSticks::connect().expect("connect to udisks2");
+    let error = udisks
+        .format("No-Such-Drive", Format::ExFat, "BACKUP-A")
+        .unwrap_err();
+    assert!(matches!(
+        error,
+        FormatError::Refused(babawus_core::format::Refusal::Gone)
+    ));
+    assert!(error.nothing_erased());
 }
 
 #[test]

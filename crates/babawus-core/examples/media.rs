@@ -6,13 +6,13 @@
 use babawus_core::identity::this_computer_id;
 use babawus_core::lock::ThisProcess;
 use babawus_core::media::{Snapshot, Viewer};
-use babawus_core::platform::Sticks;
-use babawus_core::platform::{RealFs, System};
+use babawus_core::platform::{RealFs, RealSticks, System};
+use babawus_core::ports::Sticks;
 use gio::glib;
 
 fn main() {
     let follow = std::env::args().any(|arg| arg == "--follow");
-    let udisks = Sticks::connect().expect("connect to udisks2");
+    let udisks = RealSticks::connect().expect("connect to udisks2");
     let computer_id = this_computer_id(&System)
         .expect("read the computer ID")
         .unwrap_or_default();
@@ -49,13 +49,8 @@ fn main() {
     };
     print(&udisks.snapshot());
     if follow {
-        let udisks = std::rc::Rc::new(udisks);
-        let weak = std::rc::Rc::downgrade(&udisks);
-        udisks.connect_changed(move || {
-            if let Some(udisks) = weak.upgrade() {
-                print(&udisks.snapshot());
-            }
-        });
-        glib::MainLoop::new(None, false).run();
+        for _changed in udisks.changes() {
+            print(&udisks.snapshot());
+        }
     }
 }

@@ -4,53 +4,42 @@
 use std::convert::Infallible;
 use std::io;
 use std::path::PathBuf;
+use std::sync::mpsc::Receiver;
 
 use super::unsupported;
-use crate::format::Target;
 use crate::media::Snapshot;
-use crate::platform::{EjectError, Ejected, FormatError};
+use crate::ports::{Changed, EjectError, Ejected, FormatError, Sticks};
 use crate::versions::Format;
 
-pub struct Sticks {
+pub struct RealSticks {
     never: Infallible,
 }
 
-impl Sticks {
+impl RealSticks {
     pub fn connect() -> io::Result<Self> {
         Err(unsupported())
     }
+}
 
-    pub fn snapshot(&self) -> Snapshot {
+impl Sticks for RealSticks {
+    fn snapshot(&self) -> Snapshot {
         match self.never {}
     }
 
-    pub fn connect_changed(&self, _changed: impl Fn() + 'static) {
+    fn changes(&self) -> Receiver<Changed> {
         match self.never {}
     }
 
-    pub async fn format(
+    fn format(
         &self,
-        _id: &str,
+        _drive_id: &str,
         _format: Format,
         _label: &str,
     ) -> Result<PathBuf, FormatError> {
         match self.never {}
     }
 
-    pub async fn format_target(
-        &self,
-        _target: &Target,
-        _format: Format,
-        _label: &str,
-    ) -> Result<PathBuf, FormatError> {
-        match self.never {}
-    }
-
-    pub async fn eject(&self, _id: &str) -> Result<Ejected, EjectError> {
-        match self.never {}
-    }
-
-    pub async fn unmount_all(&self, _mounted: &[String]) -> Result<(), EjectError> {
+    fn eject(&self, _drive_id: &str) -> Result<Ejected, EjectError> {
         match self.never {}
     }
 }

@@ -3,7 +3,7 @@
 
 use std::time::SystemTime;
 
-pub use babawus_core::platform::{RealFs, System};
+pub use babawus_core::platform::{RealFs, RealSticks, System};
 use babawus_core::time::{self, ClockTime};
 
 /// `time` in local time, for the user to read.

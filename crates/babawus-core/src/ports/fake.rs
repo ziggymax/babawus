@@ -5,10 +5,16 @@ use std::collections::BTreeMap;
 use std::io::{self, ErrorKind};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Mutex, MutexGuard};
 use std::time::SystemTime;
 
-use super::{Clock, ComputerLock, Identity, Locations, Locks, Randomness, Taken};
+use super::{
+    Changed, Clock, ComputerLock, EjectError, Ejected, FormatError, Identity, Locations, Locks,
+    Randomness, Sticks, Taken,
+};
+use crate::media::Snapshot;
+use crate::versions::Format;
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|error| error.into_inner())
@@ -209,6 +215,66 @@ impl Locks for FakeLocks {
     }
 }
 
+/// Sticks that a test sets up as a [`Snapshot`], and whose formatting and ejecting give the
+/// results the test sets.
+#[derive(Debug)]
+pub struct FakeSticks {
+    snapshot: Mutex<Snapshot>,
+    listeners: Mutex<Vec<Sender<Changed>>>,
+    pub formatted: Mutex<Result<PathBuf, String>>,
+    pub ejected: Mutex<Result<Ejected, EjectError>>,
+}
+
+impl Default for FakeSticks {
+    fn default() -> Self {
+        Self {
+            snapshot: Mutex::default(),
+            listeners: Mutex::default(),
+            formatted: Mutex::new(Ok(PathBuf::from("/media/usera/BACKUP"))),
+            ejected: Mutex::new(Ok(Ejected::PoweredOff)),
+        }
+    }
+}
+
+impl FakeSticks {
+    /// Replaces what the sticks report, and sends a notice of the change.
+    pub fn set(&self, snapshot: Snapshot) {
+        *lock(&self.snapshot) = snapshot;
+        lock(&self.listeners).retain(|listener| listener.send(Changed).is_ok());
+    }
+}
+
+impl Sticks for FakeSticks {
+    fn snapshot(&self) -> Snapshot {
+        lock(&self.snapshot).clone()
+    }
+
+    fn changes(&self) -> Receiver<Changed> {
+        let (sender, receiver) = mpsc::channel();
+        lock(&self.listeners).push(sender);
+        receiver
+    }
+
+    /// Gives what [`formatted`](Self::formatted) holds; a failure is one while formatting.
+    fn format(
+        &self,
+        _drive_id: &str,
+        _format: Format,
+        _label: &str,
+    ) -> Result<PathBuf, FormatError> {
+        lock(&self.formatted)
+            .clone()
+            .map_err(|message| FormatError::Failed {
+                step: super::Step::Format,
+                message,
+            })
+    }
+
+    fn eject(&self, _drive_id: &str) -> Result<Ejected, EjectError> {
+        lock(&self.ejected).clone()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -234,5 +300,15 @@ mod tests {
             locks.take_computer_lock("userb"),
             Ok(Taken::AlreadyOpen(user)) if user == "usera"
         ));
+    }
+
+    #[test]
+    fn the_fake_sticks_send_a_notice_when_they_change() {
+        let sticks = FakeSticks::default();
+        let changes = sticks.changes();
+
+        sticks.set(Snapshot::default());
+
+        assert_eq!(changes.try_recv(), Ok(Changed));
     }
 }

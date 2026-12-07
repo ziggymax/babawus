@@ -8,7 +8,12 @@
 use std::fmt;
 use std::io;
 use std::path::PathBuf;
+use std::sync::mpsc::Receiver;
 use std::time::SystemTime;
+
+use crate::format::Refusal;
+use crate::media::Snapshot;
+use crate::versions::Format;
 
 pub mod fake;
 
@@ -109,4 +114,85 @@ pub enum Taken {
     /// Another Babawus has the lock, for this user. The name is empty in the tiny moment before
     /// that Babawus has written it.
     AlreadyOpen(String),
+}
+
+/// The USB sticks attached to this computer. Every call blocks until it is done, so formatting
+/// and ejecting belong on a worker thread. See "Formatting a medium" and "Offer to eject" in
+/// Requirements.md.
+pub trait Sticks: Send + Sync {
+    /// What the system reports about the sticks right now.
+    fn snapshot(&self) -> Snapshot;
+
+    /// A channel that gets a [`Changed`] notice whenever what [`snapshot`](Self::snapshot)
+    /// reports may have changed: a stick came or went, or was mounted or unmounted. A burst of
+    /// changes gives one notice, a moment after it began. Notices stop when the channel is
+    /// dropped.
+    fn changes(&self) -> Receiver<Changed>;
+
+    /// Formats the drive with the ID `drive_id` as a Babawus medium, and returns where the new
+    /// file system is mounted. The drive is checked again first, and nothing is changed if it
+    /// may not be formatted. It can't be cancelled once it has started.
+    fn format(&self, drive_id: &str, format: Format, label: &str) -> Result<PathBuf, FormatError>;
+
+    /// Ejects the drive with the ID `drive_id`, like "Safely remove" in a file manager: every
+    /// file system on it is unmounted, and then it is powered off, if possible.
+    fn eject(&self, drive_id: &str) -> Result<Ejected, EjectError>;
+}
+
+/// Something about the sticks may have changed. Read [`Sticks::snapshot`] again to see what.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Changed;
+
+/// A step of formatting. Everything before [`Step::Partition`] leaves the data on the drive.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    Unmount,
+    Partition,
+    Format,
+    Mount,
+    /// Setting permissions, and creating the folders and the configuration.
+    Prepare,
+}
+
+/// Why formatting failed.
+#[derive(Debug)]
+pub enum FormatError {
+    /// The label is not allowed. Nothing was changed.
+    InvalidLabel,
+    /// The drive may not be formatted, or has gone. Nothing was changed.
+    Refused(Refusal),
+    /// A step failed, for example because the system or the administrator said no.
+    Failed { step: Step, message: String },
+}
+
+impl FormatError {
+    /// Whether the drive still holds what it held before.
+    pub fn nothing_erased(&self) -> bool {
+        match self {
+            Self::InvalidLabel | Self::Refused(_) => true,
+            Self::Failed { step, .. } => *step == Step::Unmount,
+        }
+    }
+}
+
+/// How far ejecting got.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Ejected {
+    /// The medium was unmounted and powered off, so it can be pulled out.
+    PoweredOff,
+    /// The medium was unmounted, but powering it off was not possible, so its light may stay
+    /// on. It can still be pulled out safely. `reason` is for the details, if the system gave
+    /// one.
+    UnmountedOnly { reason: Option<String> },
+}
+
+/// Why ejecting failed. The medium is still mounted, at least in part.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EjectError {
+    /// The drive has gone, or isn't a USB medium.
+    Gone,
+    /// A program is still using a file system on it, such as an open file or a file manager
+    /// window.
+    Busy,
+    Failed(String),
 }

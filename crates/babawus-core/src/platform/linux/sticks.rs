@@ -7,12 +7,15 @@
 //! about it live in [`crate::media`] and [`crate::format`], where they can be tested without
 //! udisks2.
 
-use std::cell::Cell;
+use std::cell::RefCell;
 use std::ffi::CString;
 use std::io::{self, ErrorKind};
 use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 use gio::glib::{self, Variant, thread_guard::ThreadGuard};
@@ -25,7 +28,7 @@ use gio::{
 use super::{RealFs, System};
 use crate::format::{Table, Target, label_is_valid, prepare};
 use crate::media::{Block, Drive, Snapshot, Volume};
-use crate::platform::{EjectError, Ejected, FormatError, Step};
+use crate::ports::{Changed, EjectError, Ejected, FormatError, Step, Sticks};
 use crate::versions::Format;
 
 const SERVICE: &str = "org.freedesktop.UDisks2";
@@ -48,17 +51,213 @@ const NO_TIMEOUT: i32 = i32::MAX;
 /// How long to gather a burst of changes. This is short enough to look immediate.
 const GATHER_CHANGES: Duration = Duration::from_millis(100);
 
-/// The sticks attached to this computer, through a connection to udisks2. It keeps an
-/// up-to-date copy of what udisks2 reports, and hears about changes on the main context that was
-/// the thread default when it was created.
-pub struct Sticks {
-    manager: DBusObjectManagerClient,
+/// The sticks attached to this computer, through udisks2: the Sticks port on Linux.
+///
+/// The connection to udisks2 lives on a thread of its own, which runs a GLib main context for
+/// it, so that neither the core nor the window needs one. Each call hands its work to that
+/// thread, and waits for the answer.
+///
+/// The thread spawns tasks on its context that may only be dropped there, so it must hold the
+/// last references to the context and its loop. They are `None` here only while dropping.
+pub struct RealSticks {
+    context: Option<glib::MainContext>,
+    main_loop: Option<glib::MainLoop>,
+    listeners: Arc<Mutex<Vec<Sender<Changed>>>>,
+    /// Dropped once this has let go of the context, so that the thread can finish.
+    released: Option<Sender<()>>,
+    thread: Option<JoinHandle<()>>,
 }
 
-impl Sticks {
+thread_local! {
+    /// The connection to udisks2, on the thread of a [`RealSticks`]. Each has a thread of its
+    /// own, so each thread has at most one connection.
+    static UDISKS: RefCell<Option<Udisks>> = const { RefCell::new(None) };
+}
+
+impl RealSticks {
     /// Connects to udisks2. This waits for udisks2's first answer, which is quick, and starts
     /// udisks2 if it isn't running yet.
     pub fn connect() -> io::Result<Self> {
+        let context = glib::MainContext::new();
+        let main_loop = glib::MainLoop::new(Some(&context), false);
+        let listeners: Arc<Mutex<Vec<Sender<Changed>>>> = Arc::default();
+        let (ready, connected) = mpsc::channel();
+        let (released, release) = mpsc::channel();
+        let thread = {
+            let context = context.clone();
+            let main_loop = main_loop.clone();
+            let listeners = Arc::clone(&listeners);
+            std::thread::Builder::new()
+                .name("babawus-sticks".to_owned())
+                .spawn(move || serve(&context, &main_loop, listeners, &ready, &release))?
+        };
+        let sticks = Self {
+            context: Some(context),
+            main_loop: Some(main_loop),
+            listeners,
+            released: Some(released),
+            thread: Some(thread),
+        };
+        match connected.recv() {
+            Ok(Ok(())) => Ok(sticks),
+            Ok(Err(error)) => Err(error),
+            Err(_) => Err(io::Error::other("udisks2: the connection's thread ended")),
+        }
+    }
+
+    /// Runs `work` with the connection on its thread, and waits for its result. `None` if the
+    /// thread has ended.
+    fn run<T, F>(&self, work: impl FnOnce(Udisks) -> F + Send + 'static) -> Option<T>
+    where
+        F: Future<Output = T> + 'static,
+        T: Send + 'static,
+    {
+        // Work handed to a context that nobody runs any more would never be answered.
+        let Some(context) = &self.context else {
+            return None;
+        };
+        if self.thread.as_ref().is_none_or(JoinHandle::is_finished) {
+            return None;
+        }
+        let (answer, answered) = mpsc::sync_channel(1);
+        let thread_context = context.clone();
+        context.invoke(move || {
+            let Some(udisks) = UDISKS.with_borrow(Clone::clone) else {
+                return;
+            };
+            thread_context.spawn_local(async move {
+                let _ = answer.send(work(udisks).await);
+            });
+        });
+        answered.recv().ok()
+    }
+
+    /// Formats `target`, which must have come from [`Snapshot::target`] just now. Only the tests
+    /// use this directly, on a loop device they created themselves, which has no drive.
+    pub fn format_target(
+        &self,
+        target: &Target,
+        format: Format,
+        label: &str,
+    ) -> Result<PathBuf, FormatError> {
+        let (target, label) = (target.clone(), label.to_owned());
+        self.run(move |udisks| async move { udisks.format_target(&target, format, &label).await })
+            .unwrap_or_else(|| Err(thread_ended(Step::Unmount)))
+    }
+
+    /// Unmounts the file systems `mounted`, given by their object paths. Only the tests use
+    /// this directly, on loop devices, which have no drive to eject.
+    pub fn unmount_all(&self, mounted: &[String]) -> Result<(), EjectError> {
+        let mounted = mounted.to_vec();
+        self.run(move |udisks| async move { udisks.unmount_all(&mounted).await })
+            .unwrap_or_else(|| Err(EjectError::Failed(THREAD_ENDED.to_owned())))
+    }
+}
+
+impl Sticks for RealSticks {
+    fn snapshot(&self) -> Snapshot {
+        self.run(|udisks| async move { udisks.snapshot() })
+            .unwrap_or_default()
+    }
+
+    fn changes(&self) -> Receiver<Changed> {
+        let (sender, receiver) = mpsc::channel();
+        lock(&self.listeners).push(sender);
+        receiver
+    }
+
+    fn format(&self, drive_id: &str, format: Format, label: &str) -> Result<PathBuf, FormatError> {
+        let (id, label) = (drive_id.to_owned(), label.to_owned());
+        self.run(move |udisks| async move { udisks.format(&id, format, &label).await })
+            .unwrap_or_else(|| Err(thread_ended(Step::Unmount)))
+    }
+
+    fn eject(&self, drive_id: &str) -> Result<Ejected, EjectError> {
+        let id = drive_id.to_owned();
+        self.run(move |udisks| async move { udisks.eject(&id).await })
+            .unwrap_or_else(|| Err(EjectError::Failed(THREAD_ENDED.to_owned())))
+    }
+}
+
+impl Drop for RealSticks {
+    fn drop(&mut self) {
+        if let Some(main_loop) = self.main_loop.take() {
+            main_loop.quit();
+        }
+        self.context = None;
+        self.released = None;
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+const THREAD_ENDED: &str = "udisks2: the connection's thread ended";
+
+fn thread_ended(step: Step) -> FormatError {
+    FormatError::Failed {
+        step,
+        message: THREAD_ENDED.to_owned(),
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|error| error.into_inner())
+}
+
+/// The thread of a [`RealSticks`]: connects to udisks2, says through `ready` whether that
+/// worked, and then runs `context` until `main_loop` is told to quit, passing on changes to
+/// `listeners`. It then waits until `release` says the [`RealSticks`] has let go of the
+/// context, so that the context's tasks are dropped here, where they were made.
+fn serve(
+    context: &glib::MainContext,
+    main_loop: &glib::MainLoop,
+    listeners: Arc<Mutex<Vec<Sender<Changed>>>>,
+    ready: &Sender<io::Result<()>>,
+    release: &Receiver<()>,
+) {
+    let served = context.with_thread_default(|| {
+        let udisks = match Udisks::connect() {
+            Ok(udisks) => udisks,
+            Err(error) => {
+                let _ = ready.send(Err(error));
+                return;
+            }
+        };
+        let listening = udisks.connect_changed(move || {
+            lock(&listeners).retain(|listener| listener.send(Changed).is_ok());
+        });
+        UDISKS.set(Some(udisks));
+        // Only once the loop runs, so that a quit can't come before it. This goes on the
+        // thread's own context: the default one belongs to the window's thread.
+        let ready = ready.clone();
+        context.spawn_local(async move {
+            let _ = ready.send(Ok(()));
+        });
+        main_loop.run();
+        // GDBus's own thread may hold on to the connection and the context after this thread
+        // has ended, so nothing that must be dropped here may be left in them.
+        drop(listening);
+        UDISKS.set(None);
+        let _ = release.recv();
+    });
+    if let Err(error) = served {
+        let _ = ready.send(Err(io::Error::other(error.to_string())));
+    }
+}
+
+/// The connection to udisks2. It keeps an up-to-date copy of what udisks2 reports, and hears
+/// about changes on the main context that was the thread default when it was created. It is
+/// only used on the thread of a [`RealSticks`].
+#[derive(Clone)]
+struct Udisks {
+    manager: DBusObjectManagerClient,
+}
+
+impl Udisks {
+    /// Connects to udisks2. This waits for udisks2's first answer, which is quick, and starts
+    /// udisks2 if it isn't running yet.
+    fn connect() -> io::Result<Self> {
         let manager = DBusObjectManagerClient::for_bus_sync(
             BusType::System,
             DBusObjectManagerClientFlags::NONE,
@@ -71,7 +270,7 @@ impl Sticks {
     }
 
     /// What udisks2 reports right now.
-    pub fn snapshot(&self) -> Snapshot {
+    fn snapshot(&self) -> Snapshot {
         let mut snapshot = Snapshot::default();
         for object in self.manager.objects() {
             let path = object.object_path();
@@ -105,48 +304,74 @@ impl Sticks {
     /// Calls `changed` whenever something udisks2 reports may have changed: a drive or file
     /// system came or went, or was mounted or unmounted. udisks2 reports a change as a burst of
     /// signals, which can arrive over several messages, so `changed` is called once, a moment
-    /// after the first of them. It is called until the connection is dropped.
-    pub fn connect_changed(&self, changed: impl Fn() + 'static) {
+    /// after the first of them. It is called until the returned [`Listening`] is dropped, which
+    /// must happen on this thread.
+    fn connect_changed(&self, changed: impl Fn() + 'static) -> Listening {
         let changed: Rc<dyn Fn()> = Rc::new(changed);
-        let pending = Rc::new(Cell::new(false));
+        let gathering: Rc<RefCell<Option<glib::JoinHandle<()>>>> = Rc::default();
         let context = glib::MainContext::ref_thread_default();
-        let call = |changed: &Rc<dyn Fn()>| {
+        let call = || {
             let changed = changed.clone();
-            let pending = pending.clone();
+            let gathering = gathering.clone();
             let context = context.clone();
             move || {
-                if !pending.replace(true) {
-                    let changed = changed.clone();
-                    let pending = pending.clone();
-                    context.spawn_local(async move {
-                        glib::timeout_future(GATHER_CHANGES).await;
-                        pending.set(false);
-                        changed();
-                    });
+                if gathering.borrow().is_some() {
+                    return;
                 }
+                let changed = changed.clone();
+                let gathered = gathering.clone();
+                let task = context.spawn_local(async move {
+                    glib::timeout_future(GATHER_CHANGES).await;
+                    gathered.take();
+                    changed();
+                });
+                gathering.replace(Some(task));
             }
         };
-        let on_object = call(&changed);
-        self.manager.connect_object_added(move |_, _| on_object());
-        let on_object = call(&changed);
-        self.manager.connect_object_removed(move |_, _| on_object());
-        let on_interface = call(&changed);
-        self.manager
-            .connect_interface_added(move |_, _, _| on_interface());
-        let on_interface = call(&changed);
-        self.manager
-            .connect_interface_removed(move |_, _, _| on_interface());
+        let manager = &self.manager;
+        let on_object = call();
+        let on_object_removed = call();
+        let on_interface = call();
+        let on_interface_removed = call();
         // gio needs these two handlers to be Send, although it calls them on the main context
         // that `connect` ran on, like the others. The guard checks that.
-        // udisks2 was restarted, or stopped.
-        let on_owner = ThreadGuard::new(call(&changed));
-        self.manager
-            .connect_name_owner_notify(move |_| on_owner.get_ref()());
-        let on_property = ThreadGuard::new(call(&changed));
-        self.manager
-            .connect_interface_proxy_properties_changed(move |_, _, _, _, _| {
+        let on_owner = ThreadGuard::new(call());
+        let on_property = ThreadGuard::new(call());
+        let handlers = vec![
+            manager.connect_object_added(move |_, _| on_object()),
+            manager.connect_object_removed(move |_, _| on_object_removed()),
+            manager.connect_interface_added(move |_, _, _| on_interface()),
+            manager.connect_interface_removed(move |_, _, _| on_interface_removed()),
+            // udisks2 was restarted, or stopped.
+            manager.connect_name_owner_notify(move |_| on_owner.get_ref()()),
+            manager.connect_interface_proxy_properties_changed(move |_, _, _, _, _| {
                 on_property.get_ref()()
-            });
+            }),
+        ];
+        Listening {
+            manager: manager.clone(),
+            handlers,
+            gathering,
+        }
+    }
+}
+
+/// Listening for changes, from [`Udisks::connect_changed`]. Dropping it stops that at once:
+/// its handlers and any change being gathered are let go of on the thread that drops it.
+struct Listening {
+    manager: DBusObjectManagerClient,
+    handlers: Vec<glib::SignalHandlerId>,
+    gathering: Rc<RefCell<Option<glib::JoinHandle<()>>>>,
+}
+
+impl Drop for Listening {
+    fn drop(&mut self) {
+        for handler in std::mem::take(&mut self.handlers) {
+            self.manager.disconnect(handler);
+        }
+        if let Some(task) = self.gathering.take() {
+            task.abort();
+        }
     }
 }
 
@@ -157,18 +382,13 @@ fn failed(step: Step) -> impl FnOnce(glib::Error) -> FormatError {
     }
 }
 
-impl Sticks {
+impl Udisks {
     /// Formats the drive with the udisks2 drive ID `id` as a Babawus medium, and returns where
     /// the new file system is mounted. See "Formatting a medium" in Requirements.md.
     ///
     /// The drive is checked again first, and nothing is changed if it may not be formatted.
-    /// This runs on the main context, and can't be cancelled once it has started.
-    pub async fn format(
-        &self,
-        id: &str,
-        format: Format,
-        label: &str,
-    ) -> Result<PathBuf, FormatError> {
+    /// It can't be cancelled once it has started.
+    async fn format(&self, id: &str, format: Format, label: &str) -> Result<PathBuf, FormatError> {
         if !label_is_valid(label) {
             return Err(FormatError::InvalidLabel);
         }
@@ -176,9 +396,8 @@ impl Sticks {
         self.format_target(&target, format, label).await
     }
 
-    /// Formats `target`, which must have come from [`Snapshot::target`] just now. Only the tests
-    /// use this directly, on a loop device they created themselves, which has no drive.
-    pub async fn format_target(
+    /// Formats `target`, which must have come from [`Snapshot::target`] just now.
+    async fn format_target(
         &self,
         target: &Target,
         format: Format,
@@ -335,11 +554,11 @@ impl Sticks {
 /// udisks2's error for a file system that is in use.
 const DEVICE_BUSY: &str = "org.freedesktop.UDisks2.Error.DeviceBusy";
 
-impl Sticks {
+impl Udisks {
     /// Ejects the drive with the udisks2 drive ID `id`, like "Safely remove" in the file
     /// manager: every file system on it is unmounted, and then it is powered off, if possible.
     /// See "Offer to eject" in Requirements.md.
-    pub async fn eject(&self, id: &str) -> Result<Ejected, EjectError> {
+    async fn eject(&self, id: &str) -> Result<Ejected, EjectError> {
         let plan = self.snapshot().eject_plan(id).ok_or(EjectError::Gone)?;
         self.unmount_all(&plan.mounted).await?;
         if !plan.drive.can_power_off {
@@ -356,9 +575,8 @@ impl Sticks {
         })
     }
 
-    /// Unmounts the file systems `mounted`, given by their object paths. Only the tests use
-    /// this directly, on loop devices, which have no drive to eject.
-    pub async fn unmount_all(&self, mounted: &[String]) -> Result<(), EjectError> {
+    /// Unmounts the file systems `mounted`, given by their object paths.
+    async fn unmount_all(&self, mounted: &[String]) -> Result<(), EjectError> {
         for file_system in mounted {
             self.call(file_system, FILESYSTEM, "Unmount", &[options(&[])])
                 .await

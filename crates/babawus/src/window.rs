@@ -13,7 +13,7 @@ use std::time::{Duration, SystemTime};
 
 use babawus_core::backup_screen::Tracker;
 
-use crate::system::{RealFs, System, local_clock};
+use crate::system::{RealFs, RealSticks, System, local_clock};
 use babawus_core::autostart;
 use babawus_core::coverage_screen::{Gathered, coverage_screen};
 use babawus_core::debug::{self, Debug, Topic};
@@ -28,7 +28,7 @@ use babawus_core::language::{Language, Languages};
 use babawus_core::lock::ThisProcess;
 use babawus_core::log::{LastBackup, Run, read_runs};
 use babawus_core::media::{Medium, Status, Viewer};
-use babawus_core::platform::{EjectError, Ejected, Sticks};
+use babawus_core::ports::{EjectError, Ejected, FormatError, Step, Sticks};
 use babawus_core::ports::{Identity, Locations};
 use babawus_core::run::{Backup, Ended, Message, RunningBackup};
 use babawus_core::settings::Settings;
@@ -64,6 +64,10 @@ const LIST_WIDTH: i32 = 240;
 /// How often the backup screen is updated: at most about 10 times a second. See
 /// "Responsiveness" in Requirements.md.
 const BACKUP_UPDATES: Duration = Duration::from_millis(100);
+
+/// How often the window looks for news about the sticks. The Sticks port already gathers a burst
+/// of changes into one notice, so this only adds a moment's delay.
+const STICK_UPDATES: Duration = Duration::from_millis(100);
 const LOGO_SIZE: i32 = 80;
 /// Leaves room for the logo in the upper right corner of the details.
 const LOGO_ROOM: i32 = LOGO_SIZE + MARGIN;
@@ -310,7 +314,7 @@ struct Window {
     rows: RefCell<Vec<RowWidgets>>,
     details: DetailsWidgets,
 
-    sticks: Option<Sticks>,
+    sticks: Option<Arc<dyn Sticks>>,
     this: ThisProcess,
     username: String,
     settings_path: PathBuf,
@@ -353,9 +357,10 @@ pub fn show(app: &Application) {
     add_css();
     let settings_path = System.settings_file();
     let language = current_language(&settings_path);
-    let sticks = Sticks::connect()
+    let sticks = RealSticks::connect()
         .inspect_err(|error| eprintln!("Babawus could not list the sticks: {error}"))
-        .ok();
+        .ok()
+        .map(|sticks| Arc::new(sticks) as Arc<dyn Sticks>);
     let computer_id = this_computer_id(&System).ok().flatten().unwrap_or_default();
     // Without these, no lock on a medium can be checked, and every medium counts as unlocked.
     let this = ThisProcess::read(&System, &computer_id).unwrap_or_else(|error| {
@@ -487,11 +492,16 @@ pub fn show(app: &Application) {
     this_window.set_texts();
     this_window.media_changed();
     if let Some(sticks) = &this_window.sticks {
+        let changes = sticks.changes();
         let weak = Rc::downgrade(&this_window);
-        sticks.connect_changed(move || {
-            if let Some(window) = weak.upgrade() {
+        glib::timeout_add_local(STICK_UPDATES, move || {
+            let Some(window) = weak.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            if changes.try_iter().count() > 0 {
                 window.media_changed();
             }
+            glib::ControlFlow::Continue
         });
     }
     // The window keeps its state alive until it is destroyed. The handlers only hold weak
@@ -2427,11 +2437,21 @@ impl Window {
             format.drive.clone()
         };
         self.show_format();
+        let Some(sticks) = self.sticks.clone() else {
+            return;
+        };
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
+            let (id, name) = (drive.clone(), label.clone());
+            let result = gio::spawn_blocking(move || sticks.format(&id, file_system, &name))
+                .await
+                .unwrap_or_else(|_| {
+                    Err(FormatError::Failed {
+                        step: Step::Unmount,
+                        message: "the formatting thread panicked".to_owned(),
+                    })
+                });
             let Some(window) = weak.upgrade() else { return };
-            let Some(sticks) = &window.sticks else { return };
-            let result = sticks.format(&drive, file_system, &label).await;
             let stage = match result {
                 Ok(root) => FormatStage::Done {
                     label,
@@ -2530,11 +2550,18 @@ impl Window {
         });
         self.show_details();
         self.show_backup();
+        let Some(sticks) = self.sticks.clone() else {
+            return;
+        };
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
+            let id = drive_id.clone();
+            let result = gio::spawn_blocking(move || sticks.eject(&id))
+                .await
+                .unwrap_or_else(|_| {
+                    Err(EjectError::Failed("the eject thread panicked".to_owned()))
+                });
             let Some(window) = weak.upgrade() else { return };
-            let Some(sticks) = &window.sticks else { return };
-            let result = sticks.eject(&drive_id).await;
             // The stick has left, so there is nothing more to do with it here.
             let gone = matches!(result, Ok(_) | Err(EjectError::Gone));
             let text = match result {
