@@ -5,12 +5,13 @@
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
+use std::sync::Arc;
 use std::time::Duration;
 
-use crate::system::RealFs;
 use babawus_core::language::Language;
 use babawus_core::log_view::{Colours, LogLine, Style, is_dark_theme, read_log_lines};
 use babawus_core::medium::LOG_FILE;
+use babawus_core::ports::Ports;
 use babawus_core::text::Text;
 use babawus_core::verdict_screen::VerdictMark;
 use gtk4::prelude::*;
@@ -42,6 +43,7 @@ const SHADED: &str = "shaded";
 /// A log window for one stick.
 pub struct LogWindow {
     pub window: gtk4::Window,
+    ports: Arc<Ports>,
     view: TextView,
     scroll: ScrolledWindow,
     /// The root folder of the stick's file system.
@@ -67,6 +69,7 @@ impl LogWindow {
     /// the run `run_id` highlighted.
     pub fn open(
         app: &Application,
+        ports: Arc<Ports>,
         label: &str,
         root: PathBuf,
         run_id: &str,
@@ -104,6 +107,7 @@ impl LogWindow {
             .ok();
         let log_window = Rc::new(Self {
             window,
+            ports,
             view,
             scroll,
             root,
@@ -200,7 +204,8 @@ impl LogWindow {
     /// Reads the log off the main thread, and shows it.
     fn read(self: &Rc<Self>) {
         let root = self.root.clone();
-        let reading = gio::spawn_blocking(move || read_log_lines(&RealFs, &root).ok());
+        let ports = Arc::clone(&self.ports);
+        let reading = gio::spawn_blocking(move || read_log_lines(&*ports.files, &root).ok());
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             let lines = reading.await.ok().flatten();

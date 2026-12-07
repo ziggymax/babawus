@@ -14,13 +14,12 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::system::{RealFs, System};
 use babawus_core::choose_screen::{
     Choice, Entry, children, home_entry, pattern_problem_text, totals_text,
 };
 use babawus_core::fs::FileKind;
 use babawus_core::language::Language;
-use babawus_core::ports::Locations;
+use babawus_core::ports::Ports;
 use babawus_core::start_screen::Mark;
 use babawus_core::text::Text;
 use gtk4::prelude::*;
@@ -52,6 +51,7 @@ struct RowWidgets {
 
 /// What the tree's rows need, shared with GTK's callbacks.
 struct Shared {
+    ports: Arc<Ports>,
     choice: RefCell<Choice>,
     /// What the choice was when the screen opened, to tell whether it changed.
     original: RefCell<Choice>,
@@ -73,7 +73,7 @@ impl Shared {
         let shown = self
             .choice
             .borrow()
-            .row(&RealFs, &self.home, entry, language);
+            .row(&*self.ports.files, &self.home, entry, language);
         self.updating.set(true);
         // The theme draws a tick over the dash if the box is also checked. A click goes by the
         // choice, not by the box, so this changes only how it looks.
@@ -162,7 +162,7 @@ fn column() -> Box {
 }
 
 impl ChoosePage {
-    pub fn new() -> Rc<Self> {
+    pub fn new(ports: Arc<Ports>) -> Rc<Self> {
         let title = label(Some("babawus-title"));
         let intro = label(None);
         let hidden_label = label(None);
@@ -274,7 +274,8 @@ impl ChoosePage {
             shared: Rc::new(Shared {
                 choice: RefCell::new(Choice::default()),
                 original: RefCell::new(Choice::default()),
-                home: System.home_folder(),
+                home: ports.locations.home_folder(),
+                ports,
                 show_hidden: Cell::new(false),
                 language: Cell::new(crate::window::languages().english()),
                 updating: Cell::new(false),
@@ -421,7 +422,7 @@ impl ChoosePage {
             }
             let store = gio::ListStore::new::<glib::BoxedAnyObject>();
             let listed = children(
-                &RealFs,
+                &*shared.ports.files,
                 &shared.home,
                 &entry.relative,
                 shared.show_hidden.get(),
@@ -473,7 +474,7 @@ impl ChoosePage {
                     shared
                         .choice
                         .borrow_mut()
-                        .toggle(&RealFs, &shared.home, &entry);
+                        .toggle(&*shared.ports.files, &shared.home, &entry);
                 }
                 shared.refresh();
             });
@@ -580,7 +581,8 @@ impl ChoosePage {
         self.show_totals(None);
         let choice = self.choice();
         let home = self.shared.home.clone();
-        let counting = gio::spawn_blocking(move || choice.count(&RealFs, &home, &cancel));
+        let ports = Arc::clone(&self.shared.ports);
+        let counting = gio::spawn_blocking(move || choice.count(&*ports.files, &home, &cancel));
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             // Cancelled, or failed by panicking, which has been reported already.

@@ -15,11 +15,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
-use crate::system::{RealFs, System, local_clock};
 use babawus_core::choose_screen::Totals;
 use babawus_core::fs::FileKind;
 use babawus_core::language::Language;
-use babawus_core::ports::Locations;
+use babawus_core::ports::Ports;
 use babawus_core::restore::{
     Backup, Choice, Copy, Item, Outcome, Plan, Progress, Resolution, Version,
 };
@@ -27,6 +26,7 @@ use babawus_core::restore_screen::{
     progress_text, question, result_text, row_note, totals_text, version_text,
 };
 use babawus_core::text::Text;
+use babawus_core::time::local_clock;
 use babawus_core::versions::Format;
 use gtk4::prelude::*;
 use gtk4::{
@@ -58,7 +58,11 @@ struct RowWidgets {
 
 /// What the window's parts need, shared with GTK's callbacks.
 struct Shared {
-    backup: Backup<'static>,
+    ports: Arc<Ports>,
+    /// The profile's folder on the stick.
+    root: PathBuf,
+    format: Format,
+    home: PathBuf,
     choice: RefCell<Choice>,
     language: Cell<Language>,
     /// Set while rows are filled in, so that their tick boxes' signals are ignored.
@@ -71,12 +75,17 @@ struct Shared {
 }
 
 impl Shared {
+    /// The backup the window shows.
+    fn backup(&self) -> Backup<'_> {
+        backup_at(&self.ports, self.root.clone(), self.format)
+    }
+
     /// The time of the older version picked for the file `relative`, if any.
     fn picked_time(&self, relative: &Path) -> Option<SystemTime> {
         let Copy::Older(entry) = self.choice.borrow().copy_of(relative) else {
             return None;
         };
-        let versions = self.backup.versions(relative).ok()?;
+        let versions = self.backup().versions(relative).ok()?;
         versions
             .into_iter()
             .find(|version| version.copy == Copy::Older(entry.clone()))
@@ -90,7 +99,8 @@ impl Shared {
         let picked = if is_dir {
             None
         } else {
-            self.picked_time(&item.relative).map(local_clock)
+            self.picked_time(&item.relative)
+                .map(|time| local_clock(&*self.ports.clock, time))
         };
         self.updating.set(true);
         row.check.set_active(shown.ticked && !shown.partly);
@@ -199,6 +209,7 @@ impl RestoreWindow {
     #[allow(clippy::too_many_arguments)]
     pub fn open(
         app: &gtk4::Application,
+        ports: Arc<Ports>,
         label_text: &str,
         user: &str,
         root: PathBuf,
@@ -321,13 +332,6 @@ impl RestoreWindow {
             .default_height(HEIGHT)
             .child(&page)
             .build();
-        let backup = Backup {
-            medium: &RealFs,
-            root,
-            format,
-            system: &RealFs,
-            home: System.home_folder(),
-        };
         let restore_window = Rc::new(Self {
             window,
             label: label_text.to_owned(),
@@ -361,7 +365,10 @@ impl RestoreWindow {
             open_folder,
             restore,
             shared: Rc::new(Shared {
-                backup,
+                home: ports.locations.home_folder(),
+                ports,
+                root,
+                format,
                 choice: RefCell::new(Choice::default()),
                 language: Cell::new(language),
                 updating: Cell::new(false),
@@ -508,10 +515,10 @@ impl RestoreWindow {
     fn suggest_folder(&self) {
         let language = self.shared.language.get();
         let name = Text::RestoreSuggested.fill(language, &[("label", &self.label)]);
-        let folder = self
-            .shared
-            .backup
-            .suggested_folder(&name, local_clock(SystemTime::now()));
+        let folder = self.shared.backup().suggested_folder(
+            &name,
+            local_clock(&*self.shared.ports.clock, SystemTime::now()),
+        );
         self.folder.set_label(&folder.to_string_lossy());
         self.folder
             .set_tooltip_text(Some(&folder.to_string_lossy()));
@@ -541,7 +548,7 @@ impl RestoreWindow {
         let dialog = FileDialog::builder()
             .title(Text::RestoreChooseTitle.get(language))
             .modal(true)
-            .initial_folder(&gio::File::for_path(&self.shared.backup.home))
+            .initial_folder(&gio::File::for_path(&self.shared.home))
             .build();
         let weak = Rc::downgrade(self);
         dialog.select_folder(
@@ -552,7 +559,7 @@ impl RestoreWindow {
                 let Some(path) = chosen.ok().and_then(|file| file.path()) else {
                     return;
                 };
-                if !window.shared.backup.may_restore_to(&path) {
+                if !window.shared.backup().may_restore_to(&path) {
                     window.show_message(Text::RestoreOnStick.get(window.shared.language.get()));
                     return;
                 }
@@ -611,9 +618,11 @@ impl RestoreWindow {
             return;
         }
         self.show_totals(None);
-        let root = self.shared.backup.root.clone();
-        let format = self.shared.backup.format;
-        let counting = gio::spawn_blocking(move || backup_at(root, format).count(&choice, &cancel));
+        let ports = Arc::clone(&self.shared.ports);
+        let root = self.shared.root.clone();
+        let format = self.shared.format;
+        let counting =
+            gio::spawn_blocking(move || backup_at(&ports, root, format).count(&choice, &cancel));
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             // Cancelled, or failed by panicking, which has been reported already.
@@ -662,7 +671,7 @@ impl RestoreWindow {
             }
             let store = gio::ListStore::new::<glib::BoxedAnyObject>();
             // A folder that can't be read shows as empty when opened.
-            for child in shared.backup.children(&item.relative).unwrap_or_default() {
+            for child in shared.backup().children(&item.relative).unwrap_or_default() {
                 store.append(&glib::BoxedAnyObject::new(child));
             }
             Some(store.upcast())
@@ -756,7 +765,7 @@ impl RestoreWindow {
                 .map(|object| object.borrow::<Item>().clone())
                 .filter(|item| item.kind == FileKind::File);
             *shared.selected.borrow_mut() = item.map(|item| {
-                let versions = shared.backup.versions(&item.relative).unwrap_or_default();
+                let versions = shared.backup().versions(&item.relative).unwrap_or_default();
                 (item, versions)
             });
             if let Some(changed) = versions_changed.changed.borrow().as_ref() {
@@ -824,8 +833,9 @@ impl RestoreWindow {
             .find(|version| version.copy == wanted)
             .or(versions.first())
             .map(|version| version.copy.clone());
+        let clock = |time| local_clock(&*self.shared.ports.clock, time);
         for version in versions {
-            let button = CheckButton::with_label(&version_text(&version, local_clock, language));
+            let button = CheckButton::with_label(&version_text(&version, &clock, language));
             button.set_tooltip_text(Some(Text::RestoreVersionTooltip.get(language)));
             button.set_sensitive(!row.left_out_above);
             button.set_group(Some(&self.version_group));
@@ -857,11 +867,11 @@ impl RestoreWindow {
             return;
         }
         let target = match self.destination.borrow().clone() {
-            Destination::BackInPlace => self.shared.backup.home.clone(),
+            Destination::BackInPlace => self.shared.home.clone(),
             Destination::Folder(folder) => folder,
         };
         let language = self.shared.language.get();
-        if !self.shared.backup.may_restore_to(&target) {
+        if !self.shared.backup().may_restore_to(&target) {
             self.show_message(Text::RestoreOnStick.get(language));
             return;
         }
@@ -871,10 +881,12 @@ impl RestoreWindow {
             .set_label(Text::RestoreFinding.get(language));
         self.progress.set_fraction(0.0);
         let choice = self.shared.choice.borrow().clone();
-        let root = self.shared.backup.root.clone();
-        let format = self.shared.backup.format;
-        let planning =
-            gio::spawn_blocking(move || backup_at(root, format).plan(&choice, &target, &cancel));
+        let ports = Arc::clone(&self.shared.ports);
+        let root = self.shared.root.clone();
+        let format = self.shared.format;
+        let planning = gio::spawn_blocking(move || {
+            backup_at(&ports, root, format).plan(&choice, &target, &cancel)
+        });
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             let plan = planning.await.ok().flatten();
@@ -944,11 +956,13 @@ impl RestoreWindow {
         let bytes = plan.bytes().max(1);
         let progress = Arc::new(Progress::default());
         let target = plan.target.clone();
-        let root = self.shared.backup.root.clone();
-        let format = self.shared.backup.format;
+        let ports = Arc::clone(&self.shared.ports);
+        let root = self.shared.root.clone();
+        let format = self.shared.format;
         let counted = progress.clone();
         let restoring = gio::spawn_blocking(move || {
-            backup_at(root, format).restore(&plan, resolution, &local_clock, &counted, &cancel)
+            let clock = |time| local_clock(&*ports.clock, time);
+            backup_at(&ports, root, format).restore(&plan, resolution, &clock, &counted, &cancel)
         });
         let language = self.shared.language.get();
         self.progress_text
@@ -1077,14 +1091,14 @@ impl RestoreWindow {
     }
 }
 
-/// The backup in the folder `root` on a stick in `format`, for a thread of its own.
-fn backup_at(root: PathBuf, format: Format) -> Backup<'static> {
+/// The backup in the folder `root` on a stick in `format`.
+fn backup_at(ports: &Ports, root: PathBuf, format: Format) -> Backup<'_> {
     Backup {
-        medium: &RealFs,
+        medium: &*ports.files,
         root,
         format,
-        system: &RealFs,
-        home: System.home_folder(),
+        system: &*ports.files,
+        home: ports.locations.home_folder(),
     }
 }
 

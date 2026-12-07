@@ -62,7 +62,7 @@ pub fn read(fs: &dyn FileSystem, path: &Path) -> Option<Noted> {
 pub fn due(
     noted: Option<Noted>,
     now: SystemTime,
-    clock: fn(SystemTime) -> ClockTime,
+    clock: &dyn Fn(SystemTime) -> ClockTime,
 ) -> Option<i64> {
     let noted = noted.filter(|noted| noted.run_check_days > 0)?;
     let days = clock(noted.finished).days_until(clock(now));

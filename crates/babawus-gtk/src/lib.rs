@@ -10,21 +10,20 @@ mod log_window;
 mod restore_window;
 mod scroll;
 mod setup_page;
-mod system;
 mod window;
 mod wrap;
 
-use crate::system::{RealFs, System, local_clock};
-
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use babawus_core::debug;
 use babawus_core::language::{self, Languages};
-use babawus_core::ports::{ComputerLock, Locations, Locks, Taken};
+use babawus_core::ports::{ComputerLock, Ports, Taken};
 use babawus_core::reminder::{self, CHECK_OPTION};
 use babawus_core::text::Text;
+use babawus_core::time::local_clock;
 use gtk4::prelude::*;
 use gtk4::{
     Align, Application, ApplicationWindow, Box as GtkBox, Button, Label, Orientation, glib,
@@ -34,8 +33,10 @@ const APP_ID: &str = "io.github.ziggymax.Babawus";
 const MARGIN: i32 = 24;
 const LOGO_SIZE: i32 = 64;
 
-/// Runs Babawus: reads the command line, and shows the window until it closes.
-pub fn run() -> std::process::ExitCode {
+/// Runs Babawus on the platform `ports`: reads the command line, and shows the window until it
+/// closes.
+pub fn run(ports: Ports) -> std::process::ExitCode {
+    let ports = Arc::new(ports);
     let mut args: Vec<String> = std::env::args().collect();
     // `--debug=sticks` and the like print what Babawus sees, for tests (T-128).
     let (debugging, problems) = debug::take(&mut args);
@@ -48,8 +49,9 @@ pub fn run() -> std::process::ExitCode {
     // otherwise it closes without a trace.
     let reminder_days = if args.iter().any(|arg| arg == CHECK_OPTION) {
         args.retain(|arg| arg != CHECK_OPTION);
-        let noted = reminder::read(&RealFs, &System.last_backup_file());
-        match reminder::due(noted, SystemTime::now(), local_clock) {
+        let noted = reminder::read(&*ports.files, &ports.locations.last_backup_file());
+        let clock = |time| local_clock(&*ports.clock, time);
+        match reminder::due(noted, SystemTime::now(), &clock) {
             Some(days) => Some(days),
             None => return std::process::ExitCode::SUCCESS,
         }
@@ -58,7 +60,7 @@ pub fn run() -> std::process::ExitCode {
     };
     // Without a usable English file there are no texts to show, so Babawus only says so
     // (issue 147). Problems with other files go to standard error.
-    let no_english = match Languages::load(&RealFs, &language::folder(&System)) {
+    let no_english = match Languages::load(&*ports.files, &language::folder(&*ports.locations)) {
         Ok(loaded) => {
             for problem in &loaded.problems {
                 eprintln!("Babawus: {problem}");
@@ -81,8 +83,8 @@ pub fn run() -> std::process::ExitCode {
             return;
         }
         match reminder.take() {
-            Some(days) => show_reminder(app, days, &lock),
-            None => activate(app, &lock),
+            Some(days) => show_reminder(app, &ports, days, &lock),
+            None => activate(app, &ports, &lock),
         }
     });
     // GTK doesn't know the options, so they are left out of what GTK sees.
@@ -92,7 +94,7 @@ pub fn run() -> std::process::ExitCode {
 /// Runs when Babawus starts, and when the same user starts it again: the session bus then hands
 /// that start to this process, so all that is left to do is to bring the window to the front.
 /// Another user has another session bus, which is why the lock is needed.
-fn activate(app: &Application, lock: &Rc<RefCell<Option<ComputerLock>>>) {
+fn activate(app: &Application, ports: &Arc<Ports>, lock: &Rc<RefCell<Option<ComputerLock>>>) {
     if let Some(window) = app.windows().first() {
         window.present();
         return;
@@ -100,17 +102,17 @@ fn activate(app: &Application, lock: &Rc<RefCell<Option<ComputerLock>>>) {
     follow_dark_style();
     let username = glib::user_name();
     let username = username.to_string_lossy();
-    match System.take_computer_lock(&username) {
+    match ports.locks.take_computer_lock(&username) {
         Ok(Taken::Ours(taken)) => {
             *lock.borrow_mut() = Some(taken);
-            window::show(app);
+            window::show(app, Arc::clone(ports));
         }
-        Ok(Taken::AlreadyOpen(user)) => show_already_open(app, &user),
+        Ok(Taken::AlreadyOpen(user)) => show_already_open(app, ports, &user),
         // The lock only guards against a second window. Each medium has a lock of its own, so
         // Babawus is more use open than closed.
         Err(error) => {
             eprintln!("Babawus could not take the computer lock: {error}");
-            window::show(app);
+            window::show(app, Arc::clone(ports));
         }
     }
 }
@@ -118,8 +120,13 @@ fn activate(app: &Application, lock: &Rc<RefCell<Option<ComputerLock>>>) {
 /// Asks whether to back up now, because the last backup was `days` days ago. "Back up now"
 /// opens Babawus as a normal start would; "Not now", or closing, closes it (issue
 /// 137).
-fn show_reminder(app: &Application, days: i64, lock: &Rc<RefCell<Option<ComputerLock>>>) {
-    let language = window::current_language(&System.settings_file());
+fn show_reminder(
+    app: &Application,
+    ports: &Arc<Ports>,
+    days: i64,
+    lock: &Rc<RefCell<Option<ComputerLock>>>,
+) {
+    let language = window::current_language(&*ports.files, &ports.locations.settings_file());
     let heading = Text::ReminderDays.fill(language, &[("days", &days.to_string())]);
     let not_now = Button::with_label(Text::ReminderNotNow.get(language));
     let back_up = Button::with_label(Text::ReminderBackUp.get(language));
@@ -133,13 +140,13 @@ fn show_reminder(app: &Application, days: i64, lock: &Rc<RefCell<Option<Computer
     );
     let closing = window.clone();
     not_now.connect_clicked(move |_| closing.close());
-    let (opening, app, lock) = (window.clone(), app.clone(), lock.clone());
+    let (opening, app, ports, lock) = (window.clone(), app.clone(), ports.clone(), lock.clone());
     back_up.connect_clicked(move |_| {
         // The reminder goes first, or the start would only bring it to the front. Babawus is
         // held meanwhile, so that it doesn't end without windows in between.
         let _held = app.hold();
         opening.close();
-        activate(&app, &lock);
+        activate(&app, &ports, &lock);
     });
     window.set_default_widget(Some(&back_up));
     window.present();
@@ -148,8 +155,8 @@ fn show_reminder(app: &Application, days: i64, lock: &Rc<RefCell<Option<Computer
 
 /// Says that Babawus is open for another account already, as a message with an OK button that
 /// closes it (`ui-review/UiReview.md` W06 at ccbfb96).
-fn show_already_open(app: &Application, user: &str) {
-    let language = window::current_language(&System.settings_file());
+fn show_already_open(app: &Application, ports: &Ports, user: &str) {
+    let language = window::current_language(&*ports.files, &ports.locations.settings_file());
     let message = Text::AlreadyOpen.fill(language, &[("user", user)]);
     let ok = Button::with_label(Text::Ok.get(language));
     ok.add_css_class("suggested-action");

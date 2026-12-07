@@ -65,7 +65,7 @@ pub fn row_note(
 /// "Replaced 2026-11-02 08:00 · 1.1 kB".
 pub fn version_text(
     version: &Version,
-    clock: fn(SystemTime) -> ClockTime,
+    clock: &dyn Fn(SystemTime) -> ClockTime,
     language: Language,
 ) -> String {
     let when = date_text(clock(version.time));

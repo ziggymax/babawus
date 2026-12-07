@@ -231,7 +231,7 @@ pub struct Shown<'a> {
 pub fn details(
     shown: &Shown,
     now: SystemTime,
-    clock: fn(SystemTime) -> ClockTime,
+    clock: &dyn Fn(SystemTime) -> ClockTime,
     language: Language,
     advanced: bool,
 ) -> Details {

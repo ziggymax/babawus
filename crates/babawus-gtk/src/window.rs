@@ -13,7 +13,6 @@ use std::time::{Duration, SystemTime};
 
 use babawus_core::backup_screen::Tracker;
 
-use crate::system::{RealFs, RealSticks, System, local_clock};
 use babawus_core::autostart;
 use babawus_core::coverage_screen::{Gathered, coverage_screen};
 use babawus_core::debug::{self, Debug, Topic};
@@ -28,8 +27,8 @@ use babawus_core::language::{Language, Languages};
 use babawus_core::lock::ThisProcess;
 use babawus_core::log::{LastBackup, Run, read_runs};
 use babawus_core::media::{Medium, Status, Viewer};
+use babawus_core::ports::Ports;
 use babawus_core::ports::{EjectError, Ejected, FormatError, Step, Sticks};
-use babawus_core::ports::{Identity, Locations};
 use babawus_core::run::{Backup, Ended, Message, RunningBackup};
 use babawus_core::settings::Settings;
 use babawus_core::setup_screen::{
@@ -37,6 +36,7 @@ use babawus_core::setup_screen::{
 };
 use babawus_core::start_screen::{self, Action, Checked, Shown, Unlisted, Unprepared};
 use babawus_core::text::{self, Text};
+use babawus_core::time::local_clock;
 use babawus_core::verdict_screen::{Context, verdict_screen};
 use babawus_core::versions::Format;
 use gtk4::prelude::*;
@@ -287,6 +287,8 @@ struct InfoState {
 
 struct Window {
     window: ApplicationWindow,
+    /// The platform, as the app's `main()` built it.
+    ports: Arc<Ports>,
     /// The start screen, the backup screen, or the history or "What's backed up".
     screens: Stack,
     backup_page: BackupPage,
@@ -353,17 +355,19 @@ struct Window {
 }
 
 /// Opens the start screen.
-pub fn show(app: &Application) {
+pub fn show(app: &Application, ports: Arc<Ports>) {
     add_css();
-    let settings_path = System.settings_file();
-    let language = current_language(&settings_path);
-    let sticks = RealSticks::connect()
+    let settings_path = ports.locations.settings_file();
+    let language = current_language(&*ports.files, &settings_path);
+    let sticks = (ports.connect_sticks)()
         .inspect_err(|error| eprintln!("Babawus could not list the sticks: {error}"))
+        .ok();
+    let computer_id = this_computer_id(&*ports.identity)
         .ok()
-        .map(|sticks| Arc::new(sticks) as Arc<dyn Sticks>);
-    let computer_id = this_computer_id(&System).ok().flatten().unwrap_or_default();
+        .flatten()
+        .unwrap_or_default();
     // Without these, no lock on a medium can be checked, and every medium counts as unlocked.
-    let this = ThisProcess::read(&System, &computer_id).unwrap_or_else(|error| {
+    let this = ThisProcess::read(&*ports.locks, &computer_id).unwrap_or_else(|error| {
         eprintln!("Babawus could not read details of this process: {error}");
         ThisProcess {
             computer_id: computer_id.clone(),
@@ -417,7 +421,7 @@ pub fn show(app: &Application) {
     screens.add_named(&backup_page.root, Some("backup"));
     let info_page = InfoPage::new();
     screens.add_named(&info_page.root, Some("info"));
-    let format_page = FormatPage::new(System.is_administrator());
+    let format_page = FormatPage::new(ports.identity.is_administrator());
     screens.add_named(&format_page.root, Some("format"));
     // The page passes what is pressed in its lists to the window, which only exists further
     // down.
@@ -429,7 +433,7 @@ pub fn show(app: &Application) {
         }
     });
     screens.add_named(&setup_page.root, Some("setup"));
-    let choose_page = ChoosePage::new();
+    let choose_page = ChoosePage::new(Arc::clone(&ports));
     screens.add_named(&choose_page.root, Some("choose"));
 
     let window = ApplicationWindow::builder()
@@ -445,6 +449,7 @@ pub fn show(app: &Application) {
 
     let this_window = Rc::new(Window {
         window,
+        ports,
         screens,
         backup_page,
         backup: RefCell::new(None),
@@ -530,8 +535,8 @@ fn debugging(topic: Topic) -> bool {
 
 /// Whether the reminder at login is on, as the autostart folder has it now. A folder that can't
 /// be read counts as off.
-fn reminder_on() -> bool {
-    autostart::is_on(&RealFs, &System.autostart_folder()).unwrap_or_else(|error| {
+fn reminder_on(ports: &Ports) -> bool {
+    autostart::is_on(&*ports.files, &ports.locations.autostart_folder()).unwrap_or_else(|error| {
         eprintln!("Babawus could not read the autostart folder: {error}");
         false
     })
@@ -555,8 +560,8 @@ pub fn languages() -> &'static Languages {
 }
 
 /// The language to show at the start: the user's choice, otherwise the system's.
-pub fn current_language(settings_path: &std::path::Path) -> Language {
-    let settings = Settings::load(&RealFs, settings_path);
+pub fn current_language(files: &dyn FileSystem, settings_path: &std::path::Path) -> Language {
+    let settings = Settings::load(files, settings_path);
     let system_names = glib::language_names();
     settings.language(languages(), system_names.iter().map(|name| name.as_str()))
 }
@@ -838,8 +843,11 @@ impl Window {
         // "Remind me at login", in the menu under Advanced: an entry in the autostart folder,
         // which every desktop reads (issue 174). Its tick shows the folder as it is when the
         // menu opens, since the user may change it in "Startup Applications" meanwhile.
-        let reminder =
-            gio::SimpleAction::new_stateful("reminder", None, &reminder_on().to_variant());
+        let reminder = gio::SimpleAction::new_stateful(
+            "reminder",
+            None,
+            &reminder_on(&self.ports).to_variant(),
+        );
         let weak = Rc::downgrade(self);
         reminder.connect_activate(move |action, _| {
             if let Some(window) = weak.upgrade() {
@@ -853,7 +861,7 @@ impl Window {
                 && let Some(window) = weak.upgrade()
                 && let Some(action) = window.reminder_action()
             {
-                action.set_state(&reminder_on().to_variant());
+                action.set_state(&reminder_on(&window.ports).to_variant());
             }
         });
 
@@ -972,11 +980,11 @@ impl Window {
     /// Turns the reminder at login on or off, the opposite of what the autostart folder has
     /// now, and says so if that fails (#63).
     fn switch_reminder(&self, action: &gio::SimpleAction) {
-        let folder = System.autostart_folder();
-        let result = if reminder_on() {
-            autostart::turn_off(&RealFs, &folder)
+        let folder = self.ports.locations.autostart_folder();
+        let result = if reminder_on(&self.ports) {
+            autostart::turn_off(&*self.ports.files, &folder)
         } else {
-            autostart::turn_on(&RealFs, &folder)
+            autostart::turn_on(&*self.ports.files, &folder)
         };
         if let Err(error) = result {
             let language = self.language.get();
@@ -984,7 +992,7 @@ impl Window {
                 Text::ReminderSwitchFailed.fill(language, &[("error", &error.to_string())]);
             self.tell(&message, || {});
         }
-        action.set_state(&reminder_on().to_variant());
+        action.set_state(&reminder_on(&self.ports).to_variant());
     }
 
     /// The menu's Advanced, a toggle.
@@ -1042,7 +1050,7 @@ impl Window {
             language: Some(language.code().to_owned()),
         };
         // The choice is only remembered for next time, so this doesn't get in the user's way.
-        if let Err(error) = settings.save(&RealFs, &self.settings_path) {
+        if let Err(error) = settings.save(&*self.ports.files, &self.settings_path) {
             eprintln!(
                 "Babawus could not save {}: {error}",
                 self.settings_path.display()
@@ -1223,17 +1231,18 @@ impl Window {
         self.generation.set(generation);
         let this = self.this.clone();
         let username = self.username.clone();
+        let ports = Arc::clone(&self.ports);
         let checking = gio::spawn_blocking(move || {
             let viewer = Viewer {
-                system: &RealFs,
-                locks: &System,
+                system: &*ports.files,
+                locks: &*ports.locks,
                 this: &this,
                 username: &username,
             };
             to_check
                 .into_iter()
                 .map(|medium| {
-                    let checked = viewer.check(&RealFs, &medium);
+                    let checked = viewer.check(&*ports.files, &medium);
                     (medium, checked)
                 })
                 .collect::<Vec<_>>()
@@ -1376,7 +1385,7 @@ impl Window {
                 start_screen::details(
                     &shown,
                     SystemTime::now(),
-                    local_clock,
+                    &|time| local_clock(&*self.ports.clock, time),
                     language,
                     self.advanced.get(),
                 )
@@ -1495,7 +1504,8 @@ impl Window {
         };
         let generation = self.open_info(&medium, view);
         let root = medium.root.clone();
-        let reading = gio::spawn_blocking(move || read_runs(&RealFs, &root).ok());
+        let ports = Arc::clone(&self.ports);
+        let reading = gio::spawn_blocking(move || read_runs(&*ports.files, &root).ok());
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             let runs = reading.await.ok().flatten();
@@ -1556,7 +1566,14 @@ impl Window {
         let Some(app) = self.window.application() else {
             return;
         };
-        let log_window = LogWindow::open(&app, &label, root, run_id, self.language.get());
+        let log_window = LogWindow::open(
+            &app,
+            Arc::clone(&self.ports),
+            &label,
+            root,
+            run_id,
+            self.language.get(),
+        );
         let weak = Rc::downgrade(self);
         let key = object_path.clone();
         log_window.window.connect_close_request(move |_| {
@@ -1586,13 +1603,13 @@ impl Window {
             return;
         };
         let viewer = Viewer {
-            system: &RealFs,
-            locks: &System,
+            system: &*self.ports.files,
+            locks: &*self.ports.locks,
             this: &self.this,
             username: &self.username,
         };
         let language = self.language.get();
-        let Some(folder) = viewer.backup_folder(&RealFs, &medium.root) else {
+        let Some(folder) = viewer.backup_folder(&*self.ports.files, &medium.root) else {
             *self.notice.borrow_mut() = Some(Notice {
                 text: Text::RestoreCantRead,
                 label: medium.volume.label.clone(),
@@ -1626,6 +1643,7 @@ impl Window {
         });
         let restore_window = RestoreWindow::open(
             &app,
+            Arc::clone(&self.ports),
             &medium.volume.label,
             &self.username,
             folder,
@@ -1659,15 +1677,16 @@ impl Window {
         let this = self.this.clone();
         let username = self.username.clone();
         let root = medium.root.clone();
-        let home = System.home_folder();
+        let home = self.ports.locations.home_folder();
+        let ports = Arc::clone(&self.ports);
         let reading = gio::spawn_blocking(move || {
             let viewer = Viewer {
-                system: &RealFs,
-                locks: &System,
+                system: &*ports.files,
+                locks: &*ports.locks,
                 this: &this,
                 username: &username,
             };
-            viewer.coverage(&RealFs, &root, &home)
+            viewer.coverage(&*ports.files, &root, &home)
         });
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
@@ -1727,7 +1746,13 @@ impl Window {
             } => {
                 let rows = runs.as_ref().map(|runs| {
                     let now = SystemTime::now();
-                    history(runs, in_progress.as_deref(), now, local_clock, language)
+                    history(
+                        runs,
+                        in_progress.as_deref(),
+                        now,
+                        &|time| local_clock(&*self.ports.clock, time),
+                        language,
+                    )
                 });
                 page.show_history(&info.label, rows.as_deref(), self.advanced.get(), language);
             }
@@ -1907,7 +1932,7 @@ impl Window {
         self.setup_generation.set(generation);
         *self.notice.borrow_mut() = None;
         // Only shown in the configuration, so a missing hostname stops nothing.
-        let hostname = System.hostname().unwrap_or_default();
+        let hostname = self.ports.identity.hostname().unwrap_or_default();
         *self.setup.borrow_mut() = Some(SetupState {
             label,
             root: root.clone(),
@@ -1920,9 +1945,10 @@ impl Window {
         });
         self.show_screen("setup");
         self.show_setup();
+        let ports = Arc::clone(&self.ports);
         let reading = gio::spawn_blocking(move || {
             let medium = setup_screen::Medium {
-                files: &RealFs,
+                files: &*ports.files,
                 root: &root,
                 format,
             };
@@ -1968,9 +1994,10 @@ impl Window {
             (setup.root.clone(), setup.format, setup.generation)
         };
         self.show_setup();
+        let ports = Arc::clone(&self.ports);
         let starting = gio::spawn_blocking(move || {
             let medium = setup_screen::Medium {
-                files: &RealFs,
+                files: &*ports.files,
                 root: &root,
                 format,
             };
@@ -2094,9 +2121,9 @@ impl Window {
                 return;
             };
             let here = Here {
-                locks: &System,
-                clock: &System,
-                randomness: &System,
+                locks: &*self.ports.locks,
+                clock: &*self.ports.clock,
+                randomness: &*self.ports.randomness,
                 this: &self.this,
                 username: &self.username,
                 hostname: &setup.hostname,
@@ -2133,16 +2160,17 @@ impl Window {
         self.show_setup();
         let this = self.this.clone();
         let username = self.username.clone();
+        let ports = Arc::clone(&self.ports);
         let saving = gio::spawn_blocking(move || {
             let medium = setup_screen::Medium {
-                files: &RealFs,
+                files: &*ports.files,
                 root: &root,
                 format,
             };
             let here = Here {
-                locks: &System,
-                clock: &System,
-                randomness: &System,
+                locks: &*ports.locks,
+                clock: &*ports.clock,
+                randomness: &*ports.randomness,
                 this: &this,
                 username: &username,
                 hostname: &hostname,
@@ -2212,9 +2240,9 @@ impl Window {
             }
             SetupStage::Editing(editor) => {
                 let here = Here {
-                    locks: &System,
-                    clock: &System,
-                    randomness: &System,
+                    locks: &*self.ports.locks,
+                    clock: &*self.ports.clock,
+                    randomness: &*self.ports.randomness,
                     this: &self.this,
                     username: &self.username,
                     hostname: &setup.hostname,
@@ -2236,14 +2264,14 @@ impl Window {
                 return;
             };
             let here = Here {
-                locks: &System,
-                clock: &System,
-                randomness: &System,
+                locks: &*self.ports.locks,
+                clock: &*self.ports.clock,
+                randomness: &*self.ports.randomness,
                 this: &self.this,
                 username: &self.username,
                 hostname: &setup.hostname,
             };
-            let free = RealFs.free_space(&setup.root).ok();
+            let free = self.ports.files.free_space(&setup.root).ok();
             editor.choice(&here).map(|choice| (choice, free))
         };
         let Some((choice, free)) = opened else { return };
@@ -2266,9 +2294,9 @@ impl Window {
                 && let SetupStage::Editing(editor) = &mut setup.stage
             {
                 let here = Here {
-                    locks: &System,
-                    clock: &System,
-                    randomness: &System,
+                    locks: &*self.ports.locks,
+                    clock: &*self.ports.clock,
+                    randomness: &*self.ports.randomness,
                     this: &self.this,
                     username: &self.username,
                     hostname: &setup.hostname,
@@ -2619,20 +2647,20 @@ impl Window {
             return;
         }
         // Only shown in the log and the configuration, so a missing hostname stops nothing.
-        let hostname = System.hostname().unwrap_or_default();
+        let hostname = self.ports.identity.hostname().unwrap_or_default();
         let backup = Backup {
-            medium: Arc::new(RealFs),
+            medium: Arc::clone(&self.ports.files),
             root: medium.root.clone(),
             format,
-            system: Arc::new(RealFs),
+            system: Arc::clone(&self.ports.files),
             this: self.this.clone(),
             username: self.username.clone(),
             hostname,
-            home: System.home_folder(),
-            locks: Arc::new(System),
-            clock: Arc::new(System),
-            randomness: Arc::new(System),
-            state_file: Some(System.last_backup_file()),
+            home: self.ports.locations.home_folder(),
+            locks: Arc::clone(&self.ports.locks),
+            clock: Arc::clone(&self.ports.clock),
+            randomness: Arc::clone(&self.ports.randomness),
+            state_file: Some(self.ports.locations.last_backup_file()),
         };
         *self.notice.borrow_mut() = None;
         *self.backup.borrow_mut() = Some(BackupState {
@@ -2707,7 +2735,7 @@ impl Window {
                     label: &backup.label,
                     previous: backup.previous,
                     now: backup.ended_at.unwrap_or_else(SystemTime::now),
-                    clock: local_clock,
+                    clock: &|time| local_clock(&*self.ports.clock, time),
                 };
                 let shown = verdict_screen(ended.as_ref(), &context, language);
                 let notice = self

@@ -9,16 +9,35 @@
 use std::fmt;
 use std::io;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::SystemTime;
 
 use crate::format::Refusal;
+use crate::fs::FileSystem;
 use crate::media::Snapshot;
 use crate::versions::Format;
 
 #[cfg(any(test, feature = "contract"))]
 pub mod contract;
 pub mod fake;
+
+/// One platform's ports, as the app's `main()` builds them and hands them to a GUI, which only
+/// passes them on to the core (R-2, R-3).
+pub struct Ports {
+    pub files: Arc<dyn FileSystem>,
+    pub identity: Arc<dyn Identity>,
+    pub locations: Arc<dyn Locations>,
+    pub clock: Arc<dyn Clock>,
+    pub randomness: Arc<dyn Randomness>,
+    pub locks: Arc<dyn Locks>,
+    /// Connects the Sticks port. It is called when the main window opens, and not before, so that
+    /// a start that ends early never connects.
+    pub connect_sticks: ConnectSticks,
+}
+
+/// Connects a platform's Sticks port.
+pub type ConnectSticks = Box<dyn Fn() -> io::Result<Arc<dyn Sticks>> + Send + Sync>;
 
 /// Who and what this computer and its user are.
 pub trait Identity: Send + Sync {

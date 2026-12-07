@@ -64,7 +64,7 @@ pub struct Context<'a> {
     /// When the run ended.
     pub now: SystemTime,
     /// Turns a time into the date and time to show.
-    pub clock: fn(SystemTime) -> ClockTime,
+    pub clock: &'a dyn Fn(SystemTime) -> ClockTime,
 }
 
 /// The verdict screen for a run that ended as `ended`. Nothing means the worker stopped without
@@ -256,7 +256,7 @@ fn skipped_groups(outcome: &Outcome, language: Language) -> Vec<String> {
 pub(crate) fn last_backup_text(
     last: Option<LastBackup>,
     now: SystemTime,
-    clock: fn(SystemTime) -> ClockTime,
+    clock: &dyn Fn(SystemTime) -> ClockTime,
     language: Language,
 ) -> String {
     let Some(last) = last else {

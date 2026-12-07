@@ -132,11 +132,11 @@ fn versions_show_what_they_are_when_and_how_big() {
     };
 
     assert_eq!(
-        version_text(&newest, utc_clock, en()),
+        version_text(&newest, &utc_clock, en()),
         "Newest copy, changed 2026-11-03 17:54 · 1.2 kB"
     );
     assert_eq!(
-        version_text(&older, utc_clock, en()),
+        version_text(&older, &utc_clock, en()),
         "Replaced 2026-11-02 17:54 · 999 bytes"
     );
 }

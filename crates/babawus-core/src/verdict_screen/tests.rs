@@ -25,7 +25,7 @@ fn context(previous_days_ago: Option<u32>) -> Context<'static> {
             skipped_files: false,
         }),
         now: now(),
-        clock: utc_clock,
+        clock: &utc_clock,
     }
 }
 
@@ -217,7 +217,7 @@ fn the_last_backup_shows_when_it_finished_by_calendar_day() {
             skipped_files: false,
         })
     };
-    let text = |time, now| last_backup_text(last(time), now, utc_clock, en());
+    let text = |time, now| last_backup_text(last(time), now, &utc_clock, en());
 
     // 23:50, seen ten minutes after midnight, was yesterday, though it is not a day ago.
     let late = midnight - Duration::from_secs(600);
@@ -230,7 +230,7 @@ fn the_last_backup_shows_when_it_finished_by_calendar_day() {
     // A clock that was wrong can put the backup in the future.
     assert_eq!(text(evening, morning), "Last backup: today at 18:00");
     assert_eq!(
-        last_backup_text(None, morning, utc_clock, en()),
+        last_backup_text(None, morning, &utc_clock, en()),
         "No backup yet"
     );
 }
@@ -243,7 +243,7 @@ fn the_last_backup_reads_well_in_german() {
         skipped_files: false,
     });
 
-    let text = last_backup_text(last, now, utc_clock, crate::language::testing::german());
+    let text = last_backup_text(last, now, &utc_clock, crate::language::testing::german());
 
     assert_eq!(text, "Letzte Sicherung: vor 3 Tagen (2024-10-01 um 12:00)");
 }
