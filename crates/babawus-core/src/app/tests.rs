@@ -1,0 +1,643 @@
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime};
+
+use super::*;
+use crate::config::{Config, save};
+use crate::fs::FileSystem;
+use crate::fs::fake::FakeFs;
+use crate::identity::computer_id;
+use crate::language::testing;
+use crate::media::{Block, Drive, Snapshot, Volume};
+use crate::ports::fake::{
+    FakeClock, FakeIdentity, FakeLocations, FakeLocks, FakeRandomness, FakeSticks, UTC,
+};
+use crate::ports::{EjectError, Ejected, Locations};
+
+const ROOT: &str = "/media/usera/BACKUP-A";
+const STICK: &str = "/org/freedesktop/UDisks2/drives/Kingston";
+const VOLUME: &str = "/org/freedesktop/UDisks2/block_devices/sdb1";
+
+fn languages() -> &'static Languages {
+    static LANGUAGES: OnceLock<Languages> = OnceLock::new();
+    LANGUAGES.get_or_init(testing::languages)
+}
+
+fn en() -> Language {
+    testing::english()
+}
+
+fn drive() -> Drive {
+    Drive {
+        object_path: STICK.to_owned(),
+        id: "Kingston-DataTraveler-3.0-0001".to_owned(),
+        vendor: "Kingston".to_owned(),
+        model: "DataTraveler 3.0".to_owned(),
+        size: 15_502_147_584,
+        removable: true,
+        connection_bus: "usb".to_owned(),
+        can_power_off: true,
+    }
+}
+
+/// A stick with one exFAT file system labelled BACKUP-A, mounted at [`ROOT`].
+fn stick() -> Snapshot {
+    Snapshot {
+        drives: vec![drive()],
+        volumes: vec![Volume {
+            object_path: VOLUME.to_owned(),
+            drive: STICK.to_owned(),
+            label: "BACKUP-A".to_owned(),
+            file_system: "exfat".to_owned(),
+            mount_point: Some(PathBuf::from(ROOT)),
+            read_only: false,
+            size: 15_500_000_000,
+        }],
+        blocks: vec![
+            Block {
+                object_path: "/org/freedesktop/UDisks2/block_devices/sdb".to_owned(),
+                drive: STICK.to_owned(),
+                size: 15_502_147_584,
+                ..Block::default()
+            },
+            Block {
+                object_path: VOLUME.to_owned(),
+                drive: STICK.to_owned(),
+                partition_of: Some("/org/freedesktop/UDisks2/block_devices/sdb".to_owned()),
+                size: 15_500_000_000,
+                mount_points: vec![PathBuf::from(ROOT)],
+                ..Block::default()
+            },
+        ],
+    }
+}
+
+/// An app with fake ports, and the fakes a test changes.
+struct Test {
+    app: App,
+    files: Arc<FakeFs>,
+    sticks: Arc<FakeSticks>,
+}
+
+impl Test {
+    /// Babawus started with `snapshot` plugged in.
+    fn new(snapshot: Snapshot) -> Self {
+        let files = Arc::new(FakeFs::new());
+        files.add_file(
+            "/home/usera/Documents/letter.txt",
+            b"Dear",
+            SystemTime::UNIX_EPOCH,
+        );
+        let sticks = Arc::new(FakeSticks::default());
+        sticks.set(snapshot);
+        let connect = Arc::clone(&sticks);
+        let ports = Ports {
+            files: Arc::clone(&files) as Arc<dyn FileSystem>,
+            identity: Arc::new(FakeIdentity::default()),
+            locations: Arc::new(FakeLocations::default()),
+            clock: Arc::new(FakeClock::at(
+                SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000),
+            )),
+            randomness: Arc::new(FakeRandomness::new()),
+            locks: Arc::new(FakeLocks::default()),
+            connect_sticks: Box::new(move || Ok(Arc::clone(&connect) as Arc<dyn Sticks>)),
+        };
+        let app = App::new(
+            Arc::new(ports),
+            languages(),
+            en(),
+            "usera",
+            Debug::default(),
+        );
+        Self { app, files, sticks }
+    }
+
+    /// Babawus started with a Babawus stick plugged in, on which this computer and account
+    /// are set up, once it has been checked.
+    fn ready() -> Self {
+        let mut test = Self::new(Snapshot::default());
+        test.make_babawus_medium();
+        test.sticks.set(stick());
+        test.wait_for(|view| start_view(view).selected.is_some());
+        test
+    }
+
+    fn make_babawus_medium(&self) {
+        let id = computer_id("0123456789abcdef0123456789abcdef").unwrap();
+        let mut config = Config::new();
+        config.add_computer(&id, "mint", "mint", &[]).unwrap();
+        config.add_account(&id, "usera").unwrap();
+        self.files.add_file(
+            Path::new(ROOT).join("holiday.jpg"),
+            b"",
+            SystemTime::UNIX_EPOCH,
+        );
+        self.files
+            .create_dir(&Path::new(ROOT).join(".babawus"))
+            .unwrap();
+        save(&*self.files, &UTC, Path::new(ROOT), Format::ExFat, &config).unwrap();
+    }
+
+    /// Polls, as the GUI's timer does, until `done` holds for the view.
+    fn wait_for(&mut self, done: impl Fn(&View) -> bool) -> View {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            self.app.poll();
+            let view = self.app.view();
+            if done(&view) {
+                return view;
+            }
+            assert!(Instant::now() < deadline, "still {view:#?}");
+            thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    fn intent(&mut self, intent: Intent) -> View {
+        self.app.intent(intent);
+        self.app.view()
+    }
+
+    fn question(&self) -> Question {
+        self.app.view().question.expect("a question")
+    }
+}
+
+fn start_view(view: &View) -> &StartView {
+    match &view.screen {
+        Screen::Start(start) => start,
+        other => panic!("not the start screen: {other:#?}"),
+    }
+}
+
+#[test]
+fn without_sticks_the_start_screen_says_to_plug_one_in() {
+    let test = Test::new(Snapshot::default());
+    let view = test.app.view();
+
+    let start = start_view(&view);
+    assert!(start.rows.is_empty());
+    assert!(matches!(
+        &start.details,
+        DetailsView::Empty { text, notice: None, .. } if *text == Text::PlugIn.get(en())
+    ));
+    assert_eq!(view.question, None);
+}
+
+#[test]
+fn a_set_up_stick_is_checked_selected_and_offers_start_backup() {
+    let test = Test::ready();
+    let view = test.app.view();
+
+    let start = start_view(&view);
+    assert_eq!(start.selected.as_deref(), Some(VOLUME));
+    let [row] = start.rows.as_slice() else {
+        panic!("{start:#?}")
+    };
+    assert_eq!(row.row.label, "BACKUP-A");
+    assert!(row.start_backup.as_ref().is_some_and(|start| start.enabled));
+    assert!(matches!(start.details, DetailsView::Stick { .. }));
+}
+
+#[test]
+fn start_backup_is_greyed_out_while_files_are_restored_from_the_stick() {
+    let mut test = Test::ready();
+
+    let view = test.intent(Intent::Restoring {
+        name: VOLUME.to_owned(),
+        busy: true,
+    });
+
+    let start = start_view(&view);
+    let start_backup = start.rows[0].start_backup.as_ref().unwrap();
+    assert!(!start_backup.enabled);
+    assert_eq!(start_backup.tooltip, Text::RestoreRunning.get(en()));
+    test.app.intent(Intent::StartBackup);
+    assert!(matches!(test.app.view().screen, Screen::Start(_)));
+}
+
+#[test]
+fn a_stick_that_leaves_closes_its_windows() {
+    let mut test = Test::ready();
+    test.app.take_effects();
+
+    test.sticks.set(Snapshot::default());
+    test.wait_for(|view| start_view(view).rows.is_empty());
+
+    assert_eq!(
+        test.app.take_effects(),
+        vec![Effect::Gone(vec![VOLUME.to_owned()])]
+    );
+}
+
+#[test]
+fn ejecting_says_so_and_then_tells_how_it_went() {
+    let mut test = Test::ready();
+    *test.sticks.ejected.lock().unwrap() = Ok(Ejected::PoweredOff);
+
+    let view = test.intent(Intent::Eject(VOLUME.to_owned()));
+    let start = start_view(&view);
+    assert!(!start.rows[0].eject_enabled);
+    let ejecting = Text::Ejecting.fill(en(), &[("label", "BACKUP-A")]);
+    assert!(matches!(
+        &start.details,
+        DetailsView::Stick { notice: Some(notice), .. } if *notice == ejecting
+    ));
+
+    let view = test.wait_for(|view| view.question.is_some());
+    let question = view.question.unwrap();
+    assert_eq!(
+        question.message,
+        Text::Ejected.fill(en(), &[("label", "BACKUP-A")])
+    );
+    assert_eq!(question.buttons, vec![Text::Ok.get(en())]);
+    let view = test.intent(Intent::Answer(Some(0)));
+    assert_eq!(view.question, None);
+    assert!(start_view(&view).rows[0].eject_enabled);
+}
+
+#[test]
+fn a_busy_stick_is_not_ejected_and_says_why() {
+    let mut test = Test::ready();
+    *test.sticks.ejected.lock().unwrap() = Err(EjectError::Busy);
+
+    test.app.intent(Intent::Eject(VOLUME.to_owned()));
+    let view = test.wait_for(|view| view.question.is_some());
+
+    assert_eq!(
+        view.question.unwrap().message,
+        Text::EjectBusy.fill(en(), &[("label", "BACKUP-A")])
+    );
+}
+
+#[test]
+fn advanced_is_turned_on_only_after_continue_and_off_at_once() {
+    let mut test = Test::new(Snapshot::default());
+
+    let view = test.intent(Intent::SwitchAdvanced);
+    assert!(!view.menu.advanced_on);
+    assert_eq!(view.question.unwrap().cancel, 0);
+    let view = test.intent(Intent::Answer(None));
+    assert!(!view.menu.advanced_on);
+
+    test.app.intent(Intent::SwitchAdvanced);
+    let view = test.intent(Intent::Answer(Some(1)));
+    assert!(view.menu.advanced_on);
+    assert!(view.advanced_marker.is_some());
+    assert_eq!(
+        view.menu.reminder,
+        Some((Text::MenuReminder.get(en()), false))
+    );
+
+    let view = test.intent(Intent::SwitchAdvanced);
+    assert!(!view.menu.advanced_on);
+    assert_eq!(view.question, None);
+}
+
+#[test]
+fn the_reminder_at_login_is_switched_in_the_autostart_folder() {
+    let mut test = Test::new(Snapshot::default());
+    test.app.intent(Intent::SwitchAdvanced);
+    test.app.intent(Intent::Answer(Some(1)));
+
+    let view = test.intent(Intent::SwitchReminder);
+
+    assert!(view.menu.reminder.unwrap().1);
+    let folder = FakeLocations::default().autostart_folder();
+    assert!(autostart::is_on(&*test.files, &folder).unwrap());
+}
+
+#[test]
+fn a_chosen_language_is_shown_and_saved_for_next_time() {
+    let mut test = Test::new(Snapshot::default());
+    let german = testing::german();
+
+    let view = test.intent(Intent::ChooseLanguage(german));
+
+    assert_eq!(view.language, german);
+    assert_eq!(view.title, Text::WindowTitle.get(german));
+    assert_eq!(view.menu.chosen, "de");
+    let settings = Settings::load(&*test.files, &FakeLocations::default().settings_file());
+    assert_eq!(settings.language.as_deref(), Some("de"));
+}
+
+#[test]
+fn a_backup_shows_its_progress_and_then_its_verdict() {
+    let mut test = Test::ready();
+
+    let view = test.intent(Intent::StartBackup);
+    assert!(matches!(view.screen, Screen::Backup(_)), "{view:#?}");
+    let view =
+        test.wait_for(|view| matches!(view.screen, Screen::Backup(BackupView::Verdict { .. })));
+    let Screen::Backup(BackupView::Verdict {
+        label, ejecting, ..
+    }) = view.screen
+    else {
+        unreachable!()
+    };
+    assert_eq!(label, "BACKUP-A");
+    assert!(!ejecting);
+
+    let view = test.intent(Intent::Back);
+    assert!(matches!(view.screen, Screen::Start(_)));
+    // The list is checked again, since the run changed the last backup.
+    test.wait_for(|view| {
+        matches!(&start_view(view).details, DetailsView::Stick { details, .. } if details.last_backup.is_some())
+    });
+}
+
+#[test]
+fn closing_the_window_without_anything_going_on_closes_it() {
+    let mut test = Test::new(Snapshot::default());
+
+    test.app.intent(Intent::Close);
+
+    assert_eq!(test.app.take_effects(), vec![Effect::Close]);
+}
+
+#[test]
+fn the_history_is_read_and_offers_the_log_in_advanced() {
+    let mut test = Test::ready();
+    test.app.intent(Intent::StartBackup);
+    test.wait_for(|view| matches!(view.screen, Screen::Backup(BackupView::Verdict { .. })));
+    test.app.intent(Intent::Back);
+    test.wait_for(|view| start_view(view).selected.is_some());
+
+    test.app.intent(Intent::Act(Action::ShowHistory));
+    let view = test.wait_for(|view| matches!(view.screen, Screen::Info(InfoView::History { .. })));
+
+    let Screen::Info(InfoView::History { rows, advanced, .. }) = view.screen else {
+        unreachable!()
+    };
+    assert_eq!(rows.map(|rows| rows.len()), Some(1));
+    assert!(!advanced);
+    let view = test.intent(Intent::Back);
+    assert!(matches!(view.screen, Screen::Start(_)));
+}
+
+#[test]
+fn show_in_log_asks_the_gui_to_open_the_log_window() {
+    let mut test = Test::ready();
+    test.app.intent(Intent::Act(Action::ShowHistory));
+    test.wait_for(|view| matches!(view.screen, Screen::Info(InfoView::History { .. })));
+    test.app.take_effects();
+
+    test.app.intent(Intent::ShowInLog("run-1".to_owned()));
+
+    assert_eq!(
+        test.app.take_effects(),
+        vec![Effect::OpenLog {
+            name: VOLUME.to_owned(),
+            label: "BACKUP-A".to_owned(),
+            root: PathBuf::from(ROOT),
+            run_id: "run-1".to_owned(),
+        }]
+    );
+}
+
+#[test]
+fn restore_asks_the_gui_to_open_the_restore_window_on_the_users_backup() {
+    let mut test = Test::ready();
+
+    test.app.intent(Intent::Act(Action::Restore));
+
+    let effects = test.app.take_effects();
+    let [
+        Effect::OpenRestore {
+            name,
+            label,
+            folder,
+            format,
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("{effects:?}")
+    };
+    assert_eq!((name.as_str(), label.as_str()), (VOLUME, "BACKUP-A"));
+    assert!(folder.starts_with(ROOT));
+    assert_eq!(*format, Format::ExFat);
+}
+
+/// The format view for the plugged-in stick, with Advanced on.
+fn open_format(test: &mut Test) -> View {
+    test.app.intent(Intent::SwitchAdvanced);
+    test.app.intent(Intent::Answer(Some(1)));
+    test.intent(Intent::Act(Action::Prepare))
+}
+
+#[test]
+fn formatting_needs_a_good_label_and_the_users_understanding() {
+    let mut test = Test::ready();
+
+    let view = open_format(&mut test);
+    let Screen::Format(FormatView::Choosing {
+        target,
+        can_format,
+        warning,
+        ..
+    }) = view.screen
+    else {
+        panic!("{view:#?}")
+    };
+    assert!(target.is_some());
+    assert!(warning.is_some());
+    assert!(!can_format);
+
+    test.app.intent(Intent::FormatUnderstood(true));
+    let view = test.intent(Intent::FormatLabel("BAD/LABEL".to_owned()));
+    let Screen::Format(FormatView::Choosing {
+        can_format,
+        label_problem,
+        ..
+    }) = view.screen
+    else {
+        panic!("{view:#?}")
+    };
+    assert!(!can_format);
+    assert!(label_problem.is_some());
+
+    let view = test.intent(Intent::FormatLabel("NEW".to_owned()));
+    assert!(matches!(
+        view.screen,
+        Screen::Format(FormatView::Choosing {
+            can_format: true,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn formatting_runs_cannot_be_left_and_ends_with_its_result() {
+    let mut test = Test::ready();
+    open_format(&mut test);
+    test.app.intent(Intent::FormatLabel("NEW".to_owned()));
+    test.app.intent(Intent::FormatUnderstood(true));
+
+    let view = test.intent(Intent::Erase);
+    assert!(matches!(
+        view.screen,
+        Screen::Format(FormatView::Working { .. })
+    ));
+    assert!(!view.menu.advanced_enabled);
+    // Until the app is polled again, formatting is still going on.
+    test.app.take_effects();
+    test.app.intent(Intent::Close);
+    let view = test.intent(Intent::Back);
+    assert!(matches!(
+        view.screen,
+        Screen::Format(FormatView::Working { .. })
+    ));
+    assert_eq!(test.app.take_effects(), vec![]);
+
+    let view = test.wait_for(|view| matches!(view.screen, Screen::Format(FormatView::Result(_))));
+    let Screen::Format(FormatView::Result(result)) = view.screen else {
+        unreachable!()
+    };
+    assert!(result.succeeded);
+    assert!(view.menu.advanced_enabled);
+    let view = test.intent(Intent::Back);
+    assert!(matches!(view.screen, Screen::Start(_)));
+}
+
+#[test]
+fn turning_advanced_off_leaves_the_format_view() {
+    let mut test = Test::ready();
+    open_format(&mut test);
+
+    let view = test.intent(Intent::SwitchAdvanced);
+
+    assert!(!view.menu.advanced_on);
+    assert!(matches!(view.screen, Screen::Start(_)));
+}
+
+/// The setup of the ready stick, once it has been read.
+fn open_setup(test: &mut Test) -> View {
+    test.app.intent(Intent::Act(Action::ChangeSetup));
+    test.wait_for(|view| matches!(view.screen, Screen::Setup(SetupView::Overview { .. })))
+}
+
+#[test]
+fn the_setup_is_read_and_changes_wait_for_save() {
+    let mut test = Test::ready();
+
+    let view = open_setup(&mut test);
+    let Screen::Setup(SetupView::Overview {
+        shown,
+        busy,
+        notice,
+        ..
+    }) = view.screen
+    else {
+        unreachable!()
+    };
+    assert!(!busy);
+    assert_eq!(notice, None);
+    let account = &shown.computers[0].accounts[0];
+    let (id, username) = (shown.computers[0].id.clone(), account.username.clone());
+
+    test.app.intent(Intent::Setup(SetupEvent::Numbers {
+        id,
+        username,
+        older_versions: 9,
+        run_check_days: 3,
+    }));
+    test.app.intent(Intent::SaveSetup);
+    let view = test.wait_for(|view| {
+        matches!(
+            &view.screen,
+            Screen::Setup(SetupView::Overview {
+                busy: false,
+                notice: Some(_),
+                ..
+            })
+        )
+    });
+    let Screen::Setup(SetupView::Overview { notice, .. }) = view.screen else {
+        unreachable!()
+    };
+    assert_eq!(notice.as_deref(), Some(Text::SetupSaved.get(en())));
+}
+
+#[test]
+fn leaving_the_setup_with_unsaved_changes_asks_first() {
+    let mut test = Test::ready();
+    let view = open_setup(&mut test);
+    let Screen::Setup(SetupView::Overview { shown, .. }) = view.screen else {
+        unreachable!()
+    };
+    test.app.intent(Intent::Setup(SetupEvent::Numbers {
+        id: shown.computers[0].id.clone(),
+        username: shown.computers[0].accounts[0].username.clone(),
+        older_versions: 9,
+        run_check_days: 3,
+    }));
+
+    test.app.intent(Intent::Back);
+    let question = test.question();
+    assert_eq!(question.message, Text::SetupDiscardQuestion.get(en()));
+    let view = test.intent(Intent::Answer(Some(0)));
+    assert!(matches!(view.screen, Screen::Setup(_)));
+
+    test.app.intent(Intent::Close);
+    let view = test.intent(Intent::Answer(Some(1)));
+    assert!(matches!(view.screen, Screen::Start(_)));
+    assert_eq!(test.app.take_effects(), vec![Effect::Close]);
+}
+
+#[test]
+fn choose_what_to_back_up_opens_over_the_setup_and_its_choice_waits_for_save() {
+    let mut test = Test::ready();
+    open_setup(&mut test);
+
+    let view = test.intent(Intent::OpenChoose);
+    let Screen::Choose { user, choice, .. } = view.screen else {
+        panic!("{view:#?}")
+    };
+    assert_eq!(user, "usera");
+
+    test.app.intent(Intent::ChooseChanged(true));
+    test.app.intent(Intent::Back);
+    assert_eq!(
+        test.question().message,
+        Text::SetupDiscardQuestion.get(en())
+    );
+    test.app.intent(Intent::Answer(Some(0)));
+
+    let mut changed = choice.clone();
+    changed.exclude_patterns.push("*.tmp".to_owned());
+    let view = test.intent(Intent::CloseChoose(Some(changed)));
+    assert!(matches!(
+        view.screen,
+        Screen::Setup(SetupView::Overview { .. })
+    ));
+    test.app.intent(Intent::Back);
+    assert_eq!(
+        test.question().message,
+        Text::SetupDiscardQuestion.get(en())
+    );
+}
+
+#[test]
+fn removing_an_account_asks_first() {
+    let mut test = Test::ready();
+    let view = open_setup(&mut test);
+    let Screen::Setup(SetupView::Overview { shown, .. }) = view.screen else {
+        unreachable!()
+    };
+    let computer = &shown.computers[0];
+
+    test.app.intent(Intent::Setup(SetupEvent::RemoveAccount {
+        id: computer.id.clone(),
+        folder: computer.folder.clone(),
+        username: "usera".to_owned(),
+    }));
+
+    let question = test.question();
+    assert_eq!(question.buttons[1], Text::SetupRemoveConfirm.get(en()));
+    test.app.intent(Intent::Answer(Some(1)));
+    test.app.intent(Intent::Back);
+    assert_eq!(
+        test.question().message,
+        Text::SetupDiscardQuestion.get(en())
+    );
+}
