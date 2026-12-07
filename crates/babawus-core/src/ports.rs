@@ -3,7 +3,8 @@
 //!
 //! Each port is a small trait that a platform implements. Core functions take only the ports
 //! they use, as `&dyn` parameters, and [`fake`] has a fake of each for the tests. The Files port
-//! is [`FileSystem`](crate::fs::FileSystem); the Sticks port follows in T-200.
+//! is [`FileSystem`](crate::fs::FileSystem). `contract` has what each port promises, as tests
+//! that run against the fakes and against each platform's real ports.
 
 use std::fmt;
 use std::io;
@@ -15,6 +16,8 @@ use crate::format::Refusal;
 use crate::media::Snapshot;
 use crate::versions::Format;
 
+#[cfg(any(test, feature = "contract"))]
+pub mod contract;
 pub mod fake;
 
 /// Who and what this computer and its user are.

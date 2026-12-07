@@ -6,13 +6,14 @@ use std::io::{self, ErrorKind};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::SystemTime;
 
 use super::{
     Changed, Clock, ComputerLock, EjectError, Ejected, FormatError, Identity, Locations, Locks,
     Randomness, Sticks, Taken,
 };
+use crate::format::label_is_valid;
 use crate::media::Snapshot;
 use crate::versions::Format;
 
@@ -164,7 +165,7 @@ pub struct FakeLocks {
     /// The program each running process runs. Other processes have ended.
     pub programs: Mutex<BTreeMap<u32, String>>,
     /// Who holds the computer lock, if anyone.
-    pub computer_lock: Mutex<Option<String>>,
+    pub computer_lock: Arc<Mutex<Option<String>>>,
 }
 
 impl Default for FakeLocks {
@@ -173,7 +174,7 @@ impl Default for FakeLocks {
             boot_id: "11111111-2222-3333-4444-555555555555".to_owned(),
             own_program: "babawus".to_owned(),
             programs: Mutex::new(BTreeMap::new()),
-            computer_lock: Mutex::new(None),
+            computer_lock: Arc::default(),
         }
     }
 }
@@ -186,15 +187,15 @@ impl FakeLocks {
 }
 
 impl Locks for FakeLocks {
-    /// The lock is held until the fake is changed; dropping the [`ComputerLock`] doesn't release
-    /// it.
+    /// The lock is held until the [`ComputerLock`] is dropped, as on a real computer.
     fn take_computer_lock(&self, username: &str) -> io::Result<Taken> {
         let mut holder = lock(&self.computer_lock);
         match &*holder {
             Some(other) => Ok(Taken::AlreadyOpen(other.clone())),
             None => {
                 *holder = Some(username.to_owned());
-                Ok(Taken::Ours(ComputerLock::new(())))
+                let held = HeldComputerLock(Arc::clone(&self.computer_lock));
+                Ok(Taken::Ours(ComputerLock::new(held)))
             }
         }
     }
@@ -212,6 +213,15 @@ impl Locks for FakeLocks {
             .get(&process_id)
             .cloned()
             .ok_or_else(missing)
+    }
+}
+
+/// Releases the fake computer lock when dropped.
+struct HeldComputerLock(Arc<Mutex<Option<String>>>);
+
+impl Drop for HeldComputerLock {
+    fn drop(&mut self) {
+        *lock(&self.0) = None;
     }
 }
 
@@ -255,13 +265,15 @@ impl Sticks for FakeSticks {
         receiver
     }
 
-    /// Gives what [`formatted`](Self::formatted) holds; a failure is one while formatting.
-    fn format(
-        &self,
-        _drive_id: &str,
-        _format: Format,
-        _label: &str,
-    ) -> Result<PathBuf, FormatError> {
+    /// Checks the label and the drive as on a real computer, and then gives what
+    /// [`formatted`](Self::formatted) holds; a failure is one while formatting.
+    fn format(&self, drive_id: &str, _format: Format, label: &str) -> Result<PathBuf, FormatError> {
+        if !label_is_valid(label) {
+            return Err(FormatError::InvalidLabel);
+        }
+        self.snapshot()
+            .target(drive_id)
+            .map_err(FormatError::Refused)?;
         lock(&self.formatted)
             .clone()
             .map_err(|message| FormatError::Failed {
@@ -270,7 +282,11 @@ impl Sticks for FakeSticks {
             })
     }
 
-    fn eject(&self, _drive_id: &str) -> Result<Ejected, EjectError> {
+    /// Gives what [`ejected`](Self::ejected) holds, for a drive that may be ejected.
+    fn eject(&self, drive_id: &str) -> Result<Ejected, EjectError> {
+        self.snapshot()
+            .eject_plan(drive_id)
+            .ok_or(EjectError::Gone)?;
         lock(&self.ejected).clone()
     }
 }
@@ -286,20 +302,6 @@ mod tests {
         randomness.fill(&mut first);
         randomness.fill(&mut second);
         assert_ne!(first, second);
-    }
-
-    #[test]
-    fn the_fake_computer_lock_is_held_by_the_first_to_take_it() {
-        let locks = FakeLocks::default();
-
-        assert!(matches!(
-            locks.take_computer_lock("usera"),
-            Ok(Taken::Ours(_))
-        ));
-        assert!(matches!(
-            locks.take_computer_lock("userb"),
-            Ok(Taken::AlreadyOpen(user)) if user == "usera"
-        ));
     }
 
     #[test]

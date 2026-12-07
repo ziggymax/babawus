@@ -24,11 +24,10 @@ What is new, for the release notes:
 
 ## Tasks
 
-In the order to do them. State is Pending or In progress. T-201 to T-207 are done on the `rewrite` branch, each as one or more commits naming the task; the existing tests keep passing throughout.
+In the order to do them. State is Pending or In progress. T-202 to T-207 are done on the `rewrite` branch, each as one or more commits naming the task; the existing tests keep passing throughout.
 
 | ID | Task, and when it is done | State | Links |
 | --- | --- | --- | --- |
-| T-201 | A contract test suite for every port, run against its fake and the Linux implementation; done when each port has one (R-15) | Pending | I-200 |
 | T-202 | The GUI reaches nothing but the G-interface: no `platform` or `RealFs` in the GTK crate, wiring only in `main()` (R-2, R-3) | Pending | I-200 |
 | T-203 | Long work on the core's worker threads, with messages and cancel tokens; done when the GUI has no `gio::spawn_blocking` (R-7) | Pending | I-200 |
 | T-204 | Flow logic out of `window.rs` into the core's screen models; done when the GUI only draws state and sends intents (R-5) | Pending | I-200 |

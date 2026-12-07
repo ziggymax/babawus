@@ -13,3 +13,6 @@ gio.workspace = true
 libc.workspace = true
 serde.workspace = true
 toml.workspace = true
+
+[dev-dependencies]
+babawus-core = { workspace = true, features = ["contract"] }

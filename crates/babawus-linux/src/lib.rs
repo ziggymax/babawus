@@ -76,8 +76,46 @@ impl Randomness for System {
 
 impl Locks for System {
     fn take_computer_lock(&self, username: &str) -> io::Result<Taken> {
-        let path = paths::computer_lock_file();
-        take_computer_lock(&path, username)
+        RealLocks::default().take_computer_lock(username)
+    }
+
+    fn boot_id(&self) -> io::Result<String> {
+        RealLocks::default().boot_id()
+    }
+
+    fn own_program(&self) -> io::Result<String> {
+        RealLocks::default().own_program()
+    }
+
+    fn program_of(&self, process_id: u32) -> io::Result<String> {
+        RealLocks::default().program_of(process_id)
+    }
+}
+
+/// The Locks port: the computer lock in a file, and the processes in `/proc`.
+#[derive(Clone, Debug)]
+pub struct RealLocks {
+    computer_lock_file: PathBuf,
+}
+
+impl RealLocks {
+    /// Locks whose computer lock is the file `computer_lock_file`, rather than the usual one.
+    /// The tests use this, so that they don't fight a Babawus that is open.
+    pub fn at(computer_lock_file: PathBuf) -> Self {
+        Self { computer_lock_file }
+    }
+}
+
+impl Default for RealLocks {
+    fn default() -> Self {
+        Self::at(paths::computer_lock_file())
+    }
+}
+
+impl Locks for RealLocks {
+    fn take_computer_lock(&self, username: &str) -> io::Result<Taken> {
+        let path = &self.computer_lock_file;
+        take_computer_lock(path, username)
             .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", path.display())))
     }
 
