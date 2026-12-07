@@ -4,11 +4,10 @@ use std::io::{self, Read, Write};
 use std::path::Path;
 use std::time::SystemTime;
 
-use super::{FileKind, FileSystem, Metadata, WriteFile};
-use crate::platform;
+use super::flush;
+use crate::fs::{FileKind, FileSystem, Metadata, WriteFile};
 
-/// The real file systems of the computer. What depends on the operating system is in the
-/// platform layer.
+/// The real file systems of the computer: the Files port on Linux.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct RealFs;
 
@@ -27,8 +26,8 @@ impl FileSystem for RealFs {
             kind,
             len: metadata.len(),
             modified: metadata.modified()?,
-            mode: platform::mode(&metadata),
-            device: platform::device(&metadata),
+            mode: flush::mode(&metadata),
+            device: flush::device(&metadata),
         })
     }
 
@@ -67,15 +66,19 @@ impl FileSystem for RealFs {
     }
 
     fn set_mode(&self, path: &Path, mode: u32) -> io::Result<()> {
-        platform::set_mode(path, mode)
+        flush::set_mode(path, mode)
     }
 
     fn free_space(&self, path: &Path) -> io::Result<u64> {
-        platform::free_space(path)
+        flush::free_space(path)
     }
 
     fn sync_medium(&self, path: &Path) -> io::Result<()> {
-        platform::flush_file_system(path)
+        flush::flush_file_system(path)
+    }
+
+    fn is_medium_gone(&self, error: &io::Error) -> bool {
+        flush::is_medium_gone(error)
     }
 }
 

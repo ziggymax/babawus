@@ -12,7 +12,8 @@ use std::sync::atomic::AtomicBool;
 
 use babawus_core::copy::{FileCopier, Skip, Visit};
 use babawus_core::exclude::Exclusions;
-use babawus_core::fs::{FileSystem, RealFs};
+use babawus_core::fs::FileSystem;
+use babawus_core::platform::RealFs;
 use babawus_core::scan::{Destination, Entry, Scan, Selection, account_folder, scan};
 use babawus_core::versions::Format;
 use support::{LoopMedium, MediumFormat};

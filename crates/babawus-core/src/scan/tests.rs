@@ -576,6 +576,10 @@ impl FileSystem for CancellingSource<'_> {
     fn sync_medium(&self, path: &Path) -> std::io::Result<()> {
         self.0.sync_medium(path)
     }
+
+    fn is_medium_gone(&self, error: &std::io::Error) -> bool {
+        self.0.is_medium_gone(error)
+    }
 }
 
 #[test]

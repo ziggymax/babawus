@@ -11,6 +11,7 @@ use crate::config::{self, Config, EntryError};
 use crate::fs::FileSystem;
 use crate::media::{Drive, Snapshot};
 use crate::medium::{BACKUP_FOLDER, DIR_MODE};
+use crate::ports::Clock;
 use crate::versions::Format;
 
 /// The longest label: the exFAT limit.
@@ -179,7 +180,12 @@ impl Snapshot {
 ///
 /// The default ACL is set separately, by the platform layer, because only a real file system
 /// has one.
-pub fn prepare(medium: &dyn FileSystem, root: &Path, format: Format) -> io::Result<()> {
+pub fn prepare(
+    medium: &dyn FileSystem,
+    clock: &dyn Clock,
+    root: &Path,
+    format: Format,
+) -> io::Result<()> {
     if format == Format::Ext4 {
         medium.set_mode(root, DIR_MODE)?;
     }
@@ -190,7 +196,7 @@ pub fn prepare(medium: &dyn FileSystem, root: &Path, format: Format) -> io::Resu
             medium.set_mode(&path, DIR_MODE)?;
         }
     }
-    config::save(medium, root, format, &Config::new()).map_err(|error| match error {
+    config::save(medium, clock, root, format, &Config::new()).map_err(|error| match error {
         EntryError::Io(error) => error,
         other => io::Error::other(format!("the new configuration is not valid: {other:?}")),
     })

@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::fs::FileSystem;
 use crate::medium::read_file;
+use crate::ports::Clock;
 use crate::settings::save_user_file;
 use crate::time::{ClockTime, log_timestamp, parse_log_timestamp};
 
@@ -36,9 +37,9 @@ struct File {
 }
 
 /// Notes in the state file at `path` that a backup that counts finished at `finished`.
-pub fn note(fs: &dyn FileSystem, path: &Path, noted: Noted) -> io::Result<()> {
+pub fn note(fs: &dyn FileSystem, clock: &dyn Clock, path: &Path, noted: Noted) -> io::Result<()> {
     let file = File {
-        last_backup: log_timestamp(noted.finished),
+        last_backup: log_timestamp(clock, noted.finished),
         run_check_days: noted.run_check_days,
     };
     let text = toml::to_string(&file).map_err(io::Error::other)?;

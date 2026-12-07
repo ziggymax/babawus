@@ -111,7 +111,7 @@ mod tests {
 
     #[test]
     fn this_computer_has_a_hostname() {
-        assert!(!hostname(&crate::fs::RealFs).unwrap().is_empty());
+        assert!(!hostname(&super::super::RealFs).unwrap().is_empty());
     }
 
     #[test]

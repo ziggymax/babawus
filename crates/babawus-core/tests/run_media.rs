@@ -13,10 +13,10 @@ use std::sync::atomic::AtomicBool;
 use std::time::{Duration, SystemTime};
 
 use babawus_core::config::{Config, Loaded, load, save};
-use babawus_core::fs::RealFs;
 use babawus_core::lock::ThisProcess;
 use babawus_core::log::{new_run_id, read_runs};
 use babawus_core::medium::{LOCK_FILE, TEMP_FOLDER};
+use babawus_core::platform::{RealFs, System};
 use babawus_core::run::{Backup, Ended, Message, Outcome, Progress};
 use babawus_core::verdict::Reason;
 use babawus_core::versions::{Format, version_folder};
@@ -30,7 +30,7 @@ struct Home(PathBuf);
 
 impl Home {
     fn new() -> Self {
-        let path = std::env::temp_dir().join(format!("babawus-home-{}", new_run_id()));
+        let path = std::env::temp_dir().join(format!("babawus-home-{}", new_run_id(&System)));
         fs::create_dir_all(path.join("Documents/empty")).unwrap();
         Self(path)
     }
@@ -60,7 +60,7 @@ impl Test {
         config.add_computer(ID, "pc", "mint", &[]).unwrap();
         config.add_account(ID, "usera").unwrap();
         config.computers[0].accounts[0].selected = vec!["Documents".to_owned()];
-        save(&RealFs, medium.path(), format, &config).unwrap();
+        save(&RealFs, &System, medium.path(), format, &config).unwrap();
         Self {
             medium,
             home: Home::new(),
@@ -82,11 +82,13 @@ impl Test {
             root: self.root().to_owned(),
             format: self.format,
             system: Arc::new(RealFs),
-            this: ThisProcess::read(&RealFs, ID).unwrap(),
+            this: ThisProcess::read(&System, ID).unwrap(),
             username: "usera".to_owned(),
             hostname: "mint".to_owned(),
             home: self.home.0.clone(),
-            now: Arc::new(SystemTime::now),
+            locks: Arc::new(System),
+            clock: Arc::new(System),
+            randomness: Arc::new(System),
             state_file: None,
         }
     }

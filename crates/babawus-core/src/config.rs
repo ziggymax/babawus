@@ -19,6 +19,7 @@ use crate::identity::{hex, is_computer_id};
 use crate::log::{account_name, rename_account};
 use crate::medium::{BACKUP_FOLDER, CONFIG_FILE, read_file, replace_file};
 use crate::names::{fold, name_problem};
+use crate::ports::Clock;
 use crate::scan::{Selection, account_folder};
 use crate::time::{log_timestamp, parse_log_timestamp, parse_utc_timestamp, utc_timestamp};
 use crate::versions::{Format, fits_on};
@@ -120,11 +121,11 @@ struct Header {
 }
 
 impl Header {
-    fn written_at(time: SystemTime) -> Self {
+    fn written_at(clock: &dyn Clock, time: SystemTime) -> Self {
         Self {
             config_format: FORMAT,
             config_app_version: crate::VERSION.to_owned(),
-            config_update_local: log_timestamp(time),
+            config_update_local: log_timestamp(clock, time),
             config_update_utc: utc_timestamp(time),
         }
     }
@@ -221,9 +222,10 @@ impl Config {
     }
 
     /// The file's contents as written at the time `written`, with the checksum as the last line.
-    pub fn to_text(&self, written: SystemTime) -> String {
+    /// `clock` gives the time zone.
+    pub fn to_text(&self, clock: &dyn Clock, written: SystemTime) -> String {
         let file = File {
-            babawus: Header::written_at(written),
+            babawus: Header::written_at(clock, written),
             computers: self.computers.clone(),
         };
         let fields = toml::to_string(&file).expect("a configuration can always be written");
@@ -532,12 +534,13 @@ pub fn load(medium: &dyn FileSystem, root: &Path) -> io::Result<Loaded> {
 /// medium.
 pub fn save(
     medium: &dyn FileSystem,
+    clock: &dyn Clock,
     root: &Path,
     format: Format,
     config: &Config,
 ) -> Result<(), EntryError> {
     config.validate()?;
-    let text = config.to_text(SystemTime::now());
+    let text = config.to_text(clock, clock.now());
     replace_file(medium, root, format, CONFIG_FILE, text.as_bytes())?;
     Ok(())
 }
@@ -556,8 +559,11 @@ pub fn folders_on_medium(medium: &dyn FileSystem, root: &Path) -> io::Result<Vec
 ///
 /// The configuration comes last, so that an interrupted link can simply be repeated. If both
 /// folders exist, nothing is changed, because that has to be resolved by hand.
+// The medium, the clock and the entry are all needed, and grouping them would only hide that.
+#[allow(clippy::too_many_arguments)]
 pub fn link_account(
     medium: &dyn FileSystem,
+    clock: &dyn Clock,
     root: &Path,
     format: Format,
     config: &mut Config,
@@ -588,7 +594,7 @@ pub fn link_account(
     let old_account = account_name(old_username, folder);
     let new_account = account_name(new_username, folder);
     rename_account(medium, root, format, &old_account, &new_account)?;
-    save(medium, root, format, &changed)?;
+    save(medium, clock, root, format, &changed)?;
     *config = changed;
     Ok(())
 }

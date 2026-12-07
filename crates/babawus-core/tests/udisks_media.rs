@@ -11,11 +11,11 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use babawus_core::config::{Config, save};
-use babawus_core::fs::RealFs;
 use babawus_core::identity::this_computer_id;
 use babawus_core::lock::ThisProcess;
 use babawus_core::media::{Drive, Medium, Snapshot, Status, Viewer, Volume};
 use babawus_core::platform::Sticks;
+use babawus_core::platform::{RealFs, System};
 use babawus_core::versions::Format;
 use gio::glib;
 use support::{LoopMedium, MediumFormat};
@@ -152,8 +152,8 @@ fn a_real_babawus_medium_is_ready() {
             let udisks = Sticks::connect().expect("connect to udisks2");
             let loop_medium = LoopMedium::new(format, 32 * MIB);
             let root = loop_medium.path();
-            let computer_id = this_computer_id(&RealFs).unwrap().expect("a computer ID");
-            let this = ThisProcess::read(&RealFs, &computer_id).unwrap();
+            let computer_id = this_computer_id(&System).unwrap().expect("a computer ID");
+            let this = ThisProcess::read(&System, &computer_id).unwrap();
             let username = glib::user_name().to_string_lossy().into_owned();
 
             std::fs::create_dir(root.join(".babawus")).unwrap();
@@ -162,7 +162,7 @@ fn a_real_babawus_medium_is_ready() {
                 .add_computer(&computer_id, "pc", "mint", &[])
                 .unwrap();
             config.add_account(&computer_id, &username).unwrap();
-            save(&RealFs, root, real_format, &config).unwrap();
+            save(&RealFs, &System, root, real_format, &config).unwrap();
 
             // The status depends on the file system, which udisks2 can report after the mount.
             let mut snapshot = Snapshot::default();
@@ -181,6 +181,7 @@ fn a_real_babawus_medium_is_ready() {
             };
             let viewer = Viewer {
                 system: &RealFs,
+                locks: &System,
                 this: &this,
                 username: &username,
             };

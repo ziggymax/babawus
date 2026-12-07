@@ -6,6 +6,7 @@ use crate::config::Loaded;
 use crate::fs::fake::FakeFs;
 use crate::media::Block;
 use crate::medium::CONFIG_FILE;
+use crate::ports::fake::UTC;
 
 const STICK: &str = "/org/freedesktop/UDisks2/drives/Kingston";
 const STICK_ID: &str = "Kingston-DataTraveler-3.0-08606E694BE4E320B7282A6C";
@@ -229,7 +230,7 @@ fn new_medium() -> FakeFs {
 fn a_prepared_ext4_medium_is_open_to_everyone_and_has_a_new_configuration() {
     let medium = new_medium();
 
-    prepare(&medium, &root(), Format::Ext4).unwrap();
+    prepare(&medium, &UTC, &root(), Format::Ext4).unwrap();
 
     for path in [root(), root().join(".babawus"), root().join("backup")] {
         assert_eq!(medium.metadata(&path).unwrap().mode, DIR_MODE, "{path:?}");
@@ -245,7 +246,7 @@ fn a_prepared_exfat_medium_has_the_folders_and_a_new_configuration() {
     let medium = FakeFs::exfat();
     medium.add_dir_on_device(root(), 0);
 
-    prepare(&medium, &root(), Format::ExFat).unwrap();
+    prepare(&medium, &UTC, &root(), Format::ExFat).unwrap();
 
     assert!(medium.metadata(&root().join("backup")).is_ok());
     assert_eq!(
@@ -259,7 +260,7 @@ fn preparing_reports_a_failure() {
     let medium = new_medium();
     medium.add_file(root().join("backup"), b"", SystemTime::UNIX_EPOCH);
 
-    let error = prepare(&medium, &root(), Format::Ext4).unwrap_err();
+    let error = prepare(&medium, &UTC, &root(), Format::Ext4).unwrap_err();
 
     assert_eq!(error.kind(), ErrorKind::AlreadyExists);
     assert!(medium.metadata(&root().join(CONFIG_FILE)).is_err());

@@ -14,8 +14,8 @@ use std::time::{Duration, Instant};
 
 use babawus_core::config::{self, Config, Loaded};
 use babawus_core::format::{Table, Target};
-use babawus_core::fs::RealFs;
 use babawus_core::media::{Drive, Snapshot};
+use babawus_core::platform::RealFs;
 use babawus_core::platform::{FormatError, Step, Sticks};
 use babawus_core::versions::Format;
 use gio::glib;

@@ -2,27 +2,92 @@
 //! yet, so that CI can check that the rest of `babawus-core` builds for Windows. See "Platform
 //! layer" in Requirements.md.
 
-mod flush;
-mod identity;
-mod paths;
 mod sticks;
-mod system;
 
 use std::io::{self, ErrorKind};
+use std::path::PathBuf;
+use std::time::SystemTime;
 
-pub use flush::{
-    ComputerLock, Taken, device, flush_file_system, free_space, is_medium_gone, medium_gone_error,
-    mode, own_program, program_of, set_mode,
-};
-pub use identity::{boot_id, hostname, is_administrator, machine_id};
-pub use paths::{
-    autostart_folder, computer_lock_file, home_folder, installed_languages_folder,
-    last_backup_file, name_from_bytes, settings_file,
-};
 pub use sticks::Sticks;
-pub use system::{random_bytes, utc_offset};
+
+use crate::ports::{Clock, Identity, Locations, Locks, Randomness, Taken};
 
 /// The error of everything that doesn't work on Windows yet.
 fn unsupported() -> io::Error {
     io::Error::new(ErrorKind::Unsupported, "Windows isn't supported yet")
+}
+
+/// The computer Babawus runs on. Every port gives an error or an empty default.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct System;
+
+impl Identity for System {
+    fn machine_id(&self) -> io::Result<String> {
+        Err(unsupported())
+    }
+
+    fn hostname(&self) -> io::Result<String> {
+        Err(unsupported())
+    }
+
+    fn is_administrator(&self) -> bool {
+        false
+    }
+}
+
+impl Locations for System {
+    fn home_folder(&self) -> PathBuf {
+        std::env::home_dir().unwrap_or_default()
+    }
+
+    fn settings_file(&self) -> PathBuf {
+        PathBuf::new()
+    }
+
+    fn autostart_folder(&self) -> PathBuf {
+        PathBuf::new()
+    }
+
+    fn last_backup_file(&self) -> PathBuf {
+        PathBuf::new()
+    }
+
+    fn installed_languages_folder(&self) -> PathBuf {
+        PathBuf::new()
+    }
+}
+
+impl Clock for System {
+    fn now(&self) -> SystemTime {
+        SystemTime::now()
+    }
+
+    fn utc_offset(&self, _time: SystemTime) -> i64 {
+        0
+    }
+}
+
+impl Randomness for System {
+    /// Not random: a placeholder until Windows is supported.
+    fn fill(&self, bytes: &mut [u8]) {
+        bytes.fill(0);
+    }
+}
+
+impl Locks for System {
+    fn take_computer_lock(&self, _username: &str) -> io::Result<Taken> {
+        Err(unsupported())
+    }
+
+    fn boot_id(&self) -> io::Result<String> {
+        Err(unsupported())
+    }
+
+    fn own_program(&self) -> io::Result<String> {
+        Err(unsupported())
+    }
+
+    fn program_of(&self, _process_id: u32) -> io::Result<String> {
+        Err(unsupported())
+    }
 }

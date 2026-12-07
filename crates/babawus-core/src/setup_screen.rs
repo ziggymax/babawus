@@ -14,13 +14,18 @@ use crate::language::Language;
 use crate::lock::{LockError, MediumLock, ThisProcess};
 use crate::log::{account_name, new_run_id};
 use crate::media::user_of;
+use crate::ports::{Clock, Locks, Randomness};
 use crate::text::Text;
 use crate::versions::Format;
 
 /// Who is changing the setup: this computer and the account running Babawus.
 pub struct Here<'a> {
-    /// The computer's own file system, to check whether a lock is live.
-    pub system: &'a dyn FileSystem,
+    /// To check whether a lock is live.
+    pub locks: &'a dyn Locks,
+    /// To note when the configuration was written.
+    pub clock: &'a dyn Clock,
+    /// For the lock's run ID.
+    pub randomness: &'a dyn Randomness,
     /// If this computer has no computer ID, `computer_id` is empty, and it can't be added.
     pub this: &'a ThisProcess,
     pub username: &'a str,
@@ -205,7 +210,13 @@ impl Editor {
         let mut config = self.config.clone();
         config.note_hostname(&here.this.computer_id, here.hostname);
         let _lock = self.lock(medium, here)?;
-        config::save(medium.files, medium.root, medium.format, &config)?;
+        config::save(
+            medium.files,
+            here.clock,
+            medium.root,
+            medium.format,
+            &config,
+        )?;
         self.config = config.clone();
         self.saved = Some(config);
         self.damaged = false;
@@ -226,6 +237,7 @@ impl Editor {
         let _lock = self.lock(medium, here)?;
         let linked = config::link_account(
             medium.files,
+            here.clock,
             medium.root,
             medium.format,
             &mut config,
@@ -253,9 +265,9 @@ impl Editor {
             medium.files,
             medium.root,
             medium.format,
-            here.system,
+            here.locks,
             here.this,
-            &new_run_id(),
+            &new_run_id(here.randomness),
             &account,
         )?;
         Ok(lock)

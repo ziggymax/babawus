@@ -5,6 +5,7 @@ use super::*;
 use crate::fs::fake::FakeFs;
 use crate::log::{last_backup, read_runs};
 use crate::medium::LOG_FILE;
+use crate::ports::fake::UTC;
 
 const ID: &str = "0123456789abcdef0123456789abcdef";
 const OTHER_ID: &str = "fedcba9876543210fedcba9876543210";
@@ -26,7 +27,7 @@ fn config() -> Config {
 }
 
 fn text_of(config: &Config) -> String {
-    config.to_text(written())
+    config.to_text(&UTC, written())
 }
 
 /// The `[babawus]` table as written at [`written`].
@@ -40,7 +41,7 @@ fn header_table_in(format: u32) -> String {
         "[babawus]\nconfig_format = {format}\nconfig_app_version = \"{}\"\n\
          config_update_local = \"{}\"\nconfig_update_utc = \"2026-11-13 11:43:40 UTC\"\n",
         crate::VERSION,
-        log_timestamp(written())
+        log_timestamp(&UTC, written())
     )
 }
 
@@ -144,7 +145,7 @@ fn what_is_written_reads_back_the_same() {
 #[test]
 fn writing_at_another_time_is_not_a_change() {
     let config = config();
-    let later = config.to_text(written() + Duration::from_secs(3600));
+    let later = config.to_text(&UTC, written() + Duration::from_secs(3600));
 
     assert_ne!(later, text_of(&config));
     assert_eq!(parse_text(&later), Loaded::Ready(config));
@@ -294,7 +295,10 @@ fn a_header_that_breaks_the_rules_makes_the_file_unusable() {
         ),
         (
             "local time in another form",
-            good.replace(&log_timestamp(written()), "Fri Nov 13 12:43:40 PM CET 2026"),
+            good.replace(
+                &log_timestamp(&UTC, written()),
+                "Fri Nov 13 12:43:40 PM CET 2026",
+            ),
         ),
         (
             "UTC time in another form",
@@ -658,7 +662,7 @@ impl Medium {
     }
 
     fn save(&self, config: &Config) {
-        save(&self.fake, &root(), Format::ExFat, config).unwrap();
+        save(&self.fake, &UTC, &root(), Format::ExFat, config).unwrap();
     }
 
     fn load(&self) -> Loaded {
@@ -680,7 +684,16 @@ impl Medium {
     }
 
     fn link(&self, config: &mut Config, old: &str, new: &str) -> Result<(), EntryError> {
-        link_account(&self.fake, &root(), Format::ExFat, config, ID, old, new)
+        link_account(
+            &self.fake,
+            &UTC,
+            &root(),
+            Format::ExFat,
+            config,
+            ID,
+            old,
+            new,
+        )
     }
 }
 
@@ -727,7 +740,7 @@ fn an_invalid_configuration_is_never_saved() {
     let mut config = config();
     account_mut(&mut config).older_versions = 0;
 
-    let result = save(&medium.fake, &root(), Format::ExFat, &config);
+    let result = save(&medium.fake, &UTC, &root(), Format::ExFat, &config);
 
     assert!(matches!(result, Err(EntryError::Invalid)));
     assert_eq!(medium.load(), Loaded::Missing);
@@ -751,7 +764,7 @@ fn pulling_the_medium_while_saving_never_damages_the_configuration() {
             medium.save(&old);
             medium.fake.pull_at_step(medium.fake.steps() + step);
 
-            assert!(save(&medium.fake, &root(), Format::ExFat, &new).is_err());
+            assert!(save(&medium.fake, &UTC, &root(), Format::ExFat, &new).is_err());
 
             if lose_unflushed {
                 medium.fake.reinsert_losing_unflushed();

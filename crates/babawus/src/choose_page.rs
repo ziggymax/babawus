@@ -14,12 +14,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::system::{RealFs, System};
 use babawus_core::choose_screen::{
     Choice, Entry, children, home_entry, pattern_problem_text, totals_text,
 };
-use babawus_core::fs::{FileKind, RealFs};
+use babawus_core::fs::FileKind;
 use babawus_core::language::Language;
-use babawus_core::platform;
+use babawus_core::ports::Locations;
 use babawus_core::start_screen::Mark;
 use babawus_core::text::Text;
 use gtk4::prelude::*;
@@ -273,7 +274,7 @@ impl ChoosePage {
             shared: Rc::new(Shared {
                 choice: RefCell::new(Choice::default()),
                 original: RefCell::new(Choice::default()),
-                home: platform::home_folder(),
+                home: System.home_folder(),
                 show_hidden: Cell::new(false),
                 language: Cell::new(crate::window::languages().english()),
                 updating: Cell::new(false),

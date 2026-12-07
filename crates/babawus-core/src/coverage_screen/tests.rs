@@ -6,6 +6,7 @@ use crate::config::{Config, save};
 use crate::fs::fake::FakeFs;
 use crate::lock::ThisProcess;
 use crate::medium::CONFIG_FILE;
+use crate::ports::fake::{FakeLocks, UTC};
 use crate::versions::Format;
 
 fn en() -> Language {
@@ -32,7 +33,7 @@ fn medium(selected: &[&str]) -> FakeFs {
     config.computers[0].accounts[0].selected = selected.iter().map(|s| s.to_string()).collect();
     let files = FakeFs::exfat();
     files.add_dir_on_device(PathBuf::from(ROOT).join(".babawus"), 1);
-    save(&files, &PathBuf::from(ROOT), Format::ExFat, &config).unwrap();
+    save(&files, &UTC, &PathBuf::from(ROOT), Format::ExFat, &config).unwrap();
     files
 }
 
@@ -54,6 +55,7 @@ fn gather(files: &FakeFs, username: &str) -> Gathered {
     let this = this();
     let viewer = Viewer {
         system: &system,
+        locks: &FakeLocks::default(),
         this: &this,
         username,
     };
@@ -219,7 +221,7 @@ fn a_selected_file_that_is_left_out_is_not_backed_up() {
     config.computers[0].accounts[0].exclude_files = vec!["notes.txt".to_owned()];
     let files = FakeFs::exfat();
     files.add_dir_on_device(PathBuf::from(ROOT).join(".babawus"), 1);
-    save(&files, &PathBuf::from(ROOT), Format::ExFat, &config).unwrap();
+    save(&files, &UTC, &PathBuf::from(ROOT), Format::ExFat, &config).unwrap();
 
     let Gathered::Covered(coverage) = gather(&files, "anna") else {
         panic!("not covered");

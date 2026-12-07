@@ -18,7 +18,7 @@ use serde::Deserialize;
 use crate::fs::FileSystem;
 use crate::help;
 use crate::medium::read_file;
-use crate::platform;
+use crate::ports::Locations;
 use crate::text::Text;
 
 /// The code of the language that every other language is checked against, and that is shown
@@ -29,12 +29,12 @@ const EXTENSION: &str = "toml";
 
 /// The folder to read the language files from: in a debug build, the source tree's `languages/`
 /// folder, so that `cargo run` works; otherwise where an installed Babawus keeps them,
-/// [`platform::installed_languages_folder`] (issue 149).
-pub fn folder() -> PathBuf {
+/// [`Locations::installed_languages_folder`] (issue 149).
+pub fn folder(locations: &dyn Locations) -> PathBuf {
     if cfg!(debug_assertions) {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../languages")
     } else {
-        platform::installed_languages_folder()
+        locations.installed_languages_folder()
     }
 }
 

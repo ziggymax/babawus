@@ -13,6 +13,7 @@ use std::time::{Duration, SystemTime};
 
 use babawus_core::backup_screen::Tracker;
 
+use crate::system::{RealFs, System, local_clock};
 use babawus_core::autostart;
 use babawus_core::coverage_screen::{Gathered, coverage_screen};
 use babawus_core::debug::{self, Debug, Topic};
@@ -20,14 +21,15 @@ use babawus_core::format_screen::{
     DriveChoice, Failure, can_format, drive_choice, label_problem, result_screen, suggested_label,
     warning,
 };
-use babawus_core::fs::{FileSystem, RealFs};
+use babawus_core::fs::FileSystem;
 use babawus_core::history_screen::history;
 use babawus_core::identity::this_computer_id;
 use babawus_core::language::{Language, Languages};
 use babawus_core::lock::ThisProcess;
 use babawus_core::log::{LastBackup, Run, read_runs};
 use babawus_core::media::{Medium, Status, Viewer};
-use babawus_core::platform::{self, EjectError, Ejected, Sticks};
+use babawus_core::platform::{EjectError, Ejected, Sticks};
+use babawus_core::ports::{Identity, Locations};
 use babawus_core::run::{Backup, Ended, Message, RunningBackup};
 use babawus_core::settings::Settings;
 use babawus_core::setup_screen::{
@@ -35,7 +37,6 @@ use babawus_core::setup_screen::{
 };
 use babawus_core::start_screen::{self, Action, Checked, Shown, Unlisted, Unprepared};
 use babawus_core::text::{self, Text};
-use babawus_core::time::local_clock;
 use babawus_core::verdict_screen::{Context, verdict_screen};
 use babawus_core::versions::Format;
 use gtk4::prelude::*;
@@ -350,14 +351,14 @@ struct Window {
 /// Opens the start screen.
 pub fn show(app: &Application) {
     add_css();
-    let settings_path = platform::settings_file();
+    let settings_path = System.settings_file();
     let language = current_language(&settings_path);
     let sticks = Sticks::connect()
         .inspect_err(|error| eprintln!("Babawus could not list the sticks: {error}"))
         .ok();
-    let computer_id = this_computer_id(&RealFs).ok().flatten().unwrap_or_default();
+    let computer_id = this_computer_id(&System).ok().flatten().unwrap_or_default();
     // Without these, no lock on a medium can be checked, and every medium counts as unlocked.
-    let this = ThisProcess::read(&RealFs, &computer_id).unwrap_or_else(|error| {
+    let this = ThisProcess::read(&System, &computer_id).unwrap_or_else(|error| {
         eprintln!("Babawus could not read details of this process: {error}");
         ThisProcess {
             computer_id: computer_id.clone(),
@@ -411,7 +412,7 @@ pub fn show(app: &Application) {
     screens.add_named(&backup_page.root, Some("backup"));
     let info_page = InfoPage::new();
     screens.add_named(&info_page.root, Some("info"));
-    let format_page = FormatPage::new(platform::is_administrator());
+    let format_page = FormatPage::new(System.is_administrator());
     screens.add_named(&format_page.root, Some("format"));
     // The page passes what is pressed in its lists to the window, which only exists further
     // down.
@@ -520,7 +521,7 @@ fn debugging(topic: Topic) -> bool {
 /// Whether the reminder at login is on, as the autostart folder has it now. A folder that can't
 /// be read counts as off.
 fn reminder_on() -> bool {
-    autostart::is_on(&RealFs, &platform::autostart_folder()).unwrap_or_else(|error| {
+    autostart::is_on(&RealFs, &System.autostart_folder()).unwrap_or_else(|error| {
         eprintln!("Babawus could not read the autostart folder: {error}");
         false
     })
@@ -961,7 +962,7 @@ impl Window {
     /// Turns the reminder at login on or off, the opposite of what the autostart folder has
     /// now, and says so if that fails (#63).
     fn switch_reminder(&self, action: &gio::SimpleAction) {
-        let folder = platform::autostart_folder();
+        let folder = System.autostart_folder();
         let result = if reminder_on() {
             autostart::turn_off(&RealFs, &folder)
         } else {
@@ -1215,6 +1216,7 @@ impl Window {
         let checking = gio::spawn_blocking(move || {
             let viewer = Viewer {
                 system: &RealFs,
+                locks: &System,
                 this: &this,
                 username: &username,
             };
@@ -1575,6 +1577,7 @@ impl Window {
         };
         let viewer = Viewer {
             system: &RealFs,
+            locks: &System,
             this: &self.this,
             username: &self.username,
         };
@@ -1646,10 +1649,11 @@ impl Window {
         let this = self.this.clone();
         let username = self.username.clone();
         let root = medium.root.clone();
-        let home = platform::home_folder();
+        let home = System.home_folder();
         let reading = gio::spawn_blocking(move || {
             let viewer = Viewer {
                 system: &RealFs,
+                locks: &System,
                 this: &this,
                 username: &username,
             };
@@ -1893,7 +1897,7 @@ impl Window {
         self.setup_generation.set(generation);
         *self.notice.borrow_mut() = None;
         // Only shown in the configuration, so a missing hostname stops nothing.
-        let hostname = platform::hostname(&RealFs).unwrap_or_default();
+        let hostname = System.hostname().unwrap_or_default();
         *self.setup.borrow_mut() = Some(SetupState {
             label,
             root: root.clone(),
@@ -2080,7 +2084,9 @@ impl Window {
                 return;
             };
             let here = Here {
-                system: &RealFs,
+                locks: &System,
+                clock: &System,
+                randomness: &System,
                 this: &self.this,
                 username: &self.username,
                 hostname: &setup.hostname,
@@ -2124,7 +2130,9 @@ impl Window {
                 format,
             };
             let here = Here {
-                system: &RealFs,
+                locks: &System,
+                clock: &System,
+                randomness: &System,
                 this: &this,
                 username: &username,
                 hostname: &hostname,
@@ -2194,7 +2202,9 @@ impl Window {
             }
             SetupStage::Editing(editor) => {
                 let here = Here {
-                    system: &RealFs,
+                    locks: &System,
+                    clock: &System,
+                    randomness: &System,
                     this: &self.this,
                     username: &self.username,
                     hostname: &setup.hostname,
@@ -2216,7 +2226,9 @@ impl Window {
                 return;
             };
             let here = Here {
-                system: &RealFs,
+                locks: &System,
+                clock: &System,
+                randomness: &System,
                 this: &self.this,
                 username: &self.username,
                 hostname: &setup.hostname,
@@ -2244,7 +2256,9 @@ impl Window {
                 && let SetupStage::Editing(editor) = &mut setup.stage
             {
                 let here = Here {
-                    system: &RealFs,
+                    locks: &System,
+                    clock: &System,
+                    randomness: &System,
                     this: &self.this,
                     username: &self.username,
                     hostname: &setup.hostname,
@@ -2578,7 +2592,7 @@ impl Window {
             return;
         }
         // Only shown in the log and the configuration, so a missing hostname stops nothing.
-        let hostname = platform::hostname(&RealFs).unwrap_or_default();
+        let hostname = System.hostname().unwrap_or_default();
         let backup = Backup {
             medium: Arc::new(RealFs),
             root: medium.root.clone(),
@@ -2587,9 +2601,11 @@ impl Window {
             this: self.this.clone(),
             username: self.username.clone(),
             hostname,
-            home: platform::home_folder(),
-            now: Arc::new(SystemTime::now),
-            state_file: Some(platform::last_backup_file()),
+            home: System.home_folder(),
+            locks: Arc::new(System),
+            clock: Arc::new(System),
+            randomness: Arc::new(System),
+            state_file: Some(System.last_backup_file()),
         };
         *self.notice.borrow_mut() = None;
         *self.backup.borrow_mut() = Some(BackupState {

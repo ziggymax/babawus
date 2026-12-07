@@ -12,9 +12,9 @@ use std::path::Path;
 use babawus_core::config::{
     Config, EntryError, Loaded, folders_on_medium, link_account, load, save,
 };
-use babawus_core::fs::RealFs;
 use babawus_core::identity::this_computer_id;
 use babawus_core::medium::CONFIG_FILE;
+use babawus_core::platform::{RealFs, System};
 use babawus_core::versions::Format;
 use support::{LoopMedium, MediumFormat};
 
@@ -44,11 +44,11 @@ fn saving_and_loading(format: Format) {
     assert_eq!(load(&RealFs, root).unwrap(), Loaded::Missing);
 
     let mut config = config();
-    save(&RealFs, root, format, &config).unwrap();
+    save(&RealFs, &System, root, format, &config).unwrap();
     assert_eq!(load(&RealFs, root).unwrap(), Loaded::Ready(config.clone()));
 
     config.computers[0].accounts[0].older_versions = 3;
-    save(&RealFs, root, format, &config).unwrap();
+    save(&RealFs, &System, root, format, &config).unwrap();
     assert_eq!(load(&RealFs, root).unwrap(), Loaded::Ready(config));
     let temp = fs::read_dir(root.join(".babawus/tmp")).unwrap();
     assert_eq!(temp.count(), 0);
@@ -70,7 +70,7 @@ fn an_edit_is_noticed(format: Format) {
     let medium = medium(format);
     let root = medium.path();
     let config = config();
-    save(&RealFs, root, format, &config).unwrap();
+    save(&RealFs, &System, root, format, &config).unwrap();
 
     let path = root.join(CONFIG_FILE);
     let text = fs::read_to_string(&path).unwrap();
@@ -79,7 +79,7 @@ fn an_edit_is_noticed(format: Format) {
     let Loaded::Damaged(Some(found)) = load(&RealFs, root).unwrap() else {
         panic!("the edit went unnoticed");
     };
-    save(&RealFs, root, format, &found).unwrap();
+    save(&RealFs, &System, root, format, &found).unwrap();
     assert_eq!(load(&RealFs, root).unwrap(), Loaded::Ready(found));
 }
 
@@ -101,7 +101,7 @@ fn on_ext4_everyone_can_read_and_write_the_configuration() {
     let medium = medium(Format::Ext4);
     let root = medium.path();
 
-    save(&RealFs, root, Format::Ext4, &config()).unwrap();
+    save(&RealFs, &System, root, Format::Ext4, &config()).unwrap();
 
     let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o7777;
     assert_eq!(mode(&root.join(CONFIG_FILE)), 0o666);
@@ -117,7 +117,7 @@ fn a_full_medium_keeps_the_old_configuration(format: Format, size: u64) {
     let root = medium.path();
     fs::create_dir(root.join(".babawus")).unwrap();
     let mut config = config();
-    save(&RealFs, root, format, &config).unwrap();
+    save(&RealFs, &System, root, format, &config).unwrap();
 
     // Fill the medium completely.
     let mut number = 0;
@@ -131,7 +131,7 @@ fn a_full_medium_keeps_the_old_configuration(format: Format, size: u64) {
     }
 
     config.computers[0].accounts[0].older_versions = 5;
-    let result = save(&RealFs, root, format, &config);
+    let result = save(&RealFs, &System, root, format, &config);
 
     assert!(matches!(result, Err(EntryError::Io(_))), "{result:?}");
     config.computers[0].accounts[0].older_versions = 10;
@@ -154,12 +154,22 @@ fn linking_an_account(format: Format) {
     let medium = medium(format);
     let root = medium.path();
     let mut config = config();
-    save(&RealFs, root, format, &config).unwrap();
+    save(&RealFs, &System, root, format, &config).unwrap();
     let old = root.join("backup/mint/usera");
     fs::create_dir_all(old.join("Documents")).unwrap();
     fs::write(old.join("Documents/report.pdf"), b"data").unwrap();
 
-    link_account(&RealFs, root, format, &mut config, ID, "usera", "Anna").unwrap();
+    link_account(
+        &RealFs,
+        &System,
+        root,
+        format,
+        &mut config,
+        ID,
+        "usera",
+        "Anna",
+    )
+    .unwrap();
 
     assert!(!old.exists());
     let new = root.join("backup/mint/anna/Documents/report.pdf");
@@ -182,8 +192,8 @@ fn linking_an_account_on_ext4() {
 
 #[test]
 fn this_computer_has_a_stable_id() {
-    let id = this_computer_id(&RealFs).unwrap().unwrap();
+    let id = this_computer_id(&System).unwrap().unwrap();
 
     assert_eq!(id.len(), 32);
-    assert_eq!(this_computer_id(&RealFs).unwrap().unwrap(), id);
+    assert_eq!(this_computer_id(&System).unwrap().unwrap(), id);
 }

@@ -15,10 +15,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
+use crate::system::{RealFs, System, local_clock};
 use babawus_core::choose_screen::Totals;
-use babawus_core::fs::{FileKind, RealFs};
+use babawus_core::fs::FileKind;
 use babawus_core::language::Language;
-use babawus_core::platform;
+use babawus_core::ports::Locations;
 use babawus_core::restore::{
     Backup, Choice, Copy, Item, Outcome, Plan, Progress, Resolution, Version,
 };
@@ -26,7 +27,6 @@ use babawus_core::restore_screen::{
     progress_text, question, result_text, row_note, totals_text, version_text,
 };
 use babawus_core::text::Text;
-use babawus_core::time::local_clock;
 use babawus_core::versions::Format;
 use gtk4::prelude::*;
 use gtk4::{
@@ -326,7 +326,7 @@ impl RestoreWindow {
             root,
             format,
             system: &RealFs,
-            home: platform::home_folder(),
+            home: System.home_folder(),
         };
         let restore_window = Rc::new(Self {
             window,
@@ -1084,7 +1084,7 @@ fn backup_at(root: PathBuf, format: Format) -> Backup<'static> {
         root,
         format,
         system: &RealFs,
-        home: platform::home_folder(),
+        home: System.home_folder(),
     }
 }
 

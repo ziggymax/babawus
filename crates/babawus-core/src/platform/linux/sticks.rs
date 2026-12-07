@@ -22,8 +22,8 @@ use gio::{
     DBusProxy,
 };
 
+use super::{RealFs, System};
 use crate::format::{Table, Target, label_is_valid, prepare};
-use crate::fs::RealFs;
 use crate::media::{Block, Drive, Snapshot, Volume};
 use crate::platform::{EjectError, Ejected, FormatError, Step};
 use crate::versions::Format;
@@ -242,7 +242,7 @@ impl Sticks {
         } else {
             Ok(())
         }
-        .and_then(|()| prepare(&RealFs, &root, format));
+        .and_then(|()| prepare(&RealFs, &System, &root, format));
         prepared.map_err(|error| FormatError::Failed {
             step: Step::Prepare,
             message: error.to_string(),

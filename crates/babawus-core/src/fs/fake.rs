@@ -88,8 +88,27 @@ struct State {
     raise_on_sync: Option<Arc<AtomicBool>>,
 }
 
-fn medium_gone() -> io::Error {
-    crate::platform::medium_gone_error()
+/// What the fake's errors carry when its medium has gone.
+#[derive(Debug)]
+struct MediumGone;
+
+impl std::fmt::Display for MediumGone {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("the medium has gone")
+    }
+}
+
+impl std::error::Error for MediumGone {}
+
+/// The error the fake gives once its medium has been pulled out.
+pub fn medium_gone() -> io::Error {
+    io::Error::other(MediumGone)
+}
+
+fn is_medium_gone(error: &io::Error) -> bool {
+    error
+        .get_ref()
+        .is_some_and(|inner| inner.is::<MediumGone>())
 }
 
 impl State {
@@ -481,6 +500,10 @@ impl FileSystem for FakeFs {
         state.node(path)?;
         state.flushed = state.live.clone();
         Ok(())
+    }
+
+    fn is_medium_gone(&self, error: &io::Error) -> bool {
+        is_medium_gone(error)
     }
 }
 

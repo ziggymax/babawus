@@ -12,7 +12,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use babawus_core::fs::fake::FakeFs;
-use babawus_core::fs::{FileKind, FileSystem, RealFs};
+use babawus_core::fs::{FileKind, FileSystem};
+use babawus_core::platform::RealFs;
 use support::{LoopMedium, MediumFormat};
 
 type Case = (&'static str, fn(&dyn FileSystem, &Path));

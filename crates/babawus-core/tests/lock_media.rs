@@ -9,10 +9,10 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
-use babawus_core::fs::RealFs;
 use babawus_core::lock::{LockError, MediumLock, ThisProcess, live_holder};
 use babawus_core::log::new_run_id;
 use babawus_core::medium::LOCK_FILE;
+use babawus_core::platform::{RealFs, System};
 use babawus_core::versions::Format;
 use support::{LoopMedium, MediumFormat};
 
@@ -35,7 +35,7 @@ impl Test {
         };
         let medium = LoopMedium::new(medium_format, 32 * MIB);
         fs::create_dir(medium.path().join(".babawus")).unwrap();
-        let this = ThisProcess::read(&RealFs, ID).unwrap();
+        let this = ThisProcess::read(&System, ID).unwrap();
         Self {
             medium,
             format,
@@ -48,12 +48,12 @@ impl Test {
     }
 
     fn take(&self, this: &ThisProcess) -> Result<MediumLock<'_>, LockError> {
-        let run_id = new_run_id();
+        let run_id = new_run_id(&System);
         MediumLock::take(
             &RealFs,
             self.root(),
             self.format,
-            &RealFs,
+            &System,
             this,
             &run_id,
             ACCOUNT,
@@ -67,7 +67,7 @@ fn the_lock_holds_and_is_released(format: Format) {
 
     let lock = test.take(&test.this).unwrap();
 
-    let holder = live_holder(&RealFs, test.root(), &RealFs, &test.this).unwrap();
+    let holder = live_holder(&RealFs, test.root(), &System, &test.this).unwrap();
     assert_eq!(holder.unwrap().account, ACCOUNT);
     assert!(matches!(test.take(&test.this), Err(LockError::Held(_))));
     if format == Format::Ext4 {

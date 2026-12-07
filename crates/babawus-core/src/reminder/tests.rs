@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use super::*;
 use crate::fs::fake::FakeFs;
+use crate::ports::fake::UTC;
 use crate::time::utc_clock;
 
 const DAY: Duration = Duration::from_secs(86_400);
@@ -29,7 +30,7 @@ fn a_note_reads_back_and_creates_its_folders() {
     let fs = FakeFs::new();
     let noted = noted(7).unwrap();
 
-    note(&fs, &path(), noted).unwrap();
+    note(&fs, &UTC, &path(), noted).unwrap();
 
     assert_eq!(read(&fs, &path()), Some(noted));
 }
@@ -37,13 +38,13 @@ fn a_note_reads_back_and_creates_its_folders() {
 #[test]
 fn a_later_note_replaces_the_earlier_one() {
     let fs = FakeFs::new();
-    note(&fs, &path(), noted(7).unwrap()).unwrap();
+    note(&fs, &UTC, &path(), noted(7).unwrap()).unwrap();
     let later = Noted {
         finished: noon() + DAY,
         run_check_days: 3,
     };
 
-    note(&fs, &path(), later).unwrap();
+    note(&fs, &UTC, &path(), later).unwrap();
 
     assert_eq!(read(&fs, &path()), Some(later));
 }

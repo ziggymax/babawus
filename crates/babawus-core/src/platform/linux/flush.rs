@@ -23,6 +23,7 @@ use std::path::{Path, PathBuf};
 
 use crate::fs::FileSystem;
 use crate::medium::read_file;
+use crate::ports::{ComputerLock, Taken};
 
 /// The name of this process's program.
 pub(crate) const OWN_PROGRAM_FILE: &str = "/proc/self/comm";
@@ -73,12 +74,6 @@ pub fn is_medium_gone(error: &io::Error) -> bool {
     )
 }
 
-/// The error a read gives when its medium is pulled out, as the fake file system and tests make
-/// it.
-pub fn medium_gone_error() -> io::Error {
-    io::Error::from_raw_os_error(libc::EIO)
-}
-
 /// The name of this process's program, read from `system`, the computer's own file system.
 pub fn own_program(system: &dyn FileSystem) -> io::Result<String> {
     read_line(system, Path::new(OWN_PROGRAM_FILE))
@@ -106,21 +101,6 @@ const MODE: u32 = 0o666;
 
 /// Another user could have created the file again in between, but not forever.
 const ATTEMPTS: usize = 10;
-
-/// Holds the lock until this is dropped, or the process ends.
-#[derive(Debug)]
-pub struct ComputerLock {
-    _file: File,
-}
-
-/// What came of trying to take the lock.
-#[derive(Debug)]
-pub enum Taken {
-    Ours(ComputerLock),
-    /// Another Babawus has the lock, for this user. The name is empty in the tiny moment before
-    /// that Babawus has written it.
-    AlreadyOpen(String),
-}
 
 fn options() -> OpenOptions {
     let mut options = OpenOptions::new();
@@ -175,21 +155,20 @@ fn recorded(mut file: &File) -> io::Result<String> {
     Ok(String::from_utf8_lossy(&contents).into_owned())
 }
 
-impl ComputerLock {
-    /// Tries to take the lock in the file `path` for `username`.
-    pub fn take(path: &Path, username: &str) -> io::Result<Taken> {
-        let file = open(path)?;
-        if !file.metadata()?.is_file() {
-            return Err(ErrorKind::InvalidInput.into());
+/// Tries to take the computer lock in the file `path` for `username`. The lock is held as long
+/// as the file is open.
+pub fn take_computer_lock(path: &Path, username: &str) -> io::Result<Taken> {
+    let file = open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    match file.try_lock() {
+        Ok(()) => {
+            let _ = record(&file, username);
+            Ok(Taken::Ours(ComputerLock::new(file)))
         }
-        match file.try_lock() {
-            Ok(()) => {
-                let _ = record(&file, username);
-                Ok(Taken::Ours(Self { _file: file }))
-            }
-            Err(TryLockError::WouldBlock) => Ok(Taken::AlreadyOpen(recorded(&file)?)),
-            Err(TryLockError::Error(error)) => Err(error),
-        }
+        Err(TryLockError::WouldBlock) => Ok(Taken::AlreadyOpen(recorded(&file)?)),
+        Err(TryLockError::Error(error)) => Err(error),
     }
 }
 
@@ -201,13 +180,14 @@ mod tests {
 
     use super::*;
     use crate::log::new_run_id;
+    use crate::platform::System;
 
     /// A folder that is removed afterwards.
     struct Folder(PathBuf);
 
     impl Folder {
         fn new() -> Self {
-            let path = std::env::temp_dir().join(format!("babawus-lock-{}", new_run_id()));
+            let path = std::env::temp_dir().join(format!("babawus-lock-{}", new_run_id(&System)));
             fs::create_dir(&path).unwrap();
             Self(path)
         }
@@ -224,7 +204,7 @@ mod tests {
     }
 
     fn take(path: &Path, username: &str) -> Taken {
-        ComputerLock::take(path, username).unwrap()
+        take_computer_lock(path, username).unwrap()
     }
 
     /// Takes a lock that was just released, waiting up to a second for it. Another test that
@@ -291,7 +271,7 @@ mod tests {
         fs::write(&target, "precious").unwrap();
         symlink(&target, folder.lock_file()).unwrap();
 
-        assert!(ComputerLock::take(&folder.lock_file(), "usera").is_err());
+        assert!(take_computer_lock(&folder.lock_file(), "usera").is_err());
 
         assert_eq!(fs::read_to_string(&target).unwrap(), "precious");
     }
@@ -301,7 +281,7 @@ mod tests {
         let folder = Folder::new();
         fs::create_dir(folder.lock_file()).unwrap();
 
-        assert!(ComputerLock::take(&folder.lock_file(), "usera").is_err());
+        assert!(take_computer_lock(&folder.lock_file(), "usera").is_err());
     }
 
     #[test]
@@ -311,14 +291,14 @@ mod tests {
         let status = std::process::Command::new("mkfifo").arg(&path).status();
         assert!(status.unwrap().success());
 
-        assert!(ComputerLock::take(&path, "usera").is_err());
+        assert!(take_computer_lock(&path, "usera").is_err());
     }
 
     #[test]
     fn a_missing_folder_is_an_error() {
         let path = Path::new("/nonexistent/babawus.lock");
 
-        assert!(ComputerLock::take(path, "usera").is_err());
+        assert!(take_computer_lock(path, "usera").is_err());
     }
 
     #[test]

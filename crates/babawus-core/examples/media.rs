@@ -3,24 +3,25 @@
 //! `cargo run -p babawus-core --example media` prints it once. With `--follow`, it prints it
 //! again after every change, until it is stopped with Ctrl+C.
 
-use babawus_core::fs::RealFs;
 use babawus_core::identity::this_computer_id;
 use babawus_core::lock::ThisProcess;
 use babawus_core::media::{Snapshot, Viewer};
 use babawus_core::platform::Sticks;
+use babawus_core::platform::{RealFs, System};
 use gio::glib;
 
 fn main() {
     let follow = std::env::args().any(|arg| arg == "--follow");
     let udisks = Sticks::connect().expect("connect to udisks2");
-    let computer_id = this_computer_id(&RealFs)
+    let computer_id = this_computer_id(&System)
         .expect("read the computer ID")
         .unwrap_or_default();
-    let this = ThisProcess::read(&RealFs, &computer_id).expect("read this process");
+    let this = ThisProcess::read(&System, &computer_id).expect("read this process");
     let username = glib::user_name().to_string_lossy().into_owned();
     let print = move |snapshot: &Snapshot| {
         let viewer = Viewer {
             system: &RealFs,
+            locks: &System,
             this: &this,
             username: &username,
         };

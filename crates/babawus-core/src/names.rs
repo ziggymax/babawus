@@ -1,6 +1,6 @@
 //! Which names can be stored on a medium, and when exFAT sees two names as the same.
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 
 use crate::copy::Skip;
 use crate::versions::{Format, has_version_folder_form};
@@ -54,6 +54,20 @@ fn fold_char(character: char) -> char {
     match (upper.next(), upper.next()) {
         (Some(upper), None) => upper,
         _ => character,
+    }
+}
+
+/// The file name made of `bytes`, as names are read with `as_encoded_bytes()`. On Unix a name is
+/// any bytes; elsewhere it must be text.
+// TODO(T-206): names on the medium become Unicode, and this goes.
+pub fn name_from_bytes(bytes: Vec<u8>) -> OsString {
+    #[cfg(unix)]
+    {
+        std::os::unix::ffi::OsStringExt::from_vec(bytes)
+    }
+    #[cfg(not(unix))]
+    {
+        String::from_utf8_lossy(&bytes).into_owned().into()
     }
 }
 

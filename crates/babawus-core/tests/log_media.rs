@@ -11,9 +11,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use babawus_core::config::{Config, link_account, save};
-use babawus_core::fs::RealFs;
 use babawus_core::log::{RunLog, Runner, Stats, last_backup, new_run_id, read_runs};
 use babawus_core::medium::LOG_FILE;
+use babawus_core::platform::{RealFs, System};
 use babawus_core::time::{days_since, log_timestamp};
 use babawus_core::verdict::{Reason, Verdict};
 use babawus_core::versions::Format;
@@ -53,7 +53,7 @@ impl Test {
             &RealFs,
             self.root(),
             self.format,
-            new_run_id(),
+            new_run_id(&System),
             &Runner {
                 account: ACCOUNT,
                 hostname: "mint",
@@ -66,7 +66,7 @@ impl Test {
 }
 
 fn now() -> String {
-    log_timestamp(SystemTime::now())
+    log_timestamp(&System, SystemTime::now())
 }
 
 fn a_whole_run(format: Format) {
@@ -197,13 +197,14 @@ fn linking_keeps_the_last_backup(format: Format) {
     let mut config = Config::new();
     config.add_computer(ID, "mint", "mint", &[]).unwrap();
     config.add_account(ID, "usera").unwrap();
-    save(&RealFs, test.root(), format, &config).unwrap();
+    save(&RealFs, &System, test.root(), format, &config).unwrap();
     test.start(&now)
         .end(Reason::None, Stats::default())
         .unwrap();
 
     link_account(
         &RealFs,
+        &System,
         test.root(),
         format,
         &mut config,

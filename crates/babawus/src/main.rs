@@ -8,20 +8,21 @@ mod log_window;
 mod restore_window;
 mod scroll;
 mod setup_page;
+mod system;
 mod window;
 mod wrap;
+
+use crate::system::{RealFs, System, local_clock};
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::SystemTime;
 
 use babawus_core::debug;
-use babawus_core::fs::RealFs;
 use babawus_core::language::{self, Languages};
-use babawus_core::platform::{self, ComputerLock, Taken};
+use babawus_core::ports::{ComputerLock, Locations, Locks, Taken};
 use babawus_core::reminder::{self, CHECK_OPTION};
 use babawus_core::text::Text;
-use babawus_core::time::local_clock;
 use gtk4::prelude::*;
 use gtk4::{
     Align, Application, ApplicationWindow, Box as GtkBox, Button, Label, Orientation, glib,
@@ -44,7 +45,7 @@ fn main() -> glib::ExitCode {
     // otherwise it closes without a trace.
     let reminder_days = if args.iter().any(|arg| arg == CHECK_OPTION) {
         args.retain(|arg| arg != CHECK_OPTION);
-        let noted = reminder::read(&RealFs, &platform::last_backup_file());
+        let noted = reminder::read(&RealFs, &System.last_backup_file());
         match reminder::due(noted, SystemTime::now(), local_clock) {
             Some(days) => Some(days),
             None => return glib::ExitCode::SUCCESS,
@@ -54,7 +55,7 @@ fn main() -> glib::ExitCode {
     };
     // Without a usable English file there are no texts to show, so Babawus only says so
     // (issue 147). Problems with other files go to standard error.
-    let no_english = match Languages::load(&RealFs, &language::folder()) {
+    let no_english = match Languages::load(&RealFs, &language::folder(&System)) {
         Ok(loaded) => {
             for problem in &loaded.problems {
                 eprintln!("Babawus: {problem}");
@@ -96,8 +97,7 @@ fn activate(app: &Application, lock: &Rc<RefCell<Option<ComputerLock>>>) {
     follow_dark_style();
     let username = glib::user_name();
     let username = username.to_string_lossy();
-    let lock_file = platform::computer_lock_file();
-    match ComputerLock::take(&lock_file, &username) {
+    match System.take_computer_lock(&username) {
         Ok(Taken::Ours(taken)) => {
             *lock.borrow_mut() = Some(taken);
             window::show(app);
@@ -106,10 +106,7 @@ fn activate(app: &Application, lock: &Rc<RefCell<Option<ComputerLock>>>) {
         // The lock only guards against a second window. Each medium has a lock of its own, so
         // Babawus is more use open than closed.
         Err(error) => {
-            eprintln!(
-                "Babawus could not take the lock in {}: {error}",
-                lock_file.display()
-            );
+            eprintln!("Babawus could not take the computer lock: {error}");
             window::show(app);
         }
     }
@@ -119,7 +116,7 @@ fn activate(app: &Application, lock: &Rc<RefCell<Option<ComputerLock>>>) {
 /// opens Babawus as a normal start would; "Not now", or closing, closes it (issue
 /// 137).
 fn show_reminder(app: &Application, days: i64, lock: &Rc<RefCell<Option<ComputerLock>>>) {
-    let language = window::current_language(&platform::settings_file());
+    let language = window::current_language(&System.settings_file());
     let heading = Text::ReminderDays.fill(language, &[("days", &days.to_string())]);
     let not_now = Button::with_label(Text::ReminderNotNow.get(language));
     let back_up = Button::with_label(Text::ReminderBackUp.get(language));
@@ -149,7 +146,7 @@ fn show_reminder(app: &Application, days: i64, lock: &Rc<RefCell<Option<Computer
 /// Says that Babawus is open for another account already, as a message with an OK button that
 /// closes it (`ui-review/UiReview.md` W06 at ccbfb96).
 fn show_already_open(app: &Application, user: &str) {
-    let language = window::current_language(&platform::settings_file());
+    let language = window::current_language(&System.settings_file());
     let message = Text::AlreadyOpen.fill(language, &[("user", user)]);
     let ok = Button::with_label(Text::Ok.get(language));
     ok.add_css_class("suggested-action");

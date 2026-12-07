@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use super::*;
 use crate::fs::fake::FakeFs;
+use crate::ports::fake::{RANDOMNESS, UTC};
 use crate::time::log_timestamp;
 
 const TIME: &str = "2026-11-03 17:54:00 +0100";
@@ -110,7 +111,7 @@ impl Setup {
 }
 
 fn os_path(bytes: &[u8]) -> PathBuf {
-    PathBuf::from(platform::name_from_bytes(bytes.to_vec()))
+    PathBuf::from(crate::names::name_from_bytes(bytes.to_vec()))
 }
 
 #[test]
@@ -558,7 +559,7 @@ fn a_half_written_start_entry_does_not_swallow_the_next_entry() {
 
 #[test]
 fn run_ids_have_the_right_form_and_differ() {
-    let (first, second) = (new_run_id(), new_run_id());
+    let (first, second) = (new_run_id(&RANDOMNESS), new_run_id(&RANDOMNESS));
 
     assert!(is_run_id(&first), "{first}");
     assert_ne!(first, second);
@@ -965,7 +966,7 @@ fn renaming_on_a_medium_with_no_log_does_nothing() {
 fn a_timestamp_from_the_real_clock_can_be_read_back() {
     let setup = Setup::new();
     let time = SystemTime::UNIX_EPOCH + Duration::from_secs(1_793_000_000);
-    *setup.clock.lock().unwrap() = log_timestamp(time);
+    *setup.clock.lock().unwrap() = log_timestamp(&UTC, time);
 
     setup.whole_run();
 

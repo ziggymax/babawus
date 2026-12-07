@@ -8,19 +8,19 @@
 use std::path::PathBuf;
 
 use babawus_core::config::{Loaded, folders_on_medium, load, save};
-use babawus_core::fs::RealFs;
 use babawus_core::identity::this_computer_id;
-use babawus_core::platform;
+use babawus_core::platform::{RealFs, System};
+use babawus_core::ports::Identity;
 use babawus_core::versions::Format;
 
 fn main() {
     let mut args = std::env::args().skip(1);
     let root = PathBuf::from(args.next().expect("give the medium's root folder"));
     let selected: Vec<String> = args.collect();
-    let id = this_computer_id(&RealFs)
+    let id = this_computer_id(&System)
         .expect("read the computer ID")
         .expect("this computer has an ID");
-    let hostname = platform::hostname(&RealFs).expect("read the hostname");
+    let hostname = System.hostname().expect("read the hostname");
     let username = std::env::var("USER").expect("USER is set");
     let format = match std::fs::read_to_string("/proc/self/mounts")
         .unwrap()
@@ -59,6 +59,6 @@ fn main() {
         .find(|account| account.username == username)
         .unwrap();
     account.selected = selected;
-    save(&RealFs, &root, format, &config).expect("save the configuration");
-    println!("{}", config.to_text(std::time::SystemTime::now()));
+    save(&RealFs, &System, &root, format, &config).expect("save the configuration");
+    println!("{}", config.to_text(&System, std::time::SystemTime::now()));
 }

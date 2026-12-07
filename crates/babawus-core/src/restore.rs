@@ -15,7 +15,6 @@ use std::time::SystemTime;
 use crate::choose_screen::Totals;
 use crate::copy::CHUNK_SIZE;
 use crate::fs::{FileKind, FileSystem};
-use crate::platform;
 use crate::time::ClockTime;
 use crate::versions::{
     Format, file_of_version_folder, has_version_folder_form, older_versions, version_folder,
@@ -559,7 +558,7 @@ pub fn kept_name(name: &OsStr, time: ClockTime, number: u32) -> OsString {
     let mut kept = base.to_vec();
     kept.extend_from_slice(stamp.as_bytes());
     kept.extend_from_slice(extension.unwrap_or_default());
-    platform::name_from_bytes(kept)
+    crate::names::name_from_bytes(kept)
 }
 
 /// Counts what has been restored so far, for the progress shown.

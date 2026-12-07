@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
 use babawus_core::log::new_run_id;
-use babawus_core::platform::{ComputerLock, Taken};
+use babawus_core::platform::{System, take_computer_lock};
+use babawus_core::ports::Taken;
 
 const OTHER_USER: &str = "nobody";
 const TAKE_FILE: &str = "BABAWUS_TEST_TAKE_FILE";
@@ -28,7 +29,7 @@ struct SharedFolder(PathBuf);
 
 impl SharedFolder {
     fn new() -> Self {
-        let path = std::env::temp_dir().join(format!("babawus-shared-{}", new_run_id()));
+        let path = std::env::temp_dir().join(format!("babawus-shared-{}", new_run_id(&System)));
         let text = path.to_str().unwrap();
         run_sudo(&["install", "-d", "-m", "1777", "-o", "root", text]);
         Self(path)
@@ -75,7 +76,7 @@ fn a_lock_file_left_by_another_user_can_be_taken() {
     let path = folder.lock_file();
     other_users_file(&path, "666");
 
-    let taken = ComputerLock::take(&path, "usera").unwrap();
+    let taken = take_computer_lock(&path, "usera").unwrap();
 
     assert!(matches!(taken, Taken::Ours(_)));
     assert_eq!(fs::read_to_string(&path).unwrap(), "usera");
@@ -89,7 +90,7 @@ fn a_lock_held_by_another_user_gives_their_name() {
     other_users_file(&path, "666");
     let _holder = KillOnDrop(hold_as_other_user(&path));
 
-    let taken = ComputerLock::take(&path, "usera").unwrap();
+    let taken = take_computer_lock(&path, "usera").unwrap();
 
     assert!(matches!(taken, Taken::AlreadyOpen(user) if user == OTHER_USER));
 }
@@ -101,7 +102,7 @@ fn a_lock_file_that_only_its_owner_can_write_still_works() {
     let path = folder.lock_file();
     other_users_file(&path, "644");
 
-    let taken = ComputerLock::take(&path, "usera").unwrap();
+    let taken = take_computer_lock(&path, "usera").unwrap();
 
     assert!(matches!(taken, Taken::Ours(_)));
 }
@@ -111,7 +112,7 @@ fn a_lock_file_that_only_its_owner_can_write_still_works() {
 fn the_other_user_can_take_a_file_this_user_left() {
     let folder = SharedFolder::new();
     let path = folder.lock_file();
-    drop(ComputerLock::take(&path, "usera").unwrap());
+    drop(take_computer_lock(&path, "usera").unwrap());
 
     // The test program may be in a home folder the other user can't enter.
     let program = folder.0.join("test-program");
@@ -132,21 +133,21 @@ fn the_other_user_can_take_a_file_this_user_left() {
 #[test]
 fn takes_the_lock_when_run_as_the_other_user() {
     if let Some(path) = std::env::var_os(TAKE_FILE) {
-        let taken = ComputerLock::take(Path::new(&path), OTHER_USER).unwrap();
+        let taken = take_computer_lock(Path::new(&path), OTHER_USER).unwrap();
         assert!(matches!(taken, Taken::Ours(_)));
     }
 }
 
 #[test]
 fn every_user_can_use_a_new_file_whatever_the_umask() {
-    let folder = std::env::temp_dir().join(format!("babawus-umask-{}", new_run_id()));
+    let folder = std::env::temp_dir().join(format!("babawus-umask-{}", new_run_id(&System)));
     fs::create_dir(&folder).unwrap();
     let path = folder.join("babawus.lock");
     // SAFETY: this only sets the umask. Nothing else here depends on it, because the other tests
     // in this program get their modes from `install`, or from `take`, which sets its own.
     let old_umask = unsafe { libc::umask(0o077) };
 
-    let lock = ComputerLock::take(&path, "usera").unwrap();
+    let lock = take_computer_lock(&path, "usera").unwrap();
 
     // SAFETY: as above.
     unsafe { libc::umask(old_umask) };

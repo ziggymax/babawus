@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
-use babawus_core::fs::RealFs;
+use crate::system::RealFs;
 use babawus_core::language::Language;
 use babawus_core::log_view::{Colours, LogLine, Style, is_dark_theme, read_log_lines};
 use babawus_core::medium::LOG_FILE;

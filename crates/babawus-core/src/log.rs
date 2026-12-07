@@ -13,7 +13,7 @@ use std::time::SystemTime;
 use crate::fs::FileSystem;
 use crate::identity::hex;
 use crate::medium::{FILE_MODE, LOG_FILE, read_file, replace_file, set_mode};
-use crate::platform;
+use crate::ports::Randomness;
 use crate::time::parse_log_timestamp;
 use crate::verdict::{Reason, Verdict};
 use crate::versions::Format;
@@ -128,9 +128,9 @@ pub fn last_backup(runs: &[Run], account: &str) -> Option<LastBackup> {
 }
 
 /// A new run ID: 16 random lower-case hexadecimal digits.
-pub fn new_run_id() -> String {
+pub fn new_run_id(randomness: &dyn Randomness) -> String {
     let mut bytes = [0; RUN_ID_BYTES];
-    platform::random_bytes(&mut bytes);
+    randomness.fill(&mut bytes);
     hex(&bytes, RUN_ID_BYTES)
 }
 
@@ -261,7 +261,9 @@ pub(crate) fn parse_line(line: &[u8]) -> Option<Line<'_>> {
         }
         ERROR => {
             let path = match pairs.get("path") {
-                Some(path) => Some(PathBuf::from(platform::name_from_bytes(unescape(path)?))),
+                Some(path) => Some(PathBuf::from(crate::names::name_from_bytes(unescape(
+                    path,
+                )?))),
                 None => None,
             };
             let files = match pairs.get("files") {

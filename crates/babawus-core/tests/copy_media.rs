@@ -12,7 +12,8 @@ use std::sync::atomic::AtomicBool;
 use std::time::{Duration, SystemTime};
 
 use babawus_core::copy::{CHUNK_SIZE, FileCopier, Pruned, Stop, Visit};
-use babawus_core::fs::{FileSystem, RealFs};
+use babawus_core::fs::FileSystem;
+use babawus_core::platform::RealFs;
 use babawus_core::versions::Format;
 use support::{LoopMedium, MediumFormat};
 

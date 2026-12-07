@@ -574,7 +574,7 @@ struct BrokenReader;
 
 impl Read for BrokenReader {
     fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
-        Err(crate::platform::medium_gone_error())
+        Err(crate::fs::fake::medium_gone())
     }
 }
 
@@ -640,6 +640,10 @@ impl FileSystem for TrickySource {
 
     fn sync_medium(&self, path: &Path) -> io::Result<()> {
         self.fake.sync_medium(path)
+    }
+
+    fn is_medium_gone(&self, error: &io::Error) -> bool {
+        self.fake.is_medium_gone(error)
     }
 }
 

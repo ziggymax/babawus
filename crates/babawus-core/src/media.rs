@@ -11,6 +11,7 @@ use crate::config::{self, Loaded};
 use crate::fs::FileSystem;
 use crate::lock::{ThisProcess, live_holder};
 use crate::log::{LastBackup, account_name, last_backup, read_runs};
+use crate::ports::Locks;
 use crate::versions::Format;
 
 /// The `ConnectionBus` of a USB drive.
@@ -200,8 +201,10 @@ impl Status {
 
 /// Who is looking at the list: this computer, and the account running Babawus.
 pub struct Viewer<'a> {
-    /// The computer's own file system, to check whether a lock is live.
+    /// The computer's own file system.
     pub system: &'a dyn FileSystem,
+    /// To check whether a lock is live.
+    pub locks: &'a dyn Locks,
     /// If this computer has no computer ID, `computer_id` is empty, and it counts as not added.
     pub this: &'a ThisProcess,
     pub username: &'a str,
@@ -235,7 +238,7 @@ impl Viewer<'_> {
             return Status::WriteProtected;
         }
         // A lock that can't be read stops nobody yet. A backup would find out what is wrong.
-        if let Ok(Some(holder)) = live_holder(files, root, self.system, self.this) {
+        if let Ok(Some(holder)) = live_holder(files, root, self.locks, self.this) {
             return Status::InProgress {
                 user: user_of(&holder.account).to_owned(),
             };

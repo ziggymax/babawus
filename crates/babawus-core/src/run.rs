@@ -11,13 +11,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
-use std::time::SystemTime;
 
 use crate::config::{Config, DEFAULT_OLDER_VERSIONS, Loaded, load, save};
 use crate::copy::{FileCopier, Pruned, Skip, Visit, stop_for};
 use crate::fs::FileSystem;
 use crate::lock::{Holder, LockError, MediumLock, ThisProcess};
 use crate::log::{PRUNE_FAILED, RunLog, Runner, Stats, account_name, new_run_id};
+use crate::ports::{Clock, Locks, Randomness};
 use crate::reminder::{self, Noted};
 use crate::scan::{Destination, Entry, Scan, Selection, Skipped, account_folder, scan};
 use crate::time::{log_timestamp, version_timestamp};
@@ -95,7 +95,12 @@ pub struct Backup {
     pub username: String,
     pub hostname: String,
     pub home: PathBuf,
-    pub now: Arc<dyn Fn() -> SystemTime + Send + Sync>,
+    /// To check whether a lock is live.
+    pub locks: Arc<dyn Locks>,
+    /// The time, for the log, the versions and the reminder.
+    pub clock: Arc<dyn Clock>,
+    /// For the run ID.
+    pub randomness: Arc<dyn Randomness>,
     /// Where a backup that counts is noted for the reminder at login, on the computer's own
     /// file system, if anywhere (issue 137).
     pub state_file: Option<PathBuf>,
@@ -149,12 +154,12 @@ impl Backup {
             Err(error) => return stopped(&error),
         };
         let (account, plan) = self.plan(&config);
-        let run_id = new_run_id();
+        let run_id = new_run_id(&*self.randomness);
         let lock = MediumLock::take(
             medium,
             &self.root,
             self.format,
-            &*self.system,
+            &*self.locks,
             &self.this,
             &run_id,
             &account,
@@ -165,8 +170,8 @@ impl Backup {
             Err(LockError::Io(error)) => return stopped(&error),
         };
 
-        let version_now = || version_timestamp((self.now)());
-        let log_now = || log_timestamp((self.now)());
+        let version_now = || version_timestamp(self.clock.now());
+        let log_now = || log_timestamp(&*self.clock, self.clock.now());
         let copier = FileCopier::new(
             &*self.system,
             medium,
@@ -201,7 +206,7 @@ impl Backup {
         // The hostname is for display only, so this must not change the verdict. If the medium
         // has a problem, the next step finds out, and the next run tries again.
         if config.note_hostname(&self.this.computer_id, &self.hostname) {
-            let _ = save(medium, &self.root, self.format, &config);
+            let _ = save(medium, &*self.clock, &self.root, self.format, &config);
         }
 
         let mut pass = Pass {
@@ -226,11 +231,11 @@ impl Backup {
             && matches!(outcome.verdict(), Verdict::AllGood | Verdict::Skipped)
         {
             let noted = Noted {
-                finished: (self.now)(),
+                finished: self.clock.now(),
                 run_check_days: plan.run_check_days,
             };
             // Only a reminder depends on it, so a backup isn't spoilt when it can't be noted.
-            let _ = reminder::note(&*self.system, state_file, noted);
+            let _ = reminder::note(&*self.system, &*self.clock, state_file, noted);
         }
         Ended::Finished(outcome)
     }

@@ -2,8 +2,9 @@ use std::time::SystemTime;
 
 use super::testing::{english, german};
 use super::*;
-use crate::fs::RealFs;
 use crate::fs::fake::FakeFs;
+use crate::platform::RealFs;
+use crate::ports::fake::FakeLocations;
 
 const ENGLISH_FILE: &str = include_str!("../../../../languages/en.toml");
 const FOLDER: &str = "/usr/share/babawus/languages";
@@ -42,9 +43,9 @@ fn codes(loaded: &Loaded) -> Vec<&'static str> {
 
 #[test]
 fn every_file_in_the_source_tree_is_complete_and_offered_without_problems() {
-    let loaded = Languages::load(&RealFs, &folder()).unwrap();
+    let loaded = Languages::load(&RealFs, &folder(&FakeLocations::default())).unwrap();
 
-    let files = RealFs.read_dir(&folder()).unwrap();
+    let files = RealFs.read_dir(&folder(&FakeLocations::default())).unwrap();
     let toml_files = files
         .iter()
         .filter(|name| name.to_string_lossy().ends_with(".toml"));

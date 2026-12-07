@@ -5,11 +5,13 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, SystemTime};
 
 use super::*;
+use crate::fs::Metadata;
 use crate::fs::WriteFile;
 use crate::fs::fake::FakeFs;
-use crate::fs::{Metadata, RealFs};
 use crate::log::new_run_id;
-use crate::platform::{BOOT_ID_FILE, OWN_PROGRAM_FILE, program_file};
+use crate::platform::System;
+use crate::ports::fake::FakeLocks;
+use crate::ports::fake::RANDOMNESS;
 
 const COMPUTER: &str = "0123456789abcdef0123456789abcdef";
 const OTHER_COMPUTER: &str = "fedcba9876543210fedcba9876543210";
@@ -42,7 +44,7 @@ fn this() -> ThisProcess {
 
 fn holder(process_id: u32) -> Holder {
     Holder {
-        run_id: new_run_id(),
+        run_id: new_run_id(&RANDOMNESS),
         account: "userb@mint".to_owned(),
         computer_id: COMPUTER.to_owned(),
         boot_id: BOOT.to_owned(),
@@ -53,27 +55,25 @@ fn holder(process_id: u32) -> Holder {
 struct Setup {
     root: PathBuf,
     medium: FakeFs,
-    system: FakeFs,
+    locks: FakeLocks,
 }
 
 impl Setup {
     fn new() -> Self {
         let medium = FakeFs::new();
         medium.add_file(root().join(".babawus/file"), b"", SystemTime::UNIX_EPOCH);
-        let system = FakeFs::new();
-        let name = program_file;
-        let line = format!("{PROGRAM}\n");
-        system.add_file(name(OTHER_PROCESS), line.as_bytes(), SystemTime::UNIX_EPOCH);
-        system.add_file(name(REUSED_PROCESS), b"firefox\n", SystemTime::UNIX_EPOCH);
+        let locks = FakeLocks::default();
+        locks.run(OTHER_PROCESS, PROGRAM);
+        locks.run(REUSED_PROCESS, "firefox");
         Self {
             root: root(),
             medium,
-            system,
+            locks,
         }
     }
 
     fn take(&self) -> Result<MediumLock<'_>, LockError> {
-        self.take_as(&new_run_id())
+        self.take_as(&new_run_id(&RANDOMNESS))
     }
 
     fn take_as(&self, run_id: &str) -> Result<MediumLock<'_>, LockError> {
@@ -81,7 +81,7 @@ impl Setup {
             &self.medium,
             &self.root,
             Format::Ext4,
-            &self.system,
+            &self.locks,
             &this(),
             run_id,
             ACCOUNT,
@@ -106,7 +106,7 @@ impl Setup {
     }
 
     fn live(&self) -> Option<Holder> {
-        live_holder(&self.medium, &self.root, &self.system, &this()).unwrap()
+        live_holder(&self.medium, &self.root, &self.locks, &this()).unwrap()
     }
 }
 
@@ -145,9 +145,9 @@ fn the_lock_works_on_exfat_which_has_no_permissions() {
         &medium,
         &setup.root,
         Format::ExFat,
-        &setup.system,
+        &setup.locks,
         &this(),
-        &new_run_id(),
+        &new_run_id(&RANDOMNESS),
         ACCOUNT,
     );
 
@@ -317,7 +317,7 @@ fn an_interrupted_take_never_leaves_the_medium_locked() {
 fn a_lock_that_could_not_be_written_is_not_left_behind() {
     let setup = Setup::new();
     setup.medium.set_capacity(0);
-    let run_id = new_run_id();
+    let run_id = new_run_id(&RANDOMNESS);
 
     assert!(matches!(setup.take_as(&run_id), Err(LockError::Io(_))));
 
@@ -406,6 +406,10 @@ impl FileSystem for Rival {
     fn sync_medium(&self, path: &Path) -> io::Result<()> {
         self.fake.sync_medium(path)
     }
+
+    fn is_medium_gone(&self, error: &io::Error) -> bool {
+        self.fake.is_medium_gone(error)
+    }
 }
 
 fn take_against(rival: &Rival, setup: &Setup, run_id: &str) -> LockError {
@@ -413,7 +417,7 @@ fn take_against(rival: &Rival, setup: &Setup, run_id: &str) -> LockError {
         rival,
         &setup.root,
         Format::Ext4,
-        &setup.system,
+        &setup.locks,
         &this(),
         run_id,
         ACCOUNT,
@@ -433,7 +437,7 @@ fn a_lock_replaced_right_after_writing_it_is_not_ours() {
         fake: setup.medium.clone(),
         replacement: Some(text.clone().into_bytes()),
     };
-    let run_id = new_run_id();
+    let run_id = new_run_id(&RANDOMNESS);
 
     let error = take_against(&rival, &setup, &run_id);
 
@@ -450,7 +454,7 @@ fn a_lock_removed_right_after_writing_it_is_not_ours() {
         fake: setup.medium.clone(),
         replacement: None,
     };
-    let run_id = new_run_id();
+    let run_id = new_run_id(&RANDOMNESS);
 
     let error = take_against(&rival, &setup, &run_id);
 
@@ -466,7 +470,7 @@ fn a_lock_half_written_by_a_rival_is_not_ours() {
         replacement: Some(Vec::new()),
     };
 
-    let error = take_against(&rival, &setup, &new_run_id());
+    let error = take_against(&rival, &setup, &new_run_id(&RANDOMNESS));
 
     assert!(matches!(error, LockError::Held(None)));
     assert!(setup.has_lock_file());
@@ -484,13 +488,14 @@ fn a_lock_that_cannot_be_read_is_reported() {
 }
 
 #[test]
-fn this_process_is_read_without_line_endings() {
-    let system = FakeFs::new();
-    let line = format!("{BOOT}\n");
-    system.add_file(BOOT_ID_FILE, line.as_bytes(), SystemTime::UNIX_EPOCH);
-    system.add_file(OWN_PROGRAM_FILE, b"babawus\n", SystemTime::UNIX_EPOCH);
+fn this_process_is_read_from_the_locks_port() {
+    let locks = FakeLocks {
+        boot_id: BOOT.to_owned(),
+        own_program: "babawus".to_owned(),
+        ..FakeLocks::default()
+    };
 
-    let this = ThisProcess::read(&system, COMPUTER).unwrap();
+    let this = ThisProcess::read(&locks, COMPUTER).unwrap();
 
     assert_eq!(this.computer_id, COMPUTER);
     assert_eq!(this.boot_id, BOOT);
@@ -533,7 +538,7 @@ fn start_copy_of_this_program() -> Child {
 
 #[test]
 fn real_processes_are_told_apart() {
-    let this = ThisProcess::read(&RealFs, COMPUTER).unwrap();
+    let this = ThisProcess::read(&System, COMPUTER).unwrap();
     assert_eq!(this.boot_id.len(), BOOT.len());
     let medium = FakeFs::new();
     medium.add_file(root().join(".babawus/file"), b"", SystemTime::UNIX_EPOCH);
@@ -547,7 +552,7 @@ fn real_processes_are_told_apart() {
             toml::to_string(&holder).unwrap().as_bytes(),
             SystemTime::UNIX_EPOCH,
         );
-        live_holder(&medium, &root(), &RealFs, &this)
+        live_holder(&medium, &root(), &System, &this)
             .unwrap()
             .is_some()
     };

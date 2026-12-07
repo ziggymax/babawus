@@ -101,10 +101,11 @@ mod tests {
     use std::time::SystemTime;
 
     use super::*;
-    use crate::fs::RealFs;
     use crate::fs::fake::FakeFs;
     use crate::language::testing;
     use crate::log::new_run_id;
+    use crate::platform::RealFs;
+    use crate::ports::fake::RANDOMNESS;
 
     fn chosen(code: &str) -> Settings {
         Settings {
@@ -309,7 +310,8 @@ mod tests {
 
     #[test]
     fn saving_works_on_a_real_file_system() {
-        let folder = std::env::temp_dir().join(format!("babawus-settings-{}", new_run_id()));
+        let folder =
+            std::env::temp_dir().join(format!("babawus-settings-{}", new_run_id(&RANDOMNESS)));
         let path = folder.join("deep/er/babawus/settings.toml");
 
         german().save(&RealFs, &path).unwrap();

@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::fs::FileSystem;
 use crate::medium::{FILE_MODE, LOCK_FILE, read_file, set_mode};
-use crate::platform;
+use crate::ports::Locks;
 use crate::versions::Format;
 
 /// The runs of this process that hold a lock. A lock with this process's ID and any other run ID
@@ -39,30 +39,32 @@ pub struct ThisProcess {
 }
 
 impl ThisProcess {
-    /// Reads the details from `system`, which is the computer's own file system.
-    pub fn read(system: &dyn FileSystem, computer_id: &str) -> io::Result<Self> {
+    /// Reads the details from `locks`.
+    pub fn read(locks: &dyn Locks, computer_id: &str) -> io::Result<Self> {
         Ok(Self {
             computer_id: computer_id.to_owned(),
-            boot_id: platform::boot_id(system)?,
+            boot_id: locks.boot_id()?,
             process_id: std::process::id(),
-            program: platform::own_program(system)?,
+            program: locks.own_program()?,
         })
     }
 
-    fn is_live(&self, system: &dyn FileSystem, holder: &Holder) -> bool {
+    fn is_live(&self, locks: &dyn Locks, holder: &Holder) -> bool {
         holder.computer_id == self.computer_id
             && holder.boot_id == self.boot_id
             && if holder.process_id == self.process_id {
                 held_runs().contains(&holder.run_id)
             } else {
-                self.runs_this_program(system, holder.process_id)
+                self.runs_this_program(locks, holder.process_id)
             }
     }
 
     /// Whether `process_id` is a running process of this program. Without a readable name, it
     /// has ended.
-    fn runs_this_program(&self, system: &dyn FileSystem, process_id: u32) -> bool {
-        platform::program_of(system, process_id).is_ok_and(|program| program == self.program)
+    fn runs_this_program(&self, locks: &dyn Locks, process_id: u32) -> bool {
+        locks
+            .program_of(process_id)
+            .is_ok_and(|program| program == self.program)
     }
 }
 
@@ -106,11 +108,11 @@ fn read_holder(medium: &dyn FileSystem, root: &Path) -> io::Result<Option<Holder
 pub fn live_holder(
     medium: &dyn FileSystem,
     root: &Path,
-    system: &dyn FileSystem,
+    locks: &dyn Locks,
     this: &ThisProcess,
 ) -> io::Result<Option<Holder>> {
     let holder = read_holder(medium, root)?;
-    Ok(holder.filter(|holder| this.is_live(system, holder)))
+    Ok(holder.filter(|holder| this.is_live(locks, holder)))
 }
 
 /// The lock on a medium, held until this is dropped.
@@ -121,18 +123,18 @@ pub struct MediumLock<'a> {
 }
 
 impl<'a> MediumLock<'a> {
-    /// Takes the medium's lock, and removes a lock that isn't live. `system` is the computer's
-    /// own file system.
+    /// Takes the medium's lock, and removes a lock that isn't live. `locks` tells whether a
+    /// lock is live.
     pub fn take(
         medium: &'a dyn FileSystem,
         root: &'a Path,
         format: Format,
-        system: &dyn FileSystem,
+        locks: &dyn Locks,
         this: &ThisProcess,
         run_id: &str,
         account: &str,
     ) -> Result<Self, LockError> {
-        if let Some(holder) = live_holder(medium, root, system, this)? {
+        if let Some(holder) = live_holder(medium, root, locks, this)? {
             return Err(LockError::Held(Some(holder)));
         }
         let path = root.join(LOCK_FILE);

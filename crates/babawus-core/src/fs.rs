@@ -1,7 +1,7 @@
 //! The small file system interface that all logic runs against.
 //!
-//! [`RealFs`] is the real thing. [`fake::FakeFs`] keeps everything in memory and can inject
-//! faults. `tests/fs_contract.rs` runs the same tests against both, and on real exFAT and Ext4,
+//! This is the Files port. The platform layer has the real thing, `RealFs`. [`fake::FakeFs`]
+//! keeps everything in memory and can inject faults. `tests/fs_contract.rs` runs the same tests against both, and on real exFAT and Ext4,
 //! so that the fake can't drift away from how real file systems behave.
 
 use std::ffi::OsString;
@@ -10,9 +10,6 @@ use std::path::Path;
 use std::time::SystemTime;
 
 pub mod fake;
-mod real;
-
-pub use real::RealFs;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FileKind {
@@ -64,6 +61,10 @@ pub trait FileSystem: Send + Sync {
     /// Flushes everything on the file system that holds `path`, including renames and folder
     /// changes, which flushing a file does not cover.
     fn sync_medium(&self, path: &Path) -> io::Result<()>;
+
+    /// Whether `error`, from this file system, says that its medium has gone, for example
+    /// because it was pulled out.
+    fn is_medium_gone(&self, error: &io::Error) -> bool;
 }
 
 /// A file that is open for writing.

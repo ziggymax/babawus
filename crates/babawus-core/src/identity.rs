@@ -6,8 +6,7 @@ use std::io;
 
 use sha2::{Digest, Sha256};
 
-use crate::fs::FileSystem;
-use crate::platform;
+use crate::ports::Identity;
 
 /// The message of the HMAC. This must never change, because that would disconnect every computer
 /// from every medium.
@@ -64,17 +63,14 @@ pub fn computer_id(machine_id: &str) -> Option<String> {
 
 /// The ID of this computer, or `None` if it has no machine ID. `system` is the computer's own
 /// file system.
-pub fn this_computer_id(system: &dyn FileSystem) -> io::Result<Option<String>> {
-    Ok(computer_id(&platform::machine_id(system)?))
+pub fn this_computer_id(identity: &dyn Identity) -> io::Result<Option<String>> {
+    Ok(computer_id(&identity.machine_id()?))
 }
 
 #[cfg(test)]
 mod tests {
-    use std::time::SystemTime;
-
     use super::*;
-    use crate::fs::fake::FakeFs;
-    use crate::platform::MACHINE_ID_FILE;
+    use crate::ports::fake::FakeIdentity;
 
     const MACHINE_ID: &str = "0123456789abcdef0123456789abcdef";
     /// Worked out separately, with Python's `hmac` module. This value must never change.
@@ -140,19 +136,22 @@ mod tests {
 
     #[test]
     fn the_id_of_this_computer_comes_from_the_machine_id_file() {
-        let fs = FakeFs::new();
-        let contents = format!("{MACHINE_ID}\n");
-        fs.add_file(MACHINE_ID_FILE, contents.as_bytes(), SystemTime::UNIX_EPOCH);
+        let identity = FakeIdentity {
+            machine_id: Some(format!("{MACHINE_ID}\n")),
+            ..FakeIdentity::default()
+        };
 
-        assert_eq!(this_computer_id(&fs).unwrap().unwrap(), COMPUTER_ID);
+        assert_eq!(this_computer_id(&identity).unwrap().unwrap(), COMPUTER_ID);
     }
 
     #[test]
     fn a_machine_id_file_with_junk_gives_no_id() {
-        let fs = FakeFs::new();
-        fs.add_file(MACHINE_ID_FILE, b"\xff\xfe", SystemTime::UNIX_EPOCH);
+        let identity = FakeIdentity {
+            machine_id: Some(String::from_utf8_lossy(b"\xff\xfe").into_owned()),
+            ..FakeIdentity::default()
+        };
 
-        assert_eq!(this_computer_id(&fs).unwrap(), None);
+        assert_eq!(this_computer_id(&identity).unwrap(), None);
     }
 
     #[test]
