@@ -80,8 +80,8 @@ install_package() {
     image=$(distribution_image "$name")
     case $file in
         *.deb)
-            install='/setup/apt-setup.sh && apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /packages/*.deb > /dev/null'
-            validator='DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends appstream > /dev/null'
+            install='/setup/apt-setup.sh && apt-retry update -qq && DEBIAN_FRONTEND=noninteractive apt-retry install -y -qq /packages/*.deb > /dev/null'
+            validator='DEBIAN_FRONTEND=noninteractive apt-retry install -y -qq --no-install-recommends appstream > /dev/null'
             query='dpkg -L babawus | while read -r f; do [ -d "$f" ] || echo "$f"; done'
             ;;
         *.rpm)
