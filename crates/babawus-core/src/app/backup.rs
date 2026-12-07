@@ -11,7 +11,7 @@ use crate::run::{Backup, Ended, Message, RunningBackup};
 use crate::verdict_screen::{Context, VerdictShown, verdict_screen};
 
 use super::start::ready;
-use super::{App, Asking, Effect, Showing};
+use super::{App, Asking, Showing};
 
 /// A backup, from starting it until the user goes back to the start screen.
 pub(super) struct BackupState {
@@ -129,7 +129,7 @@ impl App {
             // A question whether to stop has no answer to wait for any more.
             self.drop_questions(|asking| matches!(asking, Asking::StopBackup { .. }));
             if close {
-                self.effects.push(Effect::Close);
+                self.close_now();
             }
         }
         changed

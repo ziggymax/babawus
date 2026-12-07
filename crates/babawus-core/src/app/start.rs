@@ -27,9 +27,6 @@ pub(super) struct Start {
     unlisted: Option<Unlisted>,
     pub(super) notice: Option<Notice>,
     ejecting: Option<Ejecting>,
-    /// The media that files are being restored from, by name. "Start backup" is greyed out for
-    /// them (issue 161).
-    restoring: HashSet<String>,
     checking: Option<Job<Vec<(Medium, Checked)>>>,
 }
 
@@ -141,11 +138,12 @@ impl App {
         // The log and Restore windows of a stick that has gone close (issues 135, 161).
         let gone: Vec<String> = before.difference(&now).cloned().collect();
         if !gone.is_empty() {
-            self.effects.push(Effect::Gone(gone));
+            self.effects.push(Effect::Gone(gone.clone()));
         }
         let to_check: Vec<Medium> = media.iter().map(|(medium, _)| medium.clone()).collect();
         start.media = media;
         start.unprepared = start_screen::unprepared(&snapshot);
+        self.close_restores(&gone);
         self.reselect();
         self.update_format_target();
 
@@ -283,12 +281,7 @@ impl App {
         let name = medium.volume.object_path.clone();
         let label = medium.volume.label.clone();
         match viewer.backup_folder(&*self.ports.files, &medium.root) {
-            Some(folder) => self.effects.push(Effect::OpenRestore {
-                name,
-                label,
-                folder,
-                format,
-            }),
+            Some(folder) => self.open_restore_window(name, label, folder, format),
             None => {
                 self.start.notice = Some(Notice {
                     text: Text::RestoreCantRead,
@@ -296,18 +289,6 @@ impl App {
                 });
             }
         }
-    }
-
-    pub(super) fn set_restoring(&mut self, name: String, busy: bool) {
-        if busy {
-            self.start.restoring.insert(name);
-        } else {
-            self.start.restoring.remove(&name);
-        }
-    }
-
-    pub(super) fn restoring_from(&self, name: &str) -> bool {
-        self.start.restoring.contains(name)
     }
 
     /// The Eject button of the row named `name`: a medium, or the drive of a stick that can't

@@ -14,6 +14,7 @@ use crate::ports::fake::{
     FakeClock, FakeIdentity, FakeLocations, FakeLocks, FakeRandomness, FakeSticks, UTC,
 };
 use crate::ports::{EjectError, Ejected, Locations};
+use crate::restore::Item;
 
 const ROOT: &str = "/media/usera/BACKUP-A";
 const STICK: &str = "/org/freedesktop/UDisks2/drives/Kingston";
@@ -202,12 +203,14 @@ fn a_set_up_stick_is_checked_selected_and_offers_start_backup() {
 #[test]
 fn start_backup_is_greyed_out_while_files_are_restored_from_the_stick() {
     let mut test = Test::ready();
+    // The restore waits for the question about the letter already there.
+    let view = open_restore(&mut test, &[("Documents/letter.txt", b"Old")]);
+    let documents = backed_up(&test, &view.home, "Documents");
+    restore(&mut test, RestoreIntent::Toggle(documents));
+    restore(&mut test, RestoreIntent::Restore);
+    restore_wait(&mut test, |view| view.question.is_some());
 
-    let view = test.intent(Intent::Restoring {
-        name: VOLUME.to_owned(),
-        busy: true,
-    });
-
+    let view = test.app.view();
     let start = start_view(&view);
     let start_backup = start.rows[0].start_backup.as_ref().unwrap();
     assert!(!start_backup.enabled);
@@ -395,27 +398,188 @@ fn show_in_log_asks_the_gui_to_open_the_log_window() {
     );
 }
 
-#[test]
-fn restore_asks_the_gui_to_open_the_restore_window_on_the_users_backup() {
-    let mut test = Test::ready();
+/// The user's backup on the plugged-in stick.
+const BACKED_UP: &str = "/media/usera/BACKUP-A/backup/mint/usera";
 
+/// Opens the Restore window of the plugged-in stick, on whose backup `files` are, and waits
+/// for its count.
+fn open_restore(test: &mut Test, files: &[(&str, &[u8])]) -> RestoreView {
+    for (relative, contents) in files {
+        test.files.add_file(
+            Path::new(BACKED_UP).join(relative),
+            contents,
+            SystemTime::UNIX_EPOCH,
+        );
+    }
     test.app.intent(Intent::Act(Action::Restore));
+    assert_eq!(
+        test.app.take_effects(),
+        vec![Effect::OpenRestore(VOLUME.to_owned())]
+    );
+    restore_wait(test, |view| !view.counting)
+}
 
-    let effects = test.app.take_effects();
-    let [
-        Effect::OpenRestore {
-            name,
-            label,
-            folder,
-            format,
-        },
-    ] = effects.as_slice()
-    else {
-        panic!("{effects:?}")
-    };
-    assert_eq!((name.as_str(), label.as_str()), (VOLUME, "BACKUP-A"));
-    assert!(folder.starts_with(ROOT));
-    assert_eq!(*format, Format::ExFat);
+/// Polls until `done` holds for the Restore window's view.
+fn restore_wait(test: &mut Test, done: impl Fn(&RestoreView) -> bool) -> RestoreView {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        test.app.poll();
+        let view = test.app.restore_view(VOLUME).expect("the window is open");
+        if done(&view) {
+            return view;
+        }
+        assert!(Instant::now() < deadline, "still {view:#?}");
+        thread::sleep(Duration::from_millis(2));
+    }
+}
+
+fn restore(test: &mut Test, intent: RestoreIntent) {
+    test.app.intent(Intent::Restore {
+        name: VOLUME.to_owned(),
+        intent,
+    });
+}
+
+/// What the file at `path` holds.
+fn contents(files: &FakeFs, path: &str) -> Vec<u8> {
+    let mut contents = Vec::new();
+    std::io::Read::read_to_end(&mut files.open(Path::new(path)).unwrap(), &mut contents).unwrap();
+    contents
+}
+
+/// The item `name` in the folder `parent` of the backup.
+fn backed_up(test: &Test, parent: &Item, name: &str) -> Item {
+    let children = test.app.restore_children(VOLUME, parent);
+    children
+        .iter()
+        .find(|item| item.name == name)
+        .unwrap_or_else(|| panic!("{children:#?}"))
+        .clone()
+}
+
+#[test]
+fn restore_opens_a_restore_window_on_the_users_backup() {
+    let mut test = Test::ready();
+    let view = open_restore(&mut test, &[("Documents/note.txt", b"Hi")]);
+    assert!(view.title.contains("BACKUP-A"), "{}", view.title);
+    assert!(!view.restore_enabled);
+    assert_eq!(view.restore_tooltip, Text::RestoreNothingTicked.get(en()));
+    assert_eq!(view.folder_note, Text::RestoreFolderSuggested.get(en()));
+    assert!(!view.into_folder_chosen);
+
+    // Opening it again only brings it to the front.
+    test.app.intent(Intent::Act(Action::Restore));
+    assert_eq!(
+        test.app.take_effects(),
+        vec![Effect::OpenRestore(VOLUME.to_owned())]
+    );
+}
+
+#[test]
+fn a_ticked_file_is_restored_back_in_place() {
+    let mut test = Test::ready();
+    let view = open_restore(&mut test, &[("Documents/note.txt", b"Hi")]);
+    let documents = backed_up(&test, &view.home, "Documents");
+    let note = backed_up(&test, &documents, "note.txt");
+    restore(&mut test, RestoreIntent::Select(Some(note.clone())));
+    restore(&mut test, RestoreIntent::Toggle(note.clone()));
+    assert!(test.app.restore_row(VOLUME, &note).unwrap().ticked);
+    let view = restore_wait(&mut test, |view| !view.counting);
+    assert!(view.restore_enabled);
+    assert_eq!(view.versions.len(), 1);
+    assert!(view.versions[0].active);
+
+    restore(&mut test, RestoreIntent::Restore);
+    assert!(test.app.restore_view(VOLUME).unwrap().busy);
+    let view = restore_wait(&mut test, |view| !view.busy);
+
+    assert_eq!(
+        contents(&test.files, "/home/usera/Documents/note.txt"),
+        b"Hi"
+    );
+    assert!(view.open_folder.is_some(), "{view:#?}");
+    assert!(view.versions.is_empty());
+    assert!(!test.app.restore_row(VOLUME, &note).unwrap().ticked);
+    restore(&mut test, RestoreIntent::OpenFolder);
+    assert_eq!(
+        test.app.take_effects(),
+        vec![Effect::OpenFolder(PathBuf::from("/home/usera"))]
+    );
+}
+
+#[test]
+fn a_file_already_there_is_asked_about_once() {
+    let mut test = Test::ready();
+    let view = open_restore(&mut test, &[("Documents/letter.txt", b"Old")]);
+    let documents = backed_up(&test, &view.home, "Documents");
+    restore(&mut test, RestoreIntent::Toggle(documents));
+    restore(&mut test, RestoreIntent::Restore);
+    let view = restore_wait(&mut test, |view| view.question.is_some());
+    let question = view.question.unwrap();
+    assert_eq!(question.buttons[2], Text::RestoreSkip.get(en()));
+    assert_eq!((question.cancel, question.default), (3, 1));
+
+    restore(&mut test, RestoreIntent::Answer(Some(2)));
+    restore_wait(&mut test, |view| !view.busy);
+    assert_eq!(
+        contents(&test.files, "/home/usera/Documents/letter.txt"),
+        b"Dear"
+    );
+}
+
+#[test]
+fn a_folder_on_the_stick_is_refused() {
+    let mut test = Test::ready();
+    open_restore(&mut test, &[]);
+    restore(&mut test, RestoreIntent::FolderChosen(PathBuf::from(ROOT)));
+    let view = test.app.restore_view(VOLUME).unwrap();
+    assert_eq!(view.result.as_deref(), Some(Text::RestoreOnStick.get(en())));
+    assert!(!view.into_folder_chosen);
+
+    restore(
+        &mut test,
+        RestoreIntent::FolderChosen(PathBuf::from("/home/usera/Old")),
+    );
+    let view = test.app.restore_view(VOLUME).unwrap();
+    assert!(view.into_folder_chosen);
+    assert_eq!(view.folder, "/home/usera/Old");
+    assert_eq!(view.folder_note, Text::RestoreFolderChosen.get(en()));
+}
+
+#[test]
+fn the_restore_window_closes_when_asked_or_when_its_stick_goes() {
+    let mut test = Test::ready();
+    open_restore(&mut test, &[]);
+    restore(&mut test, RestoreIntent::Close);
+    assert_eq!(
+        test.app.take_effects(),
+        vec![Effect::CloseRestore(VOLUME.to_owned())]
+    );
+    assert!(test.app.restore_view(VOLUME).is_none());
+
+    open_restore(&mut test, &[]);
+    test.sticks.set(Snapshot::default());
+    test.wait_for(|_| true);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while test.app.restore_view(VOLUME).is_some() {
+        assert!(Instant::now() < deadline);
+        test.app.poll();
+        thread::sleep(Duration::from_millis(2));
+    }
+    assert!(
+        test.app
+            .take_effects()
+            .contains(&Effect::Gone(vec![VOLUME.to_owned()]))
+    );
+}
+
+#[test]
+fn the_restore_windows_close_with_babawus() {
+    let mut test = Test::ready();
+    open_restore(&mut test, &[]);
+    test.app.intent(Intent::Close);
+    assert_eq!(test.app.take_effects(), vec![Effect::Close]);
+    assert!(test.app.restore_view(VOLUME).is_none());
 }
 
 /// The format view for the plugged-in stick, with Advanced on.

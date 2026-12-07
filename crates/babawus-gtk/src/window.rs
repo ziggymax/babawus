@@ -11,13 +11,14 @@ use std::time::Duration;
 
 use babawus_core::app::{
     App, BackupView, ChooseEvent, DetailsView, Effect, FormatView, InfoView, Intent, MenuView,
-    Question, Screen, SetupView, StartView,
+    Question, RestoreIntent, RestoreRow, Screen, SetupView, StartView,
 };
 use babawus_core::choose_screen::{Entry, Row};
 use babawus_core::debug::Debug;
 use babawus_core::fs::FileSystem;
 use babawus_core::language::{Language, Languages};
 use babawus_core::ports::Ports;
+use babawus_core::restore::Item;
 use babawus_core::settings::Settings;
 use babawus_core::start_screen::{self, Action};
 use babawus_core::text::{self, Text};
@@ -36,7 +37,7 @@ use crate::help_window::HelpWindow;
 use crate::icons;
 use crate::info_page::InfoPage;
 use crate::log_window::LogWindow;
-use crate::restore_window::RestoreWindow;
+use crate::restore_window::{RestoreHost, RestoreWindow};
 use crate::setup_page::{Instead, SetupPage};
 
 const MARGIN: i32 = 24;
@@ -146,10 +147,9 @@ struct DetailsWidgets {
 
 struct Window {
     window: ApplicationWindow,
-    /// For the log and Restore windows.
+    /// For the log windows.
     ports: Arc<Ports>,
     app: RefCell<App>,
-    username: String,
     /// The start screen, the backup screen, and the others.
     screens: Stack,
     backup_page: BackupPage,
@@ -268,7 +268,6 @@ pub fn show(app: &Application, ports: Arc<Ports>) {
         window,
         ports,
         app: RefCell::new(model),
-        username,
         screens,
         backup_page,
         info_page,
@@ -542,12 +541,19 @@ impl Window {
                     root,
                     run_id,
                 } => self.open_log(name, &label, root, &run_id),
-                Effect::OpenRestore {
-                    name,
-                    label,
-                    folder,
-                    format,
-                } => self.open_restore(name, &label, folder, format),
+                Effect::OpenRestore(name) => self.open_restore(name),
+                Effect::CloseRestore(name) => {
+                    let restore_window = self.restore_windows.borrow_mut().remove(&name);
+                    if let Some(restore_window) = restore_window {
+                        restore_window.close();
+                    }
+                }
+                Effect::OpenFolder(folder) => {
+                    let uri = gio::File::for_path(folder).uri();
+                    // The file manager not opening changes nothing about the restore.
+                    let _ =
+                        gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>);
+                }
                 Effect::Gone(names) => self.close_windows_of(&names),
                 Effect::Close => {
                     self.closing.set(true);
@@ -571,6 +577,7 @@ impl Window {
         }
         self.draw_menu(&view.menu);
         self.draw_screen(&view.screen, view.language);
+        self.draw_restore_windows();
         self.drawing.set(false);
         self.draw_question(view.question.as_ref());
     }
@@ -589,11 +596,6 @@ impl Window {
         self.format_page.set_texts(language);
         if let Some(help_window) = self.help_window.borrow().clone() {
             help_window.set_language(language);
-        }
-        let restore_windows: Vec<Rc<RestoreWindow>> =
-            self.restore_windows.borrow().values().cloned().collect();
-        for restore_window in restore_windows {
-            restore_window.set_language(language);
         }
     }
 
@@ -952,13 +954,7 @@ impl Window {
 
     /// Opens the Restore window of the medium named `name`, or brings it to the front (issue
     /// 161).
-    fn open_restore(
-        self: &Rc<Self>,
-        name: String,
-        label: &str,
-        folder: std::path::PathBuf,
-        format: Format,
-    ) {
+    fn open_restore(self: &Rc<Self>, name: String) {
         let open = self.restore_windows.borrow().get(&name).cloned();
         if let Some(open) = open {
             open.window.present();
@@ -967,48 +963,30 @@ impl Window {
         let Some(app) = self.window.application() else {
             return;
         };
-        let weak = Rc::downgrade(self);
-        let running = name.clone();
-        let backup_running = std::boxed::Box::new(move || {
-            weak.upgrade()
-                .is_some_and(|window| window.app.borrow().backing_up_to(&running))
-        });
-        let weak = Rc::downgrade(self);
-        let busy_name = name.clone();
-        let on_busy = std::boxed::Box::new(move |busy: bool| {
-            if let Some(window) = weak.upgrade() {
-                window.send(Intent::Restoring {
-                    name: busy_name.clone(),
-                    busy,
-                });
-            }
-        });
-        let language = self.app.borrow().language();
-        let restore_window = RestoreWindow::open(
-            &app,
-            Arc::clone(&self.ports),
-            label,
-            &self.username,
-            folder,
-            format,
-            language,
-            backup_running,
-            on_busy,
-        );
-        let weak = Rc::downgrade(self);
-        let closed = name.clone();
-        // Not on "destroy": this list holds the window, so it would never be destroyed, and opening
-        // it again would show the closed window (T-097). The Restore window's own handler runs
-        // first, and while it keeps the window open to ask "Stop restoring?", this one doesn't run.
-        restore_window.window.connect_close_request(move |_| {
-            if let Some(window) = weak.upgrade() {
-                window.restore_windows.borrow_mut().remove(&closed);
-            }
-            glib::Propagation::Proceed
-        });
+        let host = RestoreHostOf {
+            window: Rc::downgrade(self),
+            name: name.clone(),
+        };
+        let restore_window = RestoreWindow::open(&app, Rc::new(host));
         self.restore_windows
             .borrow_mut()
             .insert(name, restore_window);
+    }
+
+    /// Draws each open Restore window.
+    fn draw_restore_windows(&self) {
+        let open: Vec<(String, Rc<RestoreWindow>)> = self
+            .restore_windows
+            .borrow()
+            .iter()
+            .map(|(name, open)| (name.clone(), Rc::clone(open)))
+            .collect();
+        for (name, restore_window) in open {
+            let view = self.app.borrow().restore_view(&name);
+            if let Some(view) = view {
+                restore_window.draw(&view);
+            }
+        }
     }
 
     /// Closes the log and Restore windows of media that have gone, stopping a restore that is
@@ -1021,14 +999,22 @@ impl Window {
             }
             let restore_window = self.restore_windows.borrow_mut().remove(name);
             if let Some(restore_window) = restore_window {
-                restore_window.stop();
-                restore_window.window.close();
+                restore_window.close();
             }
         }
     }
 
-    /// Closes every log window, and the Help, which close with Babawus.
+    /// Closes every log and Restore window, and the Help, which close with Babawus.
     fn close_log_windows(&self) {
+        let restore_windows: Vec<Rc<RestoreWindow>> = self
+            .restore_windows
+            .borrow_mut()
+            .drain()
+            .map(|(_, open)| open)
+            .collect();
+        for restore_window in restore_windows {
+            restore_window.close();
+        }
         let help_window = self.help_window.borrow_mut().take();
         if let Some(help_window) = help_window {
             help_window.window.close();
@@ -1347,6 +1333,39 @@ impl ChooseHost for Host {
     fn send(&self, event: ChooseEvent) {
         if let Some(window) = self.window() {
             window.send(Intent::Choose(event));
+        }
+    }
+}
+
+/// The way from a Restore window to the main window.
+struct RestoreHostOf {
+    window: std::rc::Weak<Window>,
+    /// The name of the window's medium.
+    name: String,
+}
+
+impl RestoreHost for RestoreHostOf {
+    fn children(&self, item: &Item) -> Vec<Item> {
+        self.window
+            .upgrade()
+            .map(|window| window.app.borrow().restore_children(&self.name, item))
+            .unwrap_or_default()
+    }
+
+    fn row(&self, item: &Item) -> Option<RestoreRow> {
+        self.window
+            .upgrade()?
+            .app
+            .borrow()
+            .restore_row(&self.name, item)
+    }
+
+    fn send(&self, intent: RestoreIntent) {
+        if let Some(window) = self.window.upgrade() {
+            window.send(Intent::Restore {
+                name: self.name.clone(),
+                intent,
+            });
         }
     }
 }

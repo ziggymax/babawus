@@ -8,7 +8,7 @@
 //! is part of the view, and its answer is an intent. The app runs its long work on the core's
 //! worker threads (R-7), and knows no event loop (R-8).
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
@@ -29,6 +29,7 @@ mod backup;
 mod choose;
 mod format;
 mod info;
+mod restore;
 mod setup;
 mod start;
 
@@ -36,12 +37,14 @@ pub use backup::BackupView;
 pub use choose::{ChooseEvent, ChooseView};
 pub use format::FormatView;
 pub use info::InfoView;
+pub use restore::{RestoreIntent, RestoreRow, RestoreView, VersionView};
 pub use setup::{SetupEvent, SetupView};
 pub use start::{DetailsView, RowView, StartBackupView, StartView};
 
 use backup::BackupState;
 use format::FormatState;
 use info::InfoState;
+use restore::RestoreModel;
 use setup::SetupState;
 use start::Start;
 
@@ -97,10 +100,10 @@ pub enum Intent {
     Choose(ChooseEvent),
     /// Done (true) or Cancel (false) in "Choose what to back up…".
     CloseChoose(bool),
-    /// Files are being restored from the medium with this name, or no longer are.
-    Restoring {
+    /// Something done in the Restore window of the medium with this name.
+    Restore {
         name: String,
-        busy: bool,
+        intent: RestoreIntent,
     },
 }
 
@@ -115,14 +118,13 @@ pub enum Effect {
         root: PathBuf,
         run_id: String,
     },
-    /// Opens the Restore window of the medium named `name`, or brings it to the front: the
-    /// user's backup is in `folder`.
-    OpenRestore {
-        name: String,
-        label: String,
-        folder: PathBuf,
-        format: Format,
-    },
+    /// Opens the Restore window of the medium with this name, or brings it to the front. Its
+    /// view is [`App::restore_view`].
+    OpenRestore(String),
+    /// Closes the Restore window of the medium with this name.
+    CloseRestore(String),
+    /// Opens this folder in the file manager.
+    OpenFolder(PathBuf),
     /// The media with these names have gone, so the windows about them close.
     Gone(Vec<String>),
     /// Closes the window, which ends Babawus.
@@ -180,8 +182,10 @@ pub struct Question {
     pub message: String,
     pub detail: Option<String>,
     pub buttons: Vec<String>,
-    /// The button that Esc and closing give, which also has the focus.
+    /// The button that Esc and closing give.
     pub cancel: usize,
+    /// The button that has the focus.
+    pub default: usize,
 }
 
 /// What a question is about, so that its texts can be made in any language.
@@ -259,6 +263,9 @@ pub struct App {
     questions: VecDeque<(u64, Asking)>,
     serial: u64,
     effects: Vec<Effect>,
+    /// The open Restore windows, by the name of their medium: at most one per stick (issue
+    /// 161).
+    restores: HashMap<String, RestoreModel>,
 }
 
 impl App {
@@ -307,6 +314,7 @@ impl App {
             questions: VecDeque::new(),
             serial: 0,
             effects: Vec::new(),
+            restores: HashMap::new(),
         };
         app.reminder = app.read_reminder();
         app.media_changed();
@@ -330,6 +338,7 @@ impl App {
         changed |= self.poll_info();
         changed |= self.poll_format();
         changed |= self.poll_setup();
+        changed |= self.poll_restores();
         changed
     }
 
@@ -362,7 +371,7 @@ impl App {
             Intent::OpenChoose => self.open_choose(),
             Intent::Choose(event) => self.choose_event(event),
             Intent::CloseChoose(done) => self.close_choose(done),
-            Intent::Restoring { name, busy } => self.set_restoring(name, busy),
+            Intent::Restore { name, intent } => self.restore_intent(name, intent),
         }
     }
 
@@ -466,6 +475,9 @@ impl App {
             );
         }
         self.language_changed();
+        for restore in self.restores.values_mut() {
+            restore.language_changed(language);
+        }
     }
 
     /// Advanced is turned on after a warning, and off at once (issue 152).
@@ -543,6 +555,14 @@ impl App {
             self.ask_to_stop(true);
             return;
         }
+        self.close_now();
+    }
+
+    /// Closes the window, which ends Babawus. The Restore windows close with it, stopping a
+    /// restore that is going on.
+    fn close_now(&mut self) {
+        let names: Vec<String> = self.restores.keys().cloned().collect();
+        self.close_restores(&names);
         self.effects.push(Effect::Close);
     }
 
@@ -705,6 +725,7 @@ impl App {
             detail,
             buttons,
             cancel: 0,
+            default: 0,
         }
     }
 }
