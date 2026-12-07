@@ -357,7 +357,13 @@ impl RestoreWindow {
                 return glib::Propagation::Proceed;
             }
             window.shared.send(RestoreIntent::Close);
-            glib::Propagation::Stop
+            // GTK ignores `close()` while it asks whether to close, so a window the app let go
+            // just now closes here.
+            if window.closing.get() {
+                glib::Propagation::Proceed
+            } else {
+                glib::Propagation::Stop
+            }
         });
     }
 

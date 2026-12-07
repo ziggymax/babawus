@@ -413,14 +413,17 @@ impl Window {
             let Some(window) = weak.upgrade() else {
                 return glib::Propagation::Proceed;
             };
-            if window.closing.get() {
-                // The log windows close with Babawus, which would otherwise go on running for
-                // them.
-                window.close_log_windows();
-                return glib::Propagation::Proceed;
+            if !window.closing.get() {
+                window.send(Intent::Close);
             }
-            window.send(Intent::Close);
-            glib::Propagation::Stop
+            // GTK ignores `close()` while it asks whether to close, so the app letting Babawus
+            // close just now is seen here.
+            if !window.closing.get() {
+                return glib::Propagation::Stop;
+            }
+            // The log windows close with Babawus, which would otherwise go on running for them.
+            window.close_log_windows();
+            glib::Propagation::Proceed
         });
         let weak = Rc::downgrade(self);
         self.list.connect_row_selected(move |_, row| {
