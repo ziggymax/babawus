@@ -26,12 +26,14 @@ use crate::time::{ClockTime, local_clock};
 use crate::versions::Format;
 
 mod backup;
+mod choose;
 mod format;
 mod info;
 mod setup;
 mod start;
 
 pub use backup::BackupView;
+pub use choose::{ChooseEvent, ChooseView};
 pub use format::FormatView;
 pub use info::InfoView;
 pub use setup::{SetupEvent, SetupView};
@@ -91,10 +93,10 @@ pub enum Intent {
     StartNewSetup,
     /// "Choose what to back up…", in the setup.
     OpenChoose,
-    /// Done or Cancel in "Choose what to back up…", with the choice made there for Done.
-    CloseChoose(Option<crate::choose_screen::Choice>),
-    /// Whether the choice in "Choose what to back up…" differs from what it was when opened.
-    ChooseChanged(bool),
+    /// Something done in "Choose what to back up…".
+    Choose(ChooseEvent),
+    /// Done (true) or Cancel (false) in "Choose what to back up…".
+    CloseChoose(bool),
     /// Files are being restored from the medium with this name, or no longer are.
     Restoring {
         name: String,
@@ -166,13 +168,8 @@ pub enum Screen {
     Info(InfoView),
     Format(FormatView),
     Setup(SetupView),
-    /// "Choose what to back up…", over the setup: the account, its choice, and the free space
-    /// on the medium. The page keeps the choice while it is open.
-    Choose {
-        user: String,
-        choice: crate::choose_screen::Choice,
-        free: Option<u64>,
-    },
+    /// "Choose what to back up…", over the setup.
+    Choose(ChooseView),
 }
 
 /// A question, or a message with only OK.
@@ -363,8 +360,8 @@ impl App {
             Intent::SaveSetup => self.save_setup(None),
             Intent::StartNewSetup => self.ask(Asking::StartNewSetup),
             Intent::OpenChoose => self.open_choose(),
-            Intent::CloseChoose(choice) => self.close_choose(choice),
-            Intent::ChooseChanged(changed) => self.choose_changed(changed),
+            Intent::Choose(event) => self.choose_event(event),
+            Intent::CloseChoose(done) => self.close_choose(done),
             Intent::Restoring { name, busy } => self.set_restoring(name, busy),
         }
     }

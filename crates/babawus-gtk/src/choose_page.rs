@@ -1,29 +1,19 @@
 //! "Choose what to back up…": a tree of the home folder with a tick box on each row, the name
-//! patterns, and live totals, with Done and Cancel. See issues 82 and 86-89. What each
-//! row shows comes from [`babawus_core::choose_screen`]; this module puts it on the screen and
-//! keeps the choice until the window takes it back.
+//! patterns, and live totals, with Done and Cancel. See issues 82 and 86-89. The choice, and
+//! what each row shows, are the core's ([`babawus_core::app::ChooseView`]); this module puts
+//! them on the screen and passes on what the user does.
 //!
-//! Folders are read when they are opened, on the main thread: one folder is quick to list. The
-//! totals walk everything chosen, so they are counted off the main thread, starting over on
-//! each change.
+//! Folders are read when they are opened, on the main thread: one folder is quick to list.
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::work;
-use babawus_core::choose_screen::{
-    Choice, Entry, children, home_entry, pattern_problem_text, totals_text,
-};
+use babawus_core::app::{ChooseEvent, ChooseView};
+use babawus_core::choose_screen::{Entry, Row};
 use babawus_core::fs::FileKind;
-use babawus_core::language::Language;
-use babawus_core::ports::Ports;
 use babawus_core::start_screen::Mark;
-use babawus_core::text::Text;
-use babawus_core::work::Job;
 use gtk4::prelude::*;
 use gtk4::{
     Align, Box, Button, CheckButton, Entry as TextEntry, Expander, Image, Label, ListItem,
@@ -42,6 +32,16 @@ const TREE_HEIGHT: i32 = 120;
 /// window taller.
 const PATTERNS_HEIGHT: i32 = 160;
 
+/// What the page asks of the window: the tree's rows, as GTK shows them, and where what the
+/// user does goes.
+pub trait ChooseHost {
+    /// What is in the folder `entry`.
+    fn children(&self, entry: &Entry) -> Vec<Entry>;
+    /// How the row for `entry` looks, while the screen is open.
+    fn row(&self, entry: &Entry) -> Option<Row>;
+    fn send(&self, event: ChooseEvent);
+}
+
 /// The widgets of one row of the tree. GTK reuses them for whichever row is in view.
 struct RowWidgets {
     check: CheckButton,
@@ -53,29 +53,19 @@ struct RowWidgets {
 
 /// What the tree's rows need, shared with GTK's callbacks.
 struct Shared {
-    ports: Arc<Ports>,
-    choice: RefCell<Choice>,
-    /// What the choice was when the screen opened, to tell whether it changed.
-    original: RefCell<Choice>,
-    home: PathBuf,
-    show_hidden: Cell<bool>,
-    language: Cell<Language>,
+    host: Rc<dyn ChooseHost>,
     /// Set while rows are filled in, so that their tick boxes' signals are ignored.
     updating: Cell<bool>,
     /// The widgets of each row GTK has made, by its list item.
     rows: RefCell<HashMap<ListItem, Rc<RowWidgets>>>,
-    /// Called after every change, so that the page can count again.
-    changed: RefCell<Option<std::boxed::Box<dyn Fn()>>>,
 }
 
 impl Shared {
     /// Fills in `row` for `entry`.
     fn show_row(&self, row: &RowWidgets, entry: &Entry) {
-        let language = self.language.get();
-        let shown = self
-            .choice
-            .borrow()
-            .row(&*self.ports.files, &self.home, entry, language);
+        let Some(shown) = self.host.row(entry) else {
+            return;
+        };
         self.updating.set(true);
         // The theme draws a tick over the dash if the box is also checked. A click goes by the
         // choice, not by the box, so this changes only how it looks.
@@ -109,10 +99,17 @@ impl Shared {
                 self.show_row(&row, &entry);
             }
         }
-        if let Some(changed) = self.changed.borrow().as_ref() {
-            changed();
-        }
     }
+}
+
+/// What the tree was built for, and the rows shown for, to tell what to show again.
+#[derive(Clone, PartialEq)]
+struct Drawn {
+    home: Entry,
+    show_hidden: bool,
+    revision: u64,
+    patterns: Vec<String>,
+    remove: &'static str,
 }
 
 pub struct ChoosePage {
@@ -138,14 +135,8 @@ pub struct ChoosePage {
     pub done: Button,
     pub cancel: Button,
     shared: Rc<Shared>,
-    /// The account whose choice it is, for the heading.
-    user: RefCell<String>,
-    /// The free space on the medium, if known.
-    free: Cell<Option<u64>>,
-    /// Stops the count that is going on, if any.
-    count_cancel: RefCell<Arc<AtomicBool>>,
-    /// Counts the counts, so that an older one's result is dropped.
-    count_generation: Cell<u64>,
+    /// What is drawn, or `None` while the screen isn't open.
+    drawn: RefCell<Option<Drawn>>,
 }
 
 fn label(class: Option<&str>) -> Label {
@@ -164,7 +155,7 @@ fn column() -> Box {
 }
 
 impl ChoosePage {
-    pub fn new(ports: Arc<Ports>) -> Rc<Self> {
+    pub fn new(host: Rc<dyn ChooseHost>) -> Rc<Self> {
         let title = label(Some("babawus-title"));
         let intro = label(None);
         let hidden_label = label(None);
@@ -274,130 +265,97 @@ impl ChoosePage {
             done,
             cancel,
             shared: Rc::new(Shared {
-                choice: RefCell::new(Choice::default()),
-                original: RefCell::new(Choice::default()),
-                home: ports.locations.home_folder(),
-                ports,
-                show_hidden: Cell::new(false),
-                language: Cell::new(crate::window::languages().english()),
+                host,
                 updating: Cell::new(false),
                 rows: RefCell::new(HashMap::new()),
-                changed: RefCell::new(None),
             }),
-            user: RefCell::new(String::new()),
-            free: Cell::new(None),
-            count_cancel: RefCell::new(Arc::new(AtomicBool::new(false))),
-            count_generation: Cell::new(0),
+            drawn: RefCell::new(None),
         });
         page.connect_signals();
         page
     }
 
     fn connect_signals(self: &Rc<Self>) {
-        let weak = Rc::downgrade(self);
-        *self.shared.changed.borrow_mut() = Some(std::boxed::Box::new(move || {
-            if let Some(page) = weak.upgrade() {
-                page.show_patterns();
-                page.recount();
-            }
-        }));
-        let weak = Rc::downgrade(self);
+        let shared = Rc::downgrade(&self.shared);
         self.hidden.connect_active_notify(move |switch| {
-            let Some(page) = weak.upgrade() else { return };
-            page.shared.show_hidden.set(switch.is_active());
-            page.build_tree();
+            if let Some(shared) = shared.upgrade() {
+                shared
+                    .host
+                    .send(ChooseEvent::ShowHidden(switch.is_active()));
+            }
         });
-        let weak = Rc::downgrade(self);
+        let shared = Rc::downgrade(&self.shared);
+        self.pattern_entry.connect_changed(move |entry| {
+            if let Some(shared) = shared.upgrade() {
+                shared
+                    .host
+                    .send(ChooseEvent::Pattern(entry.text().to_string()));
+            }
+        });
+        let shared = Rc::downgrade(&self.shared);
         let add = move || {
-            let Some(page) = weak.upgrade() else { return };
-            let text = page.pattern_entry.text();
-            let added = page.shared.choice.borrow_mut().add_pattern(&text);
-            match added {
-                Ok(()) => {
-                    page.pattern_entry.set_text("");
-                    page.pattern_problem.set_visible(false);
-                    page.shared.refresh();
-                }
-                Err(problem) => {
-                    let language = page.shared.language.get();
-                    page.pattern_problem
-                        .set_label(pattern_problem_text(problem, language));
-                    page.pattern_problem.set_visible(true);
-                }
+            if let Some(shared) = shared.upgrade() {
+                shared.host.send(ChooseEvent::AddPattern);
             }
         };
         let add = Rc::new(add);
-        // A message about the last pattern tried goes once the field changes.
-        let weak = Rc::downgrade(self);
-        self.pattern_entry.connect_changed(move |_| {
-            if let Some(page) = weak.upgrade() {
-                page.pattern_problem.set_visible(false);
-            }
-        });
         let on_click = add.clone();
         self.pattern_add.connect_clicked(move |_| on_click());
         self.pattern_entry.connect_activate(move |_| add());
     }
 
-    /// Opens the screen for `user`, with what they back up now, and `free` bytes on the medium.
-    pub fn open(
-        self: &Rc<Self>,
-        user: &str,
-        choice: Choice,
-        free: Option<u64>,
-        language: Language,
-    ) {
-        *self.shared.choice.borrow_mut() = choice.clone();
-        *self.shared.original.borrow_mut() = choice;
-        self.free.set(free);
-        self.shared.show_hidden.set(false);
-        self.hidden.set_active(false);
-        self.pattern_entry.set_text("");
-        self.pattern_problem.set_visible(false);
-        self.patterns_section.set_expanded(false);
-        *self.user.borrow_mut() = user.to_owned();
-        self.set_language(language);
+    /// Shows `view`. The tree is built when the screen opens, and again when hidden files are
+    /// shown or the language changes.
+    pub fn draw(&self, view: &ChooseView) {
+        let drawn = Drawn {
+            home: view.home.clone(),
+            show_hidden: view.show_hidden,
+            revision: view.revision,
+            patterns: view.patterns.clone(),
+            remove: view.remove,
+        };
+        let was = self.drawn.replace(Some(drawn.clone()));
+        if was.is_none() {
+            self.patterns_section.set_expanded(false);
+        }
+        self.title.set_label(&view.heading);
+        self.intro.set_label(view.intro);
+        self.hidden_label.set_label(view.show_hidden_label);
+        self.hidden.set_active(view.show_hidden);
+        self.patterns_heading.set_label(view.patterns_heading);
+        self.patterns_detail.set_label(view.patterns_detail);
+        self.pattern_add.set_label(view.add);
+        if self.pattern_entry.text() != view.pattern.as_str() {
+            self.pattern_entry.set_text(&view.pattern);
+        }
+        self.pattern_problem
+            .set_label(view.pattern_problem.unwrap_or_default());
+        self.pattern_problem
+            .set_visible(view.pattern_problem.is_some());
+        self.done.set_label(view.done);
+        self.done.set_tooltip_text(Some(view.done_tooltip));
+        self.cancel.set_label(view.cancel);
+        self.cancel.set_tooltip_text(Some(view.cancel_tooltip));
+        self.counting.set_visible(view.counting);
+        self.totals.set_label(&view.totals);
+        self.warning
+            .set_label(view.too_big.as_deref().unwrap_or_default());
+        self.warning_row.set_visible(view.too_big.is_some());
+
+        let was = was.as_ref();
+        if was.is_none_or(|was| was.home != drawn.home || was.show_hidden != drawn.show_hidden) {
+            self.build_tree(&view.home);
+        } else if was.is_some_and(|was| was.revision != drawn.revision) {
+            self.shared.refresh();
+        }
+        if was.is_none_or(|was| was.patterns != drawn.patterns || was.remove != drawn.remove) {
+            self.show_patterns(&view.patterns, view.remove);
+        }
     }
 
-    /// Sets every text again, for example after the language changed.
-    pub fn set_language(self: &Rc<Self>, language: Language) {
-        self.shared.language.set(language);
-        let user = self.user.borrow().clone();
-        self.title
-            .set_label(&Text::ChooseHeading.fill(language, &[("user", &user)]));
-        self.intro.set_label(Text::ChooseIntro.get(language));
-        self.hidden_label
-            .set_label(Text::ChooseShowHidden.get(language));
-        self.patterns_heading
-            .set_label(Text::ChoosePatternsSection.get(language));
-        self.patterns_detail
-            .set_label(Text::ChoosePatternsDetail.get(language));
-        self.pattern_add
-            .set_label(Text::ChoosePatternAdd.get(language));
-        self.done.set_label(Text::ChooseDone.get(language));
-        self.done
-            .set_tooltip_text(Some(Text::ChooseDoneTooltip.get(language)));
-        self.cancel.set_label(Text::Cancel.get(language));
-        self.cancel
-            .set_tooltip_text(Some(Text::ChooseCancelTooltip.get(language)));
-        self.build_tree();
-        self.show_patterns();
-        self.recount();
-    }
-
-    /// The choice as it stands.
-    pub fn choice(&self) -> Choice {
-        self.shared.choice.borrow().clone()
-    }
-
-    /// Whether the choice differs from what it was when the screen opened.
-    pub fn changed(&self) -> bool {
-        *self.shared.choice.borrow() != *self.shared.original.borrow()
-    }
-
-    /// Stops counting, when the screen is left.
+    /// Lets the tree go, when the screen is left.
     pub fn close(&self) {
-        self.count_cancel.borrow().store(true, Ordering::Relaxed);
+        self.drawn.replace(None);
         self.tree_scroll.set_child(None::<&gtk4::Widget>);
         *self.tree.borrow_mut() = None;
         self.shared.rows.borrow_mut().clear();
@@ -406,12 +364,10 @@ impl ChoosePage {
     /// Builds the tree again from the home folder. The folders that were open stay open, so that
     /// changing the language or showing hidden files doesn't close them; a new tree has the
     /// home folder open.
-    fn build_tree(&self) {
+    fn build_tree(&self, home: &Entry) {
         let open = self.open_folders();
         let root = gio::ListStore::new::<glib::BoxedAnyObject>();
-        root.append(&glib::BoxedAnyObject::new(home_entry(
-            self.shared.language.get(),
-        )));
+        root.append(&glib::BoxedAnyObject::new(home.clone()));
         let shared = Rc::downgrade(&self.shared);
         let tree = TreeListModel::new(root, false, false, move |item| {
             let shared = shared.upgrade()?;
@@ -423,15 +379,7 @@ impl ChoosePage {
                 return None;
             }
             let store = gio::ListStore::new::<glib::BoxedAnyObject>();
-            let listed = children(
-                &*shared.ports.files,
-                &shared.home,
-                &entry.relative,
-                shared.show_hidden.get(),
-                &shared.choice.borrow(),
-            );
-            // A folder that can't be read shows as empty when opened.
-            for child in listed.unwrap_or_default() {
+            for child in shared.host.children(&entry) {
                 store.append(&glib::BoxedAnyObject::new(child));
             }
             Some(store.upcast())
@@ -472,13 +420,11 @@ impl ChoosePage {
                     return;
                 }
                 let entry = row_for_toggle.entry.borrow().clone();
-                if let Some(entry) = entry {
-                    shared
-                        .choice
-                        .borrow_mut()
-                        .toggle(&*shared.ports.files, &shared.home, &entry);
+                match entry {
+                    Some(entry) => shared.host.send(ChooseEvent::Toggle(entry)),
+                    // A click on a row that shows nothing yet changes nothing.
+                    None => shared.refresh(),
                 }
-                shared.refresh();
             });
         });
         let shared = self.shared.clone();
@@ -548,67 +494,30 @@ impl ChoosePage {
     }
 
     /// Lists the name patterns, each with "Remove".
-    fn show_patterns(&self) {
-        let language = self.shared.language.get();
+    fn show_patterns(&self, patterns: &[String], remove: &str) {
         while let Some(child) = self.patterns.first_child() {
             self.patterns.remove(&child);
         }
-        let patterns = self.shared.choice.borrow().exclude_patterns.clone();
         for pattern in patterns {
             let text = label(None);
-            text.set_label(&pattern);
+            text.set_label(pattern);
             text.set_hexpand(true);
-            let remove = Button::with_label(Text::ChoosePatternRemove.get(language));
-            let weak = Rc::downgrade(&self.shared);
-            remove.connect_clicked(move |_| {
-                let Some(shared) = weak.upgrade() else { return };
-                shared.choice.borrow_mut().remove_pattern(&pattern);
-                shared.refresh();
+            let button = Button::with_label(remove);
+            let shared = Rc::downgrade(&self.shared);
+            let pattern = pattern.clone();
+            button.connect_clicked(move |_| {
+                if let Some(shared) = shared.upgrade() {
+                    shared
+                        .host
+                        .send(ChooseEvent::RemovePattern(pattern.clone()));
+                }
             });
             let row = Box::new(Orientation::Horizontal, SPACING);
             row.set_margin_start(SPACING);
             row.append(&text);
-            row.append(&remove);
+            row.append(&button);
             self.patterns.append(&row);
         }
-    }
-
-    /// Counts the totals again off the main thread, stopping a count that is going on.
-    fn recount(self: &Rc<Self>) {
-        self.count_cancel.borrow().store(true, Ordering::Relaxed);
-        let cancel = Arc::new(AtomicBool::new(false));
-        *self.count_cancel.borrow_mut() = cancel.clone();
-        let generation = self.count_generation.get() + 1;
-        self.count_generation.set(generation);
-        self.show_totals(None);
-        let choice = self.choice();
-        let home = self.shared.home.clone();
-        let ports = Arc::clone(&self.shared.ports);
-        let counting = Job::with_cancel(cancel, move |cancel| {
-            choice.count(&*ports.files, &home, cancel)
-        });
-        let weak = Rc::downgrade(self);
-        glib::spawn_future_local(async move {
-            // Cancelled, or failed by panicking, which has been reported already.
-            let Some(Some(counted)) = work::finished(counting).await else {
-                return;
-            };
-            if let Some(page) = weak.upgrade()
-                && page.count_generation.get() == generation
-            {
-                page.show_totals(Some(counted));
-            }
-        });
-    }
-
-    fn show_totals(&self, totals: Option<babawus_core::choose_screen::Totals>) {
-        let language = self.shared.language.get();
-        let (text, too_big) = totals_text(totals, self.free.get(), language);
-        self.counting.set_visible(totals.is_none());
-        self.totals.set_label(&text);
-        self.warning
-            .set_label(too_big.as_deref().unwrap_or_default());
-        self.warning_row.set_visible(too_big.is_some());
     }
 }
 

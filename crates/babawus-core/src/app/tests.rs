@@ -584,18 +584,30 @@ fn leaving_the_setup_with_unsaved_changes_asks_first() {
     assert_eq!(test.app.take_effects(), vec![Effect::Close]);
 }
 
+fn choose_view(view: &View) -> &ChooseView {
+    match &view.screen {
+        Screen::Choose(choose) => choose,
+        _ => panic!("{view:#?}"),
+    }
+}
+
+/// Opens "Choose what to back up…", and waits for the totals.
+fn open_choose(test: &mut Test) -> View {
+    open_setup(test);
+    test.app.intent(Intent::OpenChoose);
+    test.wait_for(|view| !choose_view(view).counting)
+}
+
 #[test]
 fn choose_what_to_back_up_opens_over_the_setup_and_its_choice_waits_for_save() {
     let mut test = Test::ready();
-    open_setup(&mut test);
+    let view = open_choose(&mut test);
+    let choose = choose_view(&view);
+    assert!(choose.heading.contains("usera"), "{}", choose.heading);
 
-    let view = test.intent(Intent::OpenChoose);
-    let Screen::Choose { user, choice, .. } = view.screen else {
-        panic!("{view:#?}")
-    };
-    assert_eq!(user, "usera");
-
-    test.app.intent(Intent::ChooseChanged(true));
+    test.app
+        .intent(Intent::Choose(ChooseEvent::Pattern("*.bak".to_owned())));
+    test.app.intent(Intent::Choose(ChooseEvent::AddPattern));
     test.app.intent(Intent::Back);
     assert_eq!(
         test.question().message,
@@ -603,9 +615,7 @@ fn choose_what_to_back_up_opens_over_the_setup_and_its_choice_waits_for_save() {
     );
     test.app.intent(Intent::Answer(Some(0)));
 
-    let mut changed = choice.clone();
-    changed.exclude_patterns.push("*.tmp".to_owned());
-    let view = test.intent(Intent::CloseChoose(Some(changed)));
+    let view = test.intent(Intent::CloseChoose(true));
     assert!(matches!(
         view.screen,
         Screen::Setup(SetupView::Overview { .. })
@@ -615,6 +625,69 @@ fn choose_what_to_back_up_opens_over_the_setup_and_its_choice_waits_for_save() {
         test.question().message,
         Text::SetupDiscardQuestion.get(en())
     );
+}
+
+#[test]
+fn cancel_in_choose_what_to_back_up_drops_the_choice() {
+    let mut test = Test::ready();
+    open_choose(&mut test);
+    test.app
+        .intent(Intent::Choose(ChooseEvent::Pattern("*.bak".to_owned())));
+    test.app.intent(Intent::Choose(ChooseEvent::AddPattern));
+
+    let view = test.intent(Intent::CloseChoose(false));
+    assert!(matches!(view.screen, Screen::Setup(_)));
+    let view = test.intent(Intent::Back);
+    assert!(view.question.is_none(), "{view:#?}");
+}
+
+#[test]
+fn a_name_pattern_is_checked_and_the_field_emptied_once_added() {
+    let mut test = Test::ready();
+    open_choose(&mut test);
+    let view = test.intent(Intent::Choose(ChooseEvent::Pattern("a/b".to_owned())));
+    assert_eq!(choose_view(&view).pattern, "a/b");
+    let view = test.intent(Intent::Choose(ChooseEvent::AddPattern));
+    assert_eq!(
+        choose_view(&view).pattern_problem,
+        Some(Text::ChoosePatternSlash.get(en()))
+    );
+    let view = test.intent(Intent::Choose(ChooseEvent::Pattern("*.bak".to_owned())));
+    assert_eq!(choose_view(&view).pattern_problem, None);
+
+    let revision = choose_view(&view).revision;
+    let view = test.intent(Intent::Choose(ChooseEvent::AddPattern));
+    let choose = choose_view(&view);
+    assert!(choose.patterns.contains(&"*.bak".to_owned()));
+    assert_eq!(choose.pattern, "");
+    assert!(choose.revision > revision);
+    assert!(choose.counting);
+
+    let view = test.intent(Intent::Choose(ChooseEvent::RemovePattern(
+        "*.bak".to_owned(),
+    )));
+    assert!(!choose_view(&view).patterns.contains(&"*.bak".to_owned()));
+}
+
+#[test]
+fn the_tree_lists_the_home_folder_and_a_click_ticks_a_row() {
+    let mut test = Test::ready();
+    let view = open_choose(&mut test);
+    let home = choose_view(&view).home.clone();
+    let children = test.app.choose_children(&home);
+    let documents = children
+        .iter()
+        .find(|entry| entry.name == "Documents")
+        .unwrap_or_else(|| panic!("{children:#?}"))
+        .clone();
+    assert!(!test.app.choose_row(&documents).unwrap().ticked);
+    assert_eq!(choose_view(&view).totals, Text::ChooseNothing.get(en()));
+
+    let view = test.intent(Intent::Choose(ChooseEvent::Toggle(documents.clone())));
+    assert!(test.app.choose_row(&documents).unwrap().ticked);
+    assert!(choose_view(&view).counting);
+    let view = test.wait_for(|view| !choose_view(view).counting);
+    assert_ne!(choose_view(&view).totals, Text::ChooseNothing.get(en()));
 }
 
 #[test]

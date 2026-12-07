@@ -4,7 +4,6 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::choose_screen::Choice;
 use crate::lock::ThisProcess;
 use crate::ports::Ports;
 use crate::setup_screen::{
@@ -14,6 +13,7 @@ use crate::text::Text;
 use crate::versions::Format;
 use crate::work::{Job, Polled};
 
+use super::choose::ChooseModel;
 use super::{App, Asking, Screen, Showing};
 
 /// Something the user pressed in the setup's lists, which are built anew each time.
@@ -50,17 +50,7 @@ pub(super) struct SetupState {
     /// The medium is being read or written on a worker thread.
     working: Option<Job<Done>>,
     /// "Choose what to back up…", while it is open.
-    choosing: Option<Choosing>,
-}
-
-/// "Choose what to back up…", over the setup.
-struct Choosing {
-    /// The choice when it opened. The page keeps the choice while it is open.
-    choice: Choice,
-    /// The free space on the medium.
-    free: Option<u64>,
-    /// The choice on the page differs from `choice`.
-    changed: bool,
+    choosing: Option<Box<ChooseModel>>,
 }
 
 /// How far the setup has got.
@@ -181,11 +171,15 @@ impl App {
         let Some(setup) = self.setup() else {
             return false;
         };
+        let counted = setup
+            .choosing
+            .as_mut()
+            .is_some_and(|choosing| choosing.poll());
         let Some(job) = &setup.working else {
-            return false;
+            return counted;
         };
         let done = match job.poll() {
-            Polled::Running => return false,
+            Polled::Running => return counted,
             Polled::Done(done) => Some(done),
             // It can only fail by panicking, which has been reported already.
             Polled::Lost => None,
@@ -224,7 +218,7 @@ impl App {
         setup
             .choosing
             .as_ref()
-            .is_some_and(|choosing| choosing.changed)
+            .is_some_and(|choosing| choosing.changed())
             || matches!(&setup.stage, Stage::Editing(editor) if editor.unsaved())
     }
 
@@ -347,36 +341,44 @@ impl App {
         };
         let here = here(&self.ports, &self.this, &self.username, &setup.hostname);
         if let Some(choice) = editor.choice(&here) {
-            setup.choosing = Some(Choosing {
+            let free = self.ports.files.free_space(&setup.root).ok();
+            setup.choosing = Some(Box::new(ChooseModel::new(
+                Arc::clone(&self.ports),
                 choice,
-                free: self.ports.files.free_space(&setup.root).ok(),
-                changed: false,
-            });
+                free,
+            )));
         }
     }
 
-    pub(super) fn choose_changed(&mut self, changed: bool) {
+    /// "Choose what to back up…", while it is open.
+    pub(super) fn choose_model(&self) -> Option<&ChooseModel> {
+        match &self.showing {
+            Showing::Setup(setup) => setup.choosing.as_deref(),
+            _ => None,
+        }
+    }
+
+    pub(super) fn choose_event(&mut self, event: super::ChooseEvent) {
         if let Some(setup) = self.setup()
             && let Some(choosing) = &mut setup.choosing
         {
-            choosing.changed = changed;
+            choosing.event(event);
         }
     }
 
-    /// Leaves "Choose what to back up…". With a choice, it goes into the setup, and waits for
-    /// Save there.
-    pub(super) fn close_choose(&mut self, choice: Option<Choice>) {
+    /// Leaves "Choose what to back up…". After Done, the choice goes into the setup, and waits
+    /// for Save there.
+    pub(super) fn close_choose(&mut self, done: bool) {
         let Showing::Setup(setup) = &mut self.showing else {
             return;
         };
-        if setup.choosing.take().is_none() {
+        let Some(mut choosing) = setup.choosing.take() else {
             return;
-        }
-        if let Some(choice) = choice
-            && let Stage::Editing(editor) = &mut setup.stage
-        {
+        };
+        choosing.stop();
+        if done && let Stage::Editing(editor) = &mut setup.stage {
             let here = here(&self.ports, &self.this, &self.username, &setup.hostname);
-            editor.set_choice(&here, &choice);
+            editor.set_choice(&here, choosing.choice());
             setup.notice = None;
         }
     }
@@ -392,11 +394,7 @@ impl App {
     pub(super) fn setup_screen(&self, setup: &SetupState) -> Screen {
         let language = self.language;
         if let Some(choosing) = &setup.choosing {
-            return Screen::Choose {
-                user: self.username.clone(),
-                choice: choosing.choice.clone(),
-                free: choosing.free,
-            };
+            return Screen::Choose(choosing.view(&self.username, language));
         }
         let here = here(&self.ports, &self.this, &self.username, &setup.hostname);
         let label = setup.label.clone();

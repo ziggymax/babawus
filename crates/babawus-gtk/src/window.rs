@@ -10,9 +10,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use babawus_core::app::{
-    App, BackupView, DetailsView, Effect, FormatView, InfoView, Intent, MenuView, Question, Screen,
-    SetupView, StartView,
+    App, BackupView, ChooseEvent, DetailsView, Effect, FormatView, InfoView, Intent, MenuView,
+    Question, Screen, SetupView, StartView,
 };
+use babawus_core::choose_screen::{Entry, Row};
 use babawus_core::debug::Debug;
 use babawus_core::fs::FileSystem;
 use babawus_core::language::{Language, Languages};
@@ -29,7 +30,7 @@ use gtk4::{
 };
 
 use crate::backup_page::BackupPage;
-use crate::choose_page::ChoosePage;
+use crate::choose_page::{ChooseHost, ChoosePage};
 use crate::format_page::FormatPage;
 use crate::help_window::HelpWindow;
 use crate::icons;
@@ -240,17 +241,16 @@ pub fn show(app: &Application, ports: Arc<Ports>) {
     screens.add_named(&info_page.root, Some("info"));
     let format_page = FormatPage::new();
     screens.add_named(&format_page.root, Some("format"));
-    // The page passes what is pressed in its lists to the window, which only exists further
-    // down.
-    let setup_events: Rc<RefCell<std::rc::Weak<Window>>> = Rc::default();
-    let events = setup_events.clone();
+    // The pages pass what is done in them to the window, which only exists further down.
+    let host = Host::default();
+    let events = host.clone();
     let setup_page = SetupPage::new(move |event| {
-        if let Some(window) = events.borrow().upgrade() {
+        if let Some(window) = events.window() {
             window.send(Intent::Setup(event));
         }
     });
     screens.add_named(&setup_page.root, Some("setup"));
-    let choose_page = ChoosePage::new(Arc::clone(&ports));
+    let choose_page = ChoosePage::new(Rc::new(host.clone()));
     screens.add_named(&choose_page.root, Some("choose"));
 
     let window = ApplicationWindow::builder()
@@ -291,7 +291,7 @@ pub fn show(app: &Application, ports: Arc<Ports>) {
         help_window: RefCell::new(None),
         restore_windows: RefCell::new(HashMap::new()),
     });
-    *setup_events.borrow_mut() = Rc::downgrade(&this_window);
+    *host.0.borrow_mut() = Rc::downgrade(&this_window);
     this_window.connect_signals();
     this_window.add_actions();
     this_window.update();
@@ -409,14 +409,8 @@ impl Window {
         clicked(&setup.save, Intent::SaveSetup);
         clicked(&setup.back, Intent::Back);
         clicked(&setup.start_new, Intent::StartNewSetup);
-        let weak = Rc::downgrade(self);
-        self.choose_page.done.connect_clicked(move |_| {
-            if let Some(window) = weak.upgrade() {
-                let choice = window.choose_page.choice();
-                window.send(Intent::CloseChoose(Some(choice)));
-            }
-        });
-        clicked(&self.choose_page.cancel, Intent::CloseChoose(None));
+        clicked(&self.choose_page.done, Intent::CloseChoose(true));
+        clicked(&self.choose_page.cancel, Intent::CloseChoose(false));
         // Closing asks the app, which may ask the user first, or refuse.
         let weak = Rc::downgrade(self);
         self.window.connect_close_request(move |_| {
@@ -533,11 +527,6 @@ impl Window {
         if self.drawing.get() {
             return;
         }
-        // Whether leaving "Choose what to back up…" would lose a change is known to the page.
-        if self.shown_screen.get() == "choose" {
-            let changed = self.choose_page.changed();
-            self.app.borrow_mut().intent(Intent::ChooseChanged(changed));
-        }
         self.app.borrow_mut().intent(intent);
         self.update();
     }
@@ -606,9 +595,6 @@ impl Window {
         for restore_window in restore_windows {
             restore_window.set_language(language);
         }
-        if self.shown_screen.get() == "choose" {
-            self.choose_page.set_language(language);
-        }
     }
 
     fn draw_menu(&self, shown: &MenuView) {
@@ -668,14 +654,14 @@ impl Window {
                 self.draw_setup(setup, language);
                 "setup"
             }
-            Screen::Choose { .. } => "choose",
+            Screen::Choose(choose) => {
+                self.choose_page.draw(choose);
+                "choose"
+            }
         };
         let was = self.shown_screen.replace(name);
         if was == name {
             return;
-        }
-        if let Screen::Choose { user, choice, free } = screen {
-            self.choose_page.open(user, choice.clone(), *free, language);
         }
         if was == "choose" {
             self.choose_page.close();
@@ -1335,4 +1321,32 @@ fn new_row(object_path: &str) -> RowWidgets {
 fn set_optional(label: &Label, text: Option<&str>) {
     label.set_label(text.unwrap_or_default());
     label.set_visible(text.is_some());
+}
+
+/// The way from the pages to the window, which is made after them.
+#[derive(Clone, Default)]
+struct Host(Rc<RefCell<std::rc::Weak<Window>>>);
+
+impl Host {
+    fn window(&self) -> Option<Rc<Window>> {
+        self.0.borrow().upgrade()
+    }
+}
+
+impl ChooseHost for Host {
+    fn children(&self, entry: &Entry) -> Vec<Entry> {
+        self.window()
+            .map(|window| window.app.borrow().choose_children(entry))
+            .unwrap_or_default()
+    }
+
+    fn row(&self, entry: &Entry) -> Option<Row> {
+        self.window()?.app.borrow().choose_row(entry)
+    }
+
+    fn send(&self, event: ChooseEvent) {
+        if let Some(window) = self.window() {
+            window.send(Intent::Choose(event));
+        }
+    }
 }
