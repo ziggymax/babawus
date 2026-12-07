@@ -12,7 +12,7 @@ use crate::media::Viewer;
 use crate::text::Text;
 use crate::work::{Job, Polled};
 
-use super::{App, Effect, Showing};
+use super::{App, Showing};
 
 /// The history or "What's backed up", from opening it until the user goes back.
 pub(super) struct InfoState {
@@ -154,12 +154,8 @@ impl App {
     /// Asks the GUI to show the run `run_id` in the medium's log window.
     pub(super) fn show_in_log(&mut self, run_id: String) {
         if let Showing::Info(info) = &self.showing {
-            self.effects.push(Effect::OpenLog {
-                name: info.name.clone(),
-                label: info.label.clone(),
-                root: info.root.clone(),
-                run_id,
-            });
+            let (name, label, root) = (info.name.clone(), info.label.clone(), info.root.clone());
+            self.open_log_window(name, label, root, run_id);
         }
     }
 

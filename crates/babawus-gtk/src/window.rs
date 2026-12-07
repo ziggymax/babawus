@@ -10,8 +10,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use babawus_core::app::{
-    App, BackupView, ChooseEvent, DetailsView, Effect, FormatView, InfoView, Intent, MenuView,
-    Question, RestoreIntent, RestoreRow, Screen, SetupView, StartView,
+    App, BackupView, ChooseEvent, DetailsView, Effect, FormatView, InfoView, Intent, LogIntent,
+    MenuView, Question, RestoreIntent, RestoreRow, Screen, SetupView, StartView,
 };
 use babawus_core::choose_screen::{Entry, Row};
 use babawus_core::debug::Debug;
@@ -147,8 +147,6 @@ struct DetailsWidgets {
 
 struct Window {
     window: ApplicationWindow,
-    /// For the log windows.
-    ports: Arc<Ports>,
     app: RefCell<App>,
     /// The start screen, the backup screen, and the others.
     screens: Stack,
@@ -192,7 +190,7 @@ pub fn show(app: &Application, ports: Arc<Ports>) {
     let language = current_language(&*ports.files, &ports.locations.settings_file());
     let username = glib::user_name().to_string_lossy().into_owned();
     let debug = DEBUG.get().cloned().unwrap_or_default();
-    let model = App::new(Arc::clone(&ports), languages(), language, &username, debug);
+    let model = App::new(ports, languages(), language, &username, debug);
 
     let title = Label::new(None);
     title.add_css_class("title");
@@ -266,7 +264,6 @@ pub fn show(app: &Application, ports: Arc<Ports>) {
 
     let this_window = Rc::new(Window {
         window,
-        ports,
         app: RefCell::new(model),
         screens,
         backup_page,
@@ -535,12 +532,7 @@ impl Window {
         let effects = self.app.borrow_mut().take_effects();
         for effect in effects {
             match effect {
-                Effect::OpenLog {
-                    name,
-                    label,
-                    root,
-                    run_id,
-                } => self.open_log(name, &label, root, &run_id),
+                Effect::OpenLog(name) => self.open_log(name),
                 Effect::OpenRestore(name) => self.open_restore(name),
                 Effect::CloseRestore(name) => {
                     let restore_window = self.restore_windows.borrow_mut().remove(&name);
@@ -578,6 +570,7 @@ impl Window {
         self.draw_menu(&view.menu);
         self.draw_screen(&view.screen, view.language);
         self.draw_restore_windows();
+        self.draw_log_windows();
         self.drawing.set(false);
         self.draw_question(view.question.as_ref());
     }
@@ -921,35 +914,56 @@ impl Window {
         *self.shown_question.borrow_mut() = Some((serial, closing));
     }
 
-    /// Opens the log window of the medium named `name`, or brings it to the front, with the run
-    /// `run_id` highlighted.
-    fn open_log(
-        self: &Rc<Self>,
-        name: String,
-        label: &str,
-        root: std::path::PathBuf,
-        run_id: &str,
-    ) {
+    /// Opens the log window of the medium named `name`, or brings it to the front.
+    fn open_log(self: &Rc<Self>, name: String) {
         let open = self.log_windows.borrow().get(&name).cloned();
         if let Some(log_window) = open {
-            log_window.show_run(run_id);
+            log_window.window.present();
             return;
         }
         let Some(app) = self.window.application() else {
             return;
         };
-        let language = self.app.borrow().language();
-        let log_window =
-            LogWindow::open(&app, Arc::clone(&self.ports), label, root, run_id, language);
+        let log = self.app.borrow().log_file(&name);
         let weak = Rc::downgrade(self);
-        let key = name.clone();
+        let changed = name.clone();
+        let log_window = LogWindow::open(&app, log.as_deref(), move || {
+            if let Some(window) = weak.upgrade() {
+                window.send(Intent::Log {
+                    name: changed.clone(),
+                    intent: LogIntent::Changed,
+                });
+            }
+        });
+        let weak = Rc::downgrade(self);
+        let closed = name.clone();
         log_window.window.connect_close_request(move |_| {
             if let Some(window) = weak.upgrade() {
-                window.log_windows.borrow_mut().remove(&key);
+                window.log_windows.borrow_mut().remove(&closed);
+                window.app.borrow_mut().intent(Intent::Log {
+                    name: closed.clone(),
+                    intent: LogIntent::Closed,
+                });
             }
             glib::Propagation::Proceed
         });
         self.log_windows.borrow_mut().insert(name, log_window);
+    }
+
+    /// Draws each open log window.
+    fn draw_log_windows(&self) {
+        let open: Vec<(String, Rc<LogWindow>)> = self
+            .log_windows
+            .borrow()
+            .iter()
+            .map(|(name, open)| (name.clone(), Rc::clone(open)))
+            .collect();
+        for (name, log_window) in open {
+            let view = self.app.borrow().log_view(&name);
+            if let Some(view) = view {
+                log_window.draw(&view);
+            }
+        }
     }
 
     /// Opens the Restore window of the medium named `name`, or brings it to the front (issue

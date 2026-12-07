@@ -144,6 +144,7 @@ impl App {
         start.media = media;
         start.unprepared = start_screen::unprepared(&snapshot);
         self.close_restores(&gone);
+        self.close_logs(&gone);
         self.reselect();
         self.update_format_target();
 

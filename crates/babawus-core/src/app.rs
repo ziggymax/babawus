@@ -29,6 +29,7 @@ mod backup;
 mod choose;
 mod format;
 mod info;
+mod log;
 mod restore;
 mod setup;
 mod start;
@@ -37,6 +38,7 @@ pub use backup::BackupView;
 pub use choose::{ChooseEvent, ChooseView};
 pub use format::FormatView;
 pub use info::InfoView;
+pub use log::{LogIntent, LogView};
 pub use restore::{RestoreIntent, RestoreRow, RestoreView, VersionView};
 pub use setup::{SetupEvent, SetupView};
 pub use start::{DetailsView, RowView, StartBackupView, StartView};
@@ -44,6 +46,7 @@ pub use start::{DetailsView, RowView, StartBackupView, StartView};
 use backup::BackupState;
 use format::FormatState;
 use info::InfoState;
+use log::LogModel;
 use restore::RestoreModel;
 use setup::SetupState;
 use start::Start;
@@ -100,6 +103,11 @@ pub enum Intent {
     Choose(ChooseEvent),
     /// Done (true) or Cancel (false) in "Choose what to back up…".
     CloseChoose(bool),
+    /// Something that happened to the log window of the medium with this name.
+    Log {
+        name: String,
+        intent: LogIntent,
+    },
     /// Something done in the Restore window of the medium with this name.
     Restore {
         name: String,
@@ -110,14 +118,9 @@ pub enum Intent {
 /// What only the GUI can do, which the app asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
-    /// Opens the log window of the medium named `name`, or brings it to the front, with the run
-    /// `run_id` highlighted.
-    OpenLog {
-        name: String,
-        label: String,
-        root: PathBuf,
-        run_id: String,
-    },
+    /// Opens the log window of the medium with this name, or brings it to the front. Its view
+    /// is [`App::log_view`].
+    OpenLog(String),
     /// Opens the Restore window of the medium with this name, or brings it to the front. Its
     /// view is [`App::restore_view`].
     OpenRestore(String),
@@ -266,6 +269,8 @@ pub struct App {
     /// The open Restore windows, by the name of their medium: at most one per stick (issue
     /// 161).
     restores: HashMap<String, RestoreModel>,
+    /// The open log windows, by the name of their medium.
+    logs: HashMap<String, LogModel>,
 }
 
 impl App {
@@ -315,6 +320,7 @@ impl App {
             serial: 0,
             effects: Vec::new(),
             restores: HashMap::new(),
+            logs: HashMap::new(),
         };
         app.reminder = app.read_reminder();
         app.media_changed();
@@ -339,6 +345,7 @@ impl App {
         changed |= self.poll_format();
         changed |= self.poll_setup();
         changed |= self.poll_restores();
+        changed |= self.poll_logs();
         changed
     }
 
@@ -372,6 +379,7 @@ impl App {
             Intent::Choose(event) => self.choose_event(event),
             Intent::CloseChoose(done) => self.close_choose(done),
             Intent::Restore { name, intent } => self.restore_intent(name, intent),
+            Intent::Log { name, intent } => self.log_intent(name, intent),
         }
     }
 
@@ -563,6 +571,8 @@ impl App {
     fn close_now(&mut self) {
         let names: Vec<String> = self.restores.keys().cloned().collect();
         self.close_restores(&names);
+        let names: Vec<String> = self.logs.keys().cloned().collect();
+        self.close_logs(&names);
         self.effects.push(Effect::Close);
     }
 

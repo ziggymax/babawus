@@ -13,7 +13,7 @@ use crate::media::{Block, Drive, Snapshot, Volume};
 use crate::ports::fake::{
     FakeClock, FakeIdentity, FakeLocations, FakeLocks, FakeRandomness, FakeSticks, UTC,
 };
-use crate::ports::{EjectError, Ejected, Locations};
+use crate::ports::{Clock, EjectError, Ejected, Locations};
 use crate::restore::Item;
 
 const ROOT: &str = "/media/usera/BACKUP-A";
@@ -79,6 +79,7 @@ struct Test {
     app: App,
     files: Arc<FakeFs>,
     sticks: Arc<FakeSticks>,
+    clock: Arc<FakeClock>,
 }
 
 impl Test {
@@ -93,13 +94,14 @@ impl Test {
         let sticks = Arc::new(FakeSticks::default());
         sticks.set(snapshot);
         let connect = Arc::clone(&sticks);
+        let clock = Arc::new(FakeClock::at(
+            SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000),
+        ));
         let ports = Ports {
             files: Arc::clone(&files) as Arc<dyn FileSystem>,
             identity: Arc::new(FakeIdentity::default()),
             locations: Arc::new(FakeLocations::default()),
-            clock: Arc::new(FakeClock::at(
-                SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000),
-            )),
+            clock: Arc::clone(&clock) as Arc<dyn Clock>,
             randomness: Arc::new(FakeRandomness::new()),
             locks: Arc::new(FakeLocks::default()),
             connect_sticks: Box::new(move || Ok(Arc::clone(&connect) as Arc<dyn Sticks>)),
@@ -111,7 +113,12 @@ impl Test {
             "usera",
             Debug::default(),
         );
-        Self { app, files, sticks }
+        Self {
+            app,
+            files,
+            sticks,
+            clock,
+        }
     }
 
     /// Babawus started with a Babawus stick plugged in, on which this computer and account
@@ -378,24 +385,98 @@ fn the_history_is_read_and_offers_the_log_in_advanced() {
     assert!(matches!(view.screen, Screen::Start(_)));
 }
 
+const RUN_A: &str = "3c8d0c3f4316f9e0";
+const RUN_B: &str = "00112233445566aa";
+const LOG: &str = "\
+2026-11-12 16:24:07 +0100\t3c8d0c3f4316f9e0\tSTART\taccount=usera@mint\n\
+2026-11-12 16:24:08 +0100\t3c8d0c3f4316f9e0\tEND\tverdict=ALL_GOOD\treason=NONE\n\
+2026-11-12 17:00:00 +0100\t00112233445566aa\tSTART\taccount=usera@mint\n\
+2026-11-12 17:01:00 +0100\t00112233445566aa\tEND\tverdict=ALL_GOOD\treason=NONE\n";
+
+/// Polls until `done` holds for the log window's view.
+fn log_wait(test: &mut Test, done: impl Fn(&LogView) -> bool) -> LogView {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        test.app.poll();
+        let view = test.app.log_view(VOLUME).expect("the window is open");
+        if done(&view) {
+            return view;
+        }
+        assert!(Instant::now() < deadline, "still {view:#?}");
+        thread::sleep(Duration::from_millis(2));
+    }
+}
+
 #[test]
-fn show_in_log_asks_the_gui_to_open_the_log_window() {
+fn show_in_log_opens_the_log_window_on_the_run() {
     let mut test = Test::ready();
+    let log = Path::new(ROOT).join(crate::medium::LOG_FILE);
+    test.files
+        .add_file(&log, LOG.as_bytes(), SystemTime::UNIX_EPOCH);
     test.app.intent(Intent::Act(Action::ShowHistory));
     test.wait_for(|view| matches!(view.screen, Screen::Info(InfoView::History { .. })));
     test.app.take_effects();
 
-    test.app.intent(Intent::ShowInLog("run-1".to_owned()));
-
+    test.app.intent(Intent::ShowInLog(RUN_A.to_owned()));
     assert_eq!(
         test.app.take_effects(),
-        vec![Effect::OpenLog {
-            name: VOLUME.to_owned(),
-            label: "BACKUP-A".to_owned(),
-            root: PathBuf::from(ROOT),
-            run_id: "run-1".to_owned(),
-        }]
+        vec![Effect::OpenLog(VOLUME.to_owned())]
     );
+    let view = log_wait(&mut test, |view| view.revision > 0);
+    assert!(view.title.contains("BACKUP-A"), "{}", view.title);
+    assert_eq!(view.lines.len(), 4);
+    assert_eq!(view.highlighted, vec![0, 1]);
+    assert_eq!(view.scroll, 1);
+    assert_eq!(test.app.log_file(VOLUME), Some(log));
+
+    // Another run in the window that is open already.
+    let view = test.intent(Intent::ShowInLog(RUN_B.to_owned()));
+    assert!(matches!(view.screen, Screen::Info(_)));
+    assert_eq!(
+        test.app.take_effects(),
+        vec![Effect::OpenLog(VOLUME.to_owned())]
+    );
+    let view = test.app.log_view(VOLUME).unwrap();
+    assert_eq!(view.highlighted, vec![2, 3]);
+    assert_eq!(view.scroll, 2);
+}
+
+#[test]
+fn the_log_window_reads_a_changed_log_once_it_has_settled() {
+    let mut test = Test::ready();
+    let log = Path::new(ROOT).join(crate::medium::LOG_FILE);
+    test.files
+        .add_file(&log, LOG.as_bytes(), SystemTime::UNIX_EPOCH);
+    test.app.intent(Intent::Act(Action::ShowHistory));
+    test.wait_for(|view| matches!(view.screen, Screen::Info(InfoView::History { .. })));
+    test.app.intent(Intent::ShowInLog(RUN_A.to_owned()));
+    log_wait(&mut test, |view| view.revision > 0);
+
+    let more = format!("{LOG}2026-11-12 18:00:00 +0100\t{RUN_A}\tSTART\taccount=usera@mint\n");
+    test.files
+        .add_file(&log, more.as_bytes(), SystemTime::UNIX_EPOCH);
+    let name = VOLUME.to_owned();
+    test.app.intent(Intent::Log {
+        name: name.clone(),
+        intent: LogIntent::Changed,
+    });
+    test.app.poll();
+    thread::sleep(Duration::from_millis(20));
+    test.app.poll();
+    assert_eq!(test.app.log_view(VOLUME).unwrap().revision, 1);
+
+    test.clock.set(test.clock.now() + Duration::from_secs(1));
+    let view = log_wait(&mut test, |view| view.revision > 1);
+    assert_eq!(view.lines.len(), 5);
+    // The place is kept: the run was scrolled to already.
+    assert_eq!(view.highlighted, vec![0, 1, 4]);
+    assert_eq!(view.scroll, 1);
+
+    test.app.intent(Intent::Log {
+        name,
+        intent: LogIntent::Closed,
+    });
+    assert!(test.app.log_view(VOLUME).is_none());
 }
 
 /// The user's backup on the plugged-in stick.

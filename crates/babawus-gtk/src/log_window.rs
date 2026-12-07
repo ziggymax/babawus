@@ -1,21 +1,16 @@
 //! The log window: a stick's log, under Advanced, one row per line, with one run highlighted.
-//! It isn't modal, and follows changes to the log until it is closed. What to show comes from
-//! [`babawus_core::log_view`]. See "See a stick's log" in Requirements.md and issue 135.
+//! It isn't modal, and follows changes to the log until it is closed. What it shows is the
+//! core's ([`babawus_core::app::LogView`]); this module puts it on the screen, and tells the
+//! core when the log file changes. See "See a stick's log" in Requirements.md and issue 135.
 
 use std::cell::{Cell, RefCell};
-use std::path::PathBuf;
-use std::rc::{Rc, Weak};
-use std::sync::Arc;
+use std::path::Path;
+use std::rc::Rc;
 use std::time::Duration;
 
-use crate::work;
-use babawus_core::language::Language;
-use babawus_core::log_view::{Colours, LogLine, Style, is_dark_theme, read_log_lines};
-use babawus_core::medium::LOG_FILE;
-use babawus_core::ports::Ports;
-use babawus_core::text::Text;
+use babawus_core::app::LogView;
+use babawus_core::log_view::{Colours, Style, is_dark_theme};
 use babawus_core::verdict_screen::VerdictMark;
-use babawus_core::work::Job;
 use gtk4::prelude::*;
 use gtk4::{
     Application, PolicyType, ScrolledWindow, TextBuffer, TextTag, TextView, WrapMode, gio, glib,
@@ -23,9 +18,6 @@ use gtk4::{
 
 const WIDTH: i32 = 1100;
 const HEIGHT: i32 = 640;
-/// A change to the log is read after this pause, so that a backup writing many entries in a row
-/// doesn't make the window read the log for each of them.
-const SETTLE: Duration = Duration::from_millis(300);
 /// The highlighted run is scrolled to this far down the window, so that a line or two above it
 /// shows too.
 const RUN_POSITION: f64 = 0.2;
@@ -45,20 +37,12 @@ const SHADED: &str = "shaded";
 /// A log window for one stick.
 pub struct LogWindow {
     pub window: gtk4::Window,
-    ports: Arc<Ports>,
     view: TextView,
     scroll: ScrolledWindow,
-    /// The root folder of the stick's file system.
-    root: PathBuf,
-    language: Language,
-    /// The run to highlight.
-    run_id: RefCell<String>,
-    /// The lines shown now.
-    lines: RefCell<Vec<LogLine>>,
-    /// The log has changed, and will be read again after a pause.
-    reading_soon: Cell<bool>,
-    /// Scroll to the highlighted run once the log has been read, instead of keeping the place.
-    scroll_to_run: Cell<bool>,
+    /// The revision of the lines shown, and the run scrolled to.
+    shown: Cell<Option<(u64, u64)>>,
+    /// The lines highlighted.
+    highlighted: RefCell<Vec<usize>>,
     /// The styles have the colours for a dark theme. Changing them lays the log out again, so it
     /// is only done when the theme turns from light to dark or back.
     dark: Cell<bool>,
@@ -67,16 +51,9 @@ pub struct LogWindow {
 }
 
 impl LogWindow {
-    /// Opens a log window for the stick labelled `label`, whose file system is at `root`, with
-    /// the run `run_id` highlighted.
-    pub fn open(
-        app: &Application,
-        ports: Arc<Ports>,
-        label: &str,
-        root: PathBuf,
-        run_id: &str,
-        language: Language,
-    ) -> Rc<Self> {
+    /// Opens a log window, which follows changes to the file `log`, calling `changed` for
+    /// each.
+    pub fn open(app: &Application, log: Option<&Path>, changed: impl Fn() + 'static) -> Rc<Self> {
         let buffer = TextBuffer::new(None);
         add_tags(&buffer);
         let view = TextView::builder()
@@ -98,31 +75,16 @@ impl LogWindow {
             .build();
         let window = gtk4::Window::builder()
             .application(app)
-            .title(Text::LogWindowTitle.fill(language, &[("label", label)]))
             .default_width(WIDTH)
             .default_height(HEIGHT)
             .child(&scroll)
             .build();
-        let file = gio::File::for_path(root.join(LOG_FILE));
-        let monitor = file
-            .monitor_file(gio::FileMonitorFlags::NONE, None::<&gio::Cancellable>)
-            .ok();
-        let log_window = Rc::new(Self {
-            window,
-            ports,
-            view,
-            scroll,
-            root,
-            language,
-            run_id: RefCell::new(run_id.to_owned()),
-            lines: RefCell::new(Vec::new()),
-            reading_soon: Cell::new(false),
-            scroll_to_run: Cell::new(true),
-            dark: Cell::new(false),
-            _monitor: monitor.clone(),
+        let monitor = log.and_then(|log| {
+            gio::File::for_path(log)
+                .monitor_file(gio::FileMonitorFlags::NONE, None::<&gio::Cancellable>)
+                .ok()
         });
-        if let Some(monitor) = monitor {
-            let weak = Rc::downgrade(&log_window);
+        if let Some(monitor) = &monitor {
             monitor.connect_changed(move |_, _, _, event| {
                 if matches!(
                     event,
@@ -132,12 +94,20 @@ impl LogWindow {
                         | gio::FileMonitorEvent::Deleted
                         | gio::FileMonitorEvent::Renamed
                         | gio::FileMonitorEvent::MovedIn
-                ) && let Some(log_window) = weak.upgrade()
-                {
-                    log_window.read_soon();
+                ) {
+                    changed();
                 }
             });
         }
+        let log_window = Rc::new(Self {
+            window,
+            view,
+            scroll,
+            shown: Cell::new(None),
+            highlighted: RefCell::new(Vec::new()),
+            dark: Cell::new(false),
+            _monitor: monitor,
+        });
         // The colours suit the theme, which the view knows once it is in the window, and checks
         // again when it is shown, and when the theme changes while it is open (issue 189).
         log_window.paint();
@@ -166,7 +136,6 @@ impl LogWindow {
                 }
             });
         }
-        log_window.read();
         log_window.window.present();
         log_window
     }
@@ -181,117 +150,79 @@ impl LogWindow {
         }
     }
 
-    /// Highlights the run `run_id` instead, scrolls to it, and brings the window to the front.
-    pub fn show_run(&self, run_id: &str) {
-        *self.run_id.borrow_mut() = run_id.to_owned();
-        self.highlight();
-        self.scroll_to_run();
-        self.window.present();
-    }
-
-    /// Reads the log after a pause, unless that is planned already.
-    fn read_soon(self: &Rc<Self>) {
-        if self.reading_soon.replace(true) {
-            return;
+    /// Shows `view`, keeping the place unless the run is to be scrolled to.
+    pub fn draw(&self, view: &LogView) {
+        self.window.set_title(Some(&view.title));
+        let was = self.shown.replace(Some((view.revision, view.scroll)));
+        let new_lines = was.is_none_or(|(revision, _)| revision != view.revision);
+        let place = (
+            self.scroll.vadjustment().value(),
+            self.scroll.hadjustment().value(),
+        );
+        if new_lines {
+            self.show_lines(view);
         }
-        let weak: Weak<Self> = Rc::downgrade(self);
-        glib::timeout_add_local_once(SETTLE, move || {
-            if let Some(log_window) = weak.upgrade() {
-                log_window.reading_soon.set(false);
-                log_window.read();
-            }
-        });
-    }
-
-    /// Reads the log off the main thread, and shows it.
-    fn read(self: &Rc<Self>) {
-        let root = self.root.clone();
-        let ports = Arc::clone(&self.ports);
-        let reading = Job::start(move |_| read_log_lines(&*ports.files, &root).ok());
-        let weak = Rc::downgrade(self);
-        glib::spawn_future_local(async move {
-            let lines = work::finished(reading).await.flatten();
-            if let Some(log_window) = weak.upgrade() {
-                log_window.show(lines);
-            }
-        });
-    }
-
-    /// Shows `lines`, or that the log couldn't be read, keeping the place unless the run is
-    /// still to be scrolled to.
-    fn show(&self, lines: Option<Vec<LogLine>>) {
-        let buffer = self.view.buffer();
-        let vertical = self.scroll.vadjustment().value();
-        let horizontal = self.scroll.hadjustment().value();
-        buffer.set_text("");
-        let mut end = buffer.end_iter();
-        match &lines {
-            None => buffer.insert(&mut end, Text::LogUnreadable.get(self.language)),
-            Some(lines) => {
-                for (index, line) in lines.iter().enumerate() {
-                    if index > 0 {
-                        buffer.insert(&mut end, "\n");
-                    }
-                    for (text, style) in &line.pieces {
-                        match tag_name(*style) {
-                            Some(tag) => buffer.insert_with_tags_by_name(&mut end, text, &[tag]),
-                            None => buffer.insert(&mut end, text),
-                        }
-                    }
-                }
-                buffer.apply_tag_by_name(MONOSPACE, &buffer.start_iter(), &buffer.end_iter());
-                for (index, line) in lines.iter().enumerate() {
-                    if line.shaded {
-                        let (start, end) = line_bounds(&buffer, index);
-                        buffer.apply_tag_by_name(SHADED, &start, &end);
-                    }
-                }
-            }
+        if new_lines || *self.highlighted.borrow() != view.highlighted {
+            self.highlight(&view.highlighted);
         }
-        *self.lines.borrow_mut() = lines.unwrap_or_default();
-        self.highlight();
-        if self.scroll_to_run.get() {
-            self.scroll_to_run();
-        } else {
+        if was.is_none_or(|(_, scroll)| scroll != view.scroll) {
+            self.scroll_to_run(&view.highlighted);
+        } else if new_lines {
             // The new text is laid out before the place can be set back.
             let scroll = self.scroll.clone();
             glib::timeout_add_local_once(LAID_OUT, move || {
-                scroll.vadjustment().set_value(vertical);
-                scroll.hadjustment().set_value(horizontal);
+                scroll.vadjustment().set_value(place.0);
+                scroll.hadjustment().set_value(place.1);
             });
         }
     }
 
-    /// Highlights the lines of the chosen run.
-    fn highlight(&self) {
+    /// Shows the lines, or that the log couldn't be read.
+    fn show_lines(&self, view: &LogView) {
         let buffer = self.view.buffer();
-        buffer.remove_tag_by_name(HIGHLIGHT, &buffer.start_iter(), &buffer.end_iter());
-        let run_id = self.run_id.borrow();
-        for (index, line) in self.lines.borrow().iter().enumerate() {
-            if line.run_id.as_deref() == Some(run_id.as_str()) {
+        buffer.set_text("");
+        let mut end = buffer.end_iter();
+        if let Some(unreadable) = view.unreadable {
+            buffer.insert(&mut end, unreadable);
+            return;
+        }
+        for (index, line) in view.lines.iter().enumerate() {
+            if index > 0 {
+                buffer.insert(&mut end, "\n");
+            }
+            for (text, style) in &line.pieces {
+                match tag_name(*style) {
+                    Some(tag) => buffer.insert_with_tags_by_name(&mut end, text, &[tag]),
+                    None => buffer.insert(&mut end, text),
+                }
+            }
+        }
+        buffer.apply_tag_by_name(MONOSPACE, &buffer.start_iter(), &buffer.end_iter());
+        for (index, line) in view.lines.iter().enumerate() {
+            if line.shaded {
                 let (start, end) = line_bounds(&buffer, index);
-                buffer.apply_tag_by_name(HIGHLIGHT, &start, &end);
+                buffer.apply_tag_by_name(SHADED, &start, &end);
             }
         }
     }
 
-    /// Scrolls to the chosen run, once the text has been laid out, unless all its lines are in
-    /// view already (issue 190).
-    fn scroll_to_run(&self) {
-        let run_id = self.run_id.borrow().clone();
-        let (first, last) = {
-            let lines = self.lines.borrow();
-            let mut indexes = lines
-                .iter()
-                .enumerate()
-                .filter(|(_, line)| line.run_id.as_deref() == Some(run_id.as_str()))
-                .map(|(index, _)| index);
-            let Some(first) = indexes.next() else {
-                return;
-            };
-            (first, indexes.next_back().unwrap_or(first))
+    /// Highlights the `lines` of the chosen run.
+    fn highlight(&self, lines: &[usize]) {
+        let buffer = self.view.buffer();
+        buffer.remove_tag_by_name(HIGHLIGHT, &buffer.start_iter(), &buffer.end_iter());
+        for &index in lines {
+            let (start, end) = line_bounds(&buffer, index);
+            buffer.apply_tag_by_name(HIGHLIGHT, &start, &end);
+        }
+        *self.highlighted.borrow_mut() = lines.to_vec();
+    }
+
+    /// Scrolls to the run on `lines`, once the text has been laid out, unless all its lines are
+    /// in view already (issue 190).
+    fn scroll_to_run(&self, lines: &[usize]) {
+        let (Some(&first), Some(&last)) = (lines.first(), lines.last()) else {
+            return;
         };
-        self.scroll_to_run.set(false);
         let buffer = self.view.buffer();
         let start = buffer.create_mark(None, &line_bounds(&buffer, first).0, true);
         let end = buffer.create_mark(None, &line_bounds(&buffer, last).0, true);
