@@ -1,6 +1,6 @@
-# Babawus's development, test and release set-up
+# Babawus's development and test set-up
 
-This document explains how Babawus is built, tested and released on every distribution it supports, and how the parts fit together. [DevEnvSetup.md](DevEnvSetup.md) has the steps for setting up each machine; this document says what each one is for and why.
+This document explains how Babawus is built and tested on every distribution it supports, and how the parts fit together. How a release is made and tested is in [ReleaseChecklist.md](projectmgt/ReleaseChecklist.md), and only there. [DevEnvSetup.md](DevEnvSetup.md) has the steps for setting up each machine; this document says what each one is for and why.
 
 
 ## The parts
@@ -55,7 +55,7 @@ The Ubuntu containers set apt up with `containers/apt-setup.sh`: a short timeout
 - Both install Babawus's MIT licence and `THIRD-PARTY-LICENSES`, the licences of the crates it is built from, made with `cargo-about`.
 - An interim version such as 1.2.0-alpha.1 is numbered `1.2.0~alpha.1` in both, so that it sorts before 1.2.0.
 
-For a release, GitHub builds both packages, the smoke test and the tests by hand run on those very files, and the same files are attached to the GitHub release, with their `SHA256SUMS`.
+For a release, GitHub builds both packages, the smoke test and the tests by hand run on those very files, and the same files are attached to the GitHub release, with their `SHA256SUMS` (see [ReleaseChecklist.md](projectmgt/ReleaseChecklist.md)).
 
 ## The VMs
 
@@ -107,7 +107,7 @@ Claude uses the driver to drive the window in every guest, and the smoke test us
 | Tests on real file systems | CI, the VMs | CI, Claude over SSH | Every pull request, and when needed |
 | Packages install and find their libraries | Clean container images, CI | `containers/package.sh` | Every pull request |
 | Smoke test | Every VM | `vms/smoke.py`, without Claude | Before each release |
-| Testing by hand: the release checklist | Each distribution's VM | The user, with `vms/checklist.py` | Before each release |
+| The release test, by hand | Each distribution's VM | The user, with `vms/checklist.py` | Before each release |
 
 **The smoke test**, `vms/smoke.py`, tries the packages on every guest, one after another, without Claude. For each guest it:
 
@@ -121,17 +121,9 @@ The tools and the rule come only after Babawus has been tried, so that they can'
 
 **`--debug`** lets a test ask Babawus what it sees, rather than compare screenshots, which differ between desktops. `babawus --debug=sticks` prints a line to standard error each time the start screen reads the list of sticks, such as `Babawus debug sticks: listed "SMOKE"`. More topics can be added to the same option, as a comma-separated list; an unknown topic is reported and ignored. It is for testing, so the Help and the README don't mention it.
 
-**Testing by hand** happens in each distribution's VM, on the same packages as the smoke test, by the steps of [ReleaseChecklist.md](projectmgt/ReleaseChecklist.md). `vms/checklist.py <vm> <version> --packages <folder>` takes you through them one at a time, does what a step needs outside the window, and writes the answers to `target/checklist/<version>/<vm>.md`. The driver does what is needed outside the window: `vms/driver.py revert <guest> clean` returns the VM to a clean desktop (with its clock set by `vms/driver.py run <guest> sudo date -s @$(date +%s)`), `vms/driver.py copy` copies the package in, and `vms/driver.py plug` and `unplug` put in and pull out the stick images `<guest>-a.img` and `<guest>-b.img` in the images folder, called stick A and stick B. A stick can also be pulled out at a given moment, such as during a backup, from another terminal. Passwords are typed by the user, or by `vms/driver.py password`.
+**The release test** is by hand, on each distribution's VM: see [ReleaseChecklist.md](projectmgt/ReleaseChecklist.md).
 
 There is no automated test suite for the window: the logic behind each screen is tested in `babawus-core`, and testing by hand covers the window itself. A suite that drove the window through AT-SPI was tried and given up, since each desktop needed workarounds of its own.
-
-## Making a release
-
-1. Raise the version in `Cargo.toml` (`[workspace.package]`) and for each `babawus` crate in `Cargo.lock`, bring the README's "Supported platforms" up to date, and merge it to main. Its commit is the tested commit.
-2. Download its packages: `vms/fetch-packages.sh`, which prints the folder, `target/github-packages/<commit>/`.
-3. Update every VM and save it as its new `clean`: `vms/update.py mint-22.3 ubuntu-26.04 fedora-45`.
-4. Run the smoke test on those packages: `vms/smoke.py --packages target/github-packages/<commit>`, then run the release checklist on each VM: `vms/checklist.py <vm> <version> --packages target/github-packages/<commit>`.
-5. Tag the tested commit and make the GitHub release with the same three files, built once and never again: `gh release create v<version> --target <commit> --title "Babawus <version>" --notes-file <notes> target/github-packages/<commit>/*`. The notes say what is new, which distributions are supported, how the files were tested, and that `sha256sum --check SHA256SUMS` checks the download.
 
 ## Not part of the set-up
 

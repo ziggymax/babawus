@@ -1,7 +1,7 @@
 #!/bin/sh
 # Downloads the .deb, the .rpm and their SHA256SUMS that CI built for a commit, and checks the
 # sums (T-129). These are the files a release's smoke test and testing by hand run on, and that
-# are then attached to its GitHub release (TestSetup.md, "Making a release").
+# are then attached to its GitHub release (projectmgt/ReleaseChecklist.md, "How to make a release").
 #
 #   vms/fetch-packages.sh              main's newest commit on GitHub
 #   vms/fetch-packages.sh <commit>     that commit, such as a pull request's newest
