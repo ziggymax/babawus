@@ -16,6 +16,7 @@ struct Setup {
     source: FakeFs,
     medium: FakeFs,
     format: Format,
+    names: NameRules,
     selected: Vec<&'static str>,
     exclusions: Exclusions,
     cancel: AtomicBool,
@@ -31,6 +32,7 @@ impl Setup {
             source: FakeFs::new(),
             medium,
             format,
+            names: NameRules::of(format, false),
             selected: selected.to_vec(),
             exclusions: Exclusions::default(),
             cancel: AtomicBool::new(false),
@@ -58,6 +60,7 @@ impl Setup {
             root: PathBuf::from("/medium"),
             account: account_folder("mint", "user"),
             format: self.format,
+            names: self.names,
         };
         scan(&self.source, &selection, &destination, &self.cancel).expect("not cancelled")
     }
@@ -364,6 +367,7 @@ fn a_folder_gone_before_it_is_read_has_disappeared() {
         root: PathBuf::from("/medium"),
         account: account_folder("mint", "user"),
         format: setup.format,
+        names: setup.names,
     };
 
     let scan = scan(&source, &selection, &destination, &setup.cancel).unwrap();
@@ -372,25 +376,47 @@ fn a_folder_gone_before_it_is_read_has_disappeared() {
 }
 
 #[test]
-fn a_name_that_exfat_cannot_store_is_skipped_only_on_exfat() {
+fn a_name_windows_cannot_read_is_skipped_unless_an_ext4_stick_allows_it() {
     let name = "Documents/what?.txt";
-    for (format, expected) in [
+    for (format, allow_any_names, expected) in [
         (
             Format::ExFat,
+            true,
             vec![skipped(name, Skip::NameInvalidChars, 1)],
         ),
-        (Format::Ext4, vec![]),
+        (
+            Format::Ext4,
+            false,
+            vec![skipped(name, Skip::NameInvalidChars, 1)],
+        ),
+        (Format::Ext4, true, vec![]),
     ] {
-        let setup = Setup::new(format, &["Documents"]);
+        let mut setup = Setup::new(format, &["Documents"]);
+        setup.names = NameRules::of(format, allow_any_names);
         setup.add(name, b"1");
 
-        assert_eq!(setup.run().skipped, expected);
+        assert_eq!(
+            setup.run().skipped,
+            expected,
+            "{format:?} {allow_any_names}"
+        );
     }
 }
 
 #[test]
-fn a_name_that_is_not_utf8_is_skipped_on_exfat() {
-    let setup = Setup::new(Format::ExFat, &["Documents"]);
+fn a_reserved_name_is_skipped() {
+    let setup = Setup::new(Format::Ext4, &["Documents"]);
+    setup.add("Documents/aux.txt", b"1");
+
+    assert_eq!(
+        setup.run().skipped,
+        [skipped("Documents/aux.txt", Skip::NameReserved, 1)]
+    );
+}
+
+#[test]
+fn a_name_that_is_not_utf8_is_skipped() {
+    let setup = Setup::new(Format::Ext4, &["Documents"]);
     let name = OsString::from_vec(b"caf\xe9".to_vec());
     let path = Path::new(HOME).join("Documents").join(&name);
     setup.source.add_file(&path, b"1", time(0));
@@ -594,6 +620,7 @@ fn cancelling_stops_the_scan_part_way_through_a_folder() {
         root: PathBuf::from("/medium"),
         account: account_folder("mint", "user"),
         format: setup.format,
+        names: setup.names,
     };
 
     assert!(scan(&source, &selection, &destination, &setup.cancel).is_none());
@@ -614,6 +641,7 @@ fn cancelling_stops_the_scan() {
         root: PathBuf::from("/medium"),
         account: account_folder("mint", "user"),
         format: setup.format,
+        names: setup.names,
     };
 
     assert!(scan(&setup.source, &selection, &destination, &setup.cancel).is_none());

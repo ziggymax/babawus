@@ -14,7 +14,7 @@ Where Babawus stands, and the only list of open work and open questions. Only th
 What is new, for the release notes:
 
 - Babawus is restructured into layers, ready for other platforms. It behaves as before, apart from the names below (I-200).
-- Names that not every supported system can read are no longer copied, on any stick: names that aren't valid Unicode, and names Windows doesn't allow, such as `CON` (T-206).
+- Names Windows can't read are no longer copied, on any stick: names that aren't valid Unicode, that have `" * : < > ? \ |` in them, that end with a dot or a space, or that Windows keeps for a device, such as `CON`. An Ext4 stick used only on Linux can allow them in its setup. A stick saved by 1.3 needs 1.3 on every computer that uses it (T-206).
 - The log window shows underscores on Ubuntu (T-148), can be read on a dark theme (T-163), and scrolls to the highlighted run (T-164).
 - Only one Babawus per computer works on Fedora too: the lock moved to `/dev/shm` (T-150).
 - "Prepare a stick" fits the screen: the stick is chosen on the start screen, which also lists the sticks that can't be used yet (T-151).
@@ -28,7 +28,6 @@ In the order to do them. State is Pending or In progress. T-202 to T-207 are don
 
 | ID | Task, and when it is done | State | Links |
 | --- | --- | --- | --- |
-| T-206 | Names on every stick are Unicode, and Windows' reserved names are refused; Requirements.md and Help updated (R-11) | Pending | I-200 |
 | T-207 | "Platform layer" in Requirements.md replaced by a link to the design document, keeping only behaviour | Pending | I-200 |
 | T-153 | Version 1.3.0, the `rewrite` branch merged, then a smoke test on all three test VMs and the [release checklist](ReleaseChecklist.md) on Linux Mint 22.3, on CI's packages for that commit; done when both pass, or each failure has a task | Pending | |
 | T-154 | The release checklist on Ubuntu 26.04, on the same packages | Pending | |

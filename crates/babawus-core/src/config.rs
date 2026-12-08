@@ -18,23 +18,26 @@ use crate::fs::FileSystem;
 use crate::identity::{hex, is_computer_id};
 use crate::log::{account_name, rename_account};
 use crate::medium::{BACKUP_FOLDER, CONFIG_FILE, read_file, replace_file};
-use crate::names::{fold, name_problem};
+use crate::names::{NameRules, fold, name_problem};
 use crate::ports::Clock;
 use crate::scan::{Selection, account_folder};
 use crate::time::{log_timestamp, parse_log_timestamp, parse_utc_timestamp, utc_timestamp};
 use crate::versions::{Format, fits_on};
 
 /// The newest format this Babawus understands, and the one it writes. Format 2 added
-/// `exclude_files` (issue 160); a file in format 1 is read as having no excluded files. A file
-/// in the layout of 0.1.0, which had no `[babawus]` table, is damaged: there were no real users
-/// yet (issue 136).
-pub const FORMAT: u32 = 2;
+/// `exclude_files` (issue 160); a file in format 1 is read as having no excluded files. Format 3
+/// added the `[medium]` table (decision 15 under issue 200). A file in the layout of 0.1.0, which
+/// had no `[babawus]` table, is damaged: there were no real users yet (issue 136).
+pub const FORMAT: u32 = 3;
 
 /// The oldest format this Babawus reads.
 const OLDEST_FORMAT: u32 = 1;
 
 /// The first format with `exclude_files` (issue 160).
 const EXCLUDE_FILES_FORMAT: u32 = 2;
+
+/// The first format with the `[medium]` table.
+const MEDIUM_FORMAT: u32 = 3;
 
 /// The table that says which Babawus wrote the file, and when.
 const HEADER_TABLE: &str = "[babawus]";
@@ -96,6 +99,8 @@ impl From<error::Error> for EntryError {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Config {
     pub computers: Vec<Computer>,
+    /// Whether an Ext4 stick takes names Windows can't read. exFAT sticks ignore it.
+    pub allow_any_names: bool,
 }
 
 /// The file as it is written.
@@ -103,6 +108,9 @@ pub struct Config {
 #[serde(deny_unknown_fields)]
 struct File {
     babawus: Header,
+    /// Written only when a setting differs from its default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    medium: Option<Medium>,
     #[serde(rename = "computer", default, skip_serializing_if = "Vec::is_empty")]
     computers: Vec<Computer>,
 }
@@ -118,6 +126,14 @@ struct Header {
     config_update_local: String,
     /// The same time in UTC.
     config_update_utc: String,
+}
+
+/// The `[medium]` table: settings for the stick as a whole.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Medium {
+    #[serde(default)]
+    allow_any_names: bool,
 }
 
 impl Header {
@@ -226,6 +242,9 @@ impl Config {
     pub fn to_text(&self, clock: &dyn Clock, written: SystemTime) -> String {
         let file = File {
             babawus: Header::written_at(clock, written),
+            medium: self.allow_any_names.then_some(Medium {
+                allow_any_names: true,
+            }),
             computers: self.computers.clone(),
         };
         let fields = toml::to_string(&file).expect("a configuration can always be written");
@@ -417,11 +436,13 @@ impl Computer {
     }
 }
 
-/// Whether `name` is a single name that can be stored on both file systems.
+/// Whether `name` is a single name that can be stored on every stick.
 fn is_storable_name(name: &str) -> bool {
     let name = OsStr::new(name);
     let is_single = !name.is_empty() && !name.as_encoded_bytes().contains(&b'/');
-    is_single && name_problem(name, Format::ExFat).is_none() && fits_on(name, Format::ExFat)
+    is_single
+        && name_problem(name, NameRules::WindowsSafe).is_none()
+        && fits_on(name, Format::ExFat)
 }
 
 fn is_folder_name(name: &str) -> bool {
@@ -509,8 +530,10 @@ pub fn parse(contents: &[u8]) -> Loaded {
         .ok()
         .filter(|file| file.babawus.is_valid())
         .filter(|file| has_exclude_files_as_its_format_says(text, file.babawus.config_format))
+        .filter(|file| file.medium.is_none() || file.babawus.config_format >= MEDIUM_FORMAT)
         .map(|file| Config {
             computers: file.computers,
+            allow_any_names: file.medium.is_some_and(|medium| medium.allow_any_names),
         })
         .filter(|config| config.validate().is_ok());
     match config {

@@ -4,7 +4,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 use super::*;
-use crate::config::{Config, save};
+use crate::config::{Config, Loaded, load, save};
 use crate::fs::FileSystem;
 use crate::fs::fake::FakeFs;
 use crate::identity::computer_id;
@@ -799,6 +799,53 @@ fn the_setup_is_read_and_changes_wait_for_save() {
         unreachable!()
     };
     assert_eq!(notice.as_deref(), Some(Text::SetupSaved.get(en())));
+}
+
+#[test]
+fn only_an_ext4_stick_has_the_setting_for_names_windows_cannot_read() {
+    let mut test = Test::ready();
+    let view = open_setup(&mut test);
+    let Screen::Setup(SetupView::Overview {
+        allow_any_names, ..
+    }) = view.screen
+    else {
+        unreachable!()
+    };
+    assert_eq!(allow_any_names, None);
+
+    let mut ext4 = stick();
+    ext4.volumes[0].file_system = "ext4".to_owned();
+    let mut test = Test::new(Snapshot::default());
+    test.make_babawus_medium();
+    test.sticks.set(ext4);
+    test.wait_for(|view| start_view(view).selected.is_some());
+    open_setup(&mut test);
+
+    test.app
+        .intent(Intent::Setup(SetupEvent::AllowAnyNames(true)));
+    test.app.intent(Intent::SaveSetup);
+    let view = test.wait_for(|view| {
+        matches!(
+            &view.screen,
+            Screen::Setup(SetupView::Overview {
+                busy: false,
+                notice: Some(_),
+                ..
+            })
+        )
+    });
+
+    let Screen::Setup(SetupView::Overview {
+        allow_any_names, ..
+    }) = view.screen
+    else {
+        unreachable!()
+    };
+    assert_eq!(allow_any_names, Some(true));
+    let Ok(Loaded::Ready(config)) = load(&*test.files, Path::new(ROOT)) else {
+        panic!("the setup isn't saved");
+    };
+    assert!(config.allow_any_names);
 }
 
 #[test]

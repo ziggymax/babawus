@@ -13,6 +13,7 @@ use std::sync::atomic::AtomicBool;
 use babawus_core::copy::{FileCopier, Skip, Visit};
 use babawus_core::exclude::Exclusions;
 use babawus_core::fs::FileSystem;
+use babawus_core::names::NameRules;
 use babawus_core::scan::{Destination, Entry, Scan, Selection, account_folder, scan};
 use babawus_core::versions::Format;
 use babawus_linux::RealFs;
@@ -23,6 +24,7 @@ const MIB: u64 = 1024 * 1024;
 struct Test {
     medium: LoopMedium,
     format: Format,
+    names: NameRules,
     home: PathBuf,
     clock: Mutex<String>,
 }
@@ -40,6 +42,7 @@ impl Test {
         Self {
             medium,
             format,
+            names: NameRules::of(format, false),
             home,
             clock: Mutex::new("2026-11-03_175400".to_owned()),
         }
@@ -64,6 +67,7 @@ impl Test {
             root: self.medium.path().to_owned(),
             account: account.clone(),
             format: self.format,
+            names: self.names,
         };
         let cancel = AtomicBool::new(false);
         let found = scan(&RealFs, &selection, &destination, &cancel).unwrap();
@@ -178,10 +182,7 @@ fn exfat_stores_every_name_the_rules_accept_exactly() {
         "plain",
         "a b",
         " lead",
-        "trail ",
-        "trail  ",
         "..x",
-        "dot. ",
         "[x]",
         "a]b[",
         "del\u{7f}x",
@@ -313,11 +314,12 @@ fn ext4_backs_up_both_names_in_another_case() {
 
 #[test]
 #[ignore = "needs sudo and loop devices"]
-fn ext4_keeps_a_name_that_is_not_utf8() {
+fn ext4_keeps_a_name_that_is_not_utf8_when_it_allows_any_names() {
     use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt;
 
-    let test = Test::new(Format::Ext4);
+    let mut test = Test::new(Format::Ext4);
+    test.names = NameRules::of(Format::Ext4, true);
     let name = OsStr::from_bytes(b"caf\xe9.txt");
     fs::write(test.home.join(name), b"x").unwrap();
 

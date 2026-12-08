@@ -858,9 +858,17 @@ impl Window {
             SetupView::Overview {
                 label,
                 shown,
+                allow_any_names,
                 notice,
                 busy,
-            } => page.show_overview(label, shown, notice.as_deref(), *busy, language),
+            } => page.show_overview(
+                label,
+                shown,
+                *allow_any_names,
+                notice.as_deref(),
+                *busy,
+                language,
+            ),
         }
     }
 

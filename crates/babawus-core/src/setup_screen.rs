@@ -131,6 +131,11 @@ impl Editor {
         self.saved.as_ref() != Some(&self.config)
     }
 
+    /// Sets whether an Ext4 stick takes names Windows can't read.
+    pub fn set_allow_any_names(&mut self, allow: bool) {
+        self.config.allow_any_names = allow;
+    }
+
     /// Sets N for the account `username` on the computer `id` (issue 136).
     pub fn set_older_versions(&mut self, id: &str, username: &str, older_versions: u32) {
         if let Some(account) = self.config.account_mut(id, username) {

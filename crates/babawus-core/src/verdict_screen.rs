@@ -203,6 +203,7 @@ fn skip_text(skip: Skip) -> Text {
         Skip::NameInvalidChars => Text::SkipNameInvalidChars,
         Skip::NameTrailingDot => Text::SkipNameTrailingDot,
         Skip::NameNotUtf8 => Text::SkipNameNotUtf8,
+        Skip::NameReserved => Text::SkipNameReserved,
         Skip::PathTooLong => Text::SkipPathTooLong,
         Skip::VersionFolderForm => Text::SkipVersionFolderForm,
         Skip::CaseClash => Text::SkipCaseClash,

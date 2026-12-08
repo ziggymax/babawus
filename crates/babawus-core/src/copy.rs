@@ -37,8 +37,11 @@ pub enum Skip {
     /// Any other error the file system reported while writing.
     WriteError,
     NameInvalidChars,
+    /// The name ends with a dot or a space; the code keeps its old name.
     NameTrailingDot,
     NameNotUtf8,
+    /// A name Windows keeps for a device, such as `CON` or `LPT1.txt`.
+    NameReserved,
     PathTooLong,
     /// The name has the form of a version folder.
     VersionFolderForm,
@@ -64,6 +67,7 @@ impl Skip {
             Self::NameInvalidChars => "NAME_INVALID_CHARS",
             Self::NameTrailingDot => "NAME_TRAILING_DOT",
             Self::NameNotUtf8 => "NAME_NOT_UTF8",
+            Self::NameReserved => "NAME_RESERVED",
             Self::PathTooLong => "PATH_TOO_LONG",
             Self::VersionFolderForm => "VERSION_FOLDER_FORM",
             Self::CaseClash => "CASE_CLASH",

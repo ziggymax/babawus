@@ -252,23 +252,23 @@ fn a_newer_format_is_recognised_whatever_the_rest_of_the_file_holds() {
         "new_field = \"something\"\n",
         "this isn't even toml\n",
     ] {
-        let text = format!("{MARKER}{HEADER}[babawus]\nconfig_format = 3\n{rest}");
+        let text = format!("{MARKER}{HEADER}[babawus]\nconfig_format = 4\n{rest}");
         assert_eq!(parse_text(&text), Loaded::NewerFormat, "{rest}");
     }
 }
 
 #[test]
 fn a_newer_format_needs_the_marker() {
-    let text = "[babawus]\nconfig_format = 3\n";
+    let text = "[babawus]\nconfig_format = 4\n";
 
     assert_eq!(parse_text(text), Loaded::Damaged(None));
 }
 
 #[test]
 fn the_format_is_only_looked_for_in_the_babawus_table() {
-    let outside = sealed("config_format = 3\n\n[babawus]\nconfig_format = 2\n");
+    let outside = sealed("config_format = 4\n\n[babawus]\nconfig_format = 3\n");
     let later_table = sealed(&format!(
-        "{}\n[[computer]]\nconfig_format = 3\n",
+        "{}\n[[computer]]\nconfig_format = 4\n",
         header_table()
     ));
 
@@ -282,9 +282,9 @@ fn a_header_that_breaks_the_rules_makes_the_file_unusable() {
     let cases = [
         (
             "format 0",
-            good.replace("config_format = 2", "config_format = 0"),
+            good.replace("config_format = 3", "config_format = 0"),
         ),
-        ("no format", good.replace("config_format = 2\n", "")),
+        ("no format", good.replace("config_format = 3\n", "")),
         (
             "empty version",
             good.replace(&format!("\"{}\"", crate::VERSION), "\"\""),
@@ -956,7 +956,7 @@ fn the_hostname_of_an_unknown_computer_changes_nothing() {
 }
 
 #[test]
-fn a_file_in_format_1_reads_as_having_no_excluded_files_and_is_written_in_format_2() {
+fn a_file_in_format_1_reads_as_having_no_excluded_files_and_is_written_in_the_newest_format() {
     let text = file_in(1, &account_table(""));
 
     let Loaded::Ready(config) = parse_text(&text) else {
@@ -965,8 +965,45 @@ fn a_file_in_format_1_reads_as_having_no_excluded_files_and_is_written_in_format
     assert_eq!(account(&config).selected, ["Documents"]);
     assert!(account(&config).exclude_files.is_empty());
     let written = text_of(&config);
-    assert!(written.contains("config_format = 2\n"), "{written}");
+    assert!(written.contains("config_format = 3\n"), "{written}");
     assert!(written.contains("exclude_files = []\n"), "{written}");
+}
+
+#[test]
+fn allowing_any_names_is_written_only_when_on() {
+    let mut config = config();
+    assert!(!text_of(&config).contains("[medium]"));
+
+    config.allow_any_names = true;
+    let written = text_of(&config);
+
+    assert!(
+        written.contains("\n[medium]\nallow_any_names = true\n"),
+        "{written}"
+    );
+    assert_eq!(parse_text(&written), Loaded::Ready(config));
+}
+
+#[test]
+fn the_medium_table_needs_format_3() {
+    let account = account_table("exclude_files = []\n");
+    let with_medium = |format| {
+        sealed(&format!(
+            "{}\n[medium]\nallow_any_names = true\n\n[[computer]]\nid = \"{ID}\"\n\
+             folder = \"mint\"\nhostname = \"mint\"\n\n{account}\n",
+            header_table_in(format)
+        ))
+    };
+
+    assert!(matches!(parse_text(&with_medium(3)), Loaded::Ready(config) if config.allow_any_names));
+    assert_eq!(parse_text(&with_medium(2)), Loaded::Damaged(None));
+}
+
+#[test]
+fn an_unknown_setting_in_the_medium_table_makes_the_file_damaged() {
+    let text = sealed(&format!("{}\n[medium]\ncolour = \"red\"\n", header_table()));
+
+    assert_eq!(parse_text(&text), Loaded::Damaged(None));
 }
 
 #[test]

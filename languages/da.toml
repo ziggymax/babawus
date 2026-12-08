@@ -116,11 +116,12 @@ SkipTypeConflict_22 = "Der er en mappe med samme navn på USB-stikket"
 SkipChangedDuringCopy_23 = "Blev ved med at ændre sig under kopieringen"
 SkipVersionNameTooLong_24 = "Navnet er for langt til at kunne gemme ældre fil-versioner"
 SkipNameInvalidChars_25 = "Navnet har tegn, som dette USB-stik ikke kan gemme"
-SkipNameTrailingDot_26 = "Navnet ender med et punktum, som dette USB-stik ikke kan gemme"
+SkipNameTrailingDot_26 = "Navnet ender med et punktum eller et mellemrum, som dette USB-stik ikke kan gemme"
 SkipNameNotUtf8_27 = "Navnet er ikke gyldig tekst"
 SkipPathTooLong_28 = "Navnet eller mappestien er for lang"
 SkipVersionFolderForm_29 = "Navnet ligner en mappe med ældre versioner"
 SkipCaseClash_30 = "Navnet adskiller sig kun ved store og små bogstaver fra et andet, og det kan dette USB-stik ikke skelne"
+SkipNameReserved_64 = "Navnet er et, som Windows bruger til en enhed, f.eks. CON eller LPT1"
 SkipSelectionMissing_31 = "Valgt til backup, men findes ikke længere"
 SkipOutsideHome_32 = "Valgt til backup, men uden for din hjemmemappe"
 
@@ -219,6 +220,8 @@ SetupOlderVersions = "Ældre versioner, der gemmes:"
 SetupRunCheckDays = "Påmindelse efter dage uden backup:"
 SetupRunCheckDaysDetail = "Når denne konto logger ind, kan Babawus minde om at tage backup, hvis den seneste backup er ældre end så mange dage, når \"Påmind mig ved login\" er slået til i menuen under \"Avanceret\". 0 betyder aldrig."
 SetupOlderVersionsDetail = "Når en fil ændres, gemmes dens tidligere kopier, op til så mange. Færre giver mere plads på USB-stikket."
+SetupAllowAnyNames = "Tillad navne, Windows ikke kan læse"
+SetupAllowAnyNamesDetail = "Kun til et Ext4-USB-stik, der alene bruges på Linux. Når dette er slået til, tages der backup af filer, også selv om Windows ikke kan læse deres navne, f.eks. navne med : eller ? i."
 SetupHere = "Dig på denne computer"
 SetupNoComputerId_50 = "Denne computer har intet id, så den kan ikke sættes op."
 SetupComputerMissing = "Denne computer ({hostname}) er ikke sat op på dette USB-stik endnu. Den bliver tilføjet som »{folder}«."
@@ -491,13 +494,13 @@ Et program blev ved med at ændre filen mens backuppen kørte. Luk programmet, o
 En ældre versions navn får datoen tilføjet, og det gjorde navnet for langt. Giv filen et kortere navn.
 
 #25
-USB-stik, der er formateret som exFAT, kan ikke gemme tegnene " * : < > ? \\ | i navne. Omdøb filen, eller brug et USB-stik, der er formateret som Ext4.
+Windows kan ikke læse tegnene " * : < > ? \\ | i navne, så Babawus gemmer dem ikke på et USB-stik. Omdøb filen. Et USB-stik, der er formateret som Ext4 og kun bruges på Linux, kan tillade sådanne navne: se "Tillad navne, Windows ikke kan læse" på siden "Opsætning af dette USB-stik".
 
 #26
-Omdøb filen, så navnet ikke ender med et punktum.
+Windows kan ikke læse et navn, der ender med et punktum eller et mellemrum. Omdøb filen, så navnet ikke gør det, eller tillad sådanne navne på et Ext4-USB-stik, som #25 forklarer.
 
 #27
-Navnet har tegn, som computeren ikke kan vise som tekst. Omdøb filen.
+Navnet har tegn, som computeren ikke kan vise som tekst. Omdøb filen, eller tillad sådanne navne på et Ext4-USB-stik, som #25 forklarer.
 
 #28
 Navnet, eller navnene på de mapper, den ligger i, er for lange til USB-stikket. Brug kortere navne eller færre mapper inden i hinanden.
@@ -606,4 +609,7 @@ Træk USB-stikket ud, og sæt det i igen. Sker det igen, så se #6.
 
 #63
 Babawus gemmer påmindelsen i mappen .config/autostart i din hjemmemappe. Tjek, at din konto må skrive der, og prøv igen. Du kan også sætte den op i dit skrivebords "Startprogrammer", som brugervejledningen forklarer.
+
+#64
+Windows bruger navnene CON, PRN, AUX, NUL, COM0 til COM9 og LPT0 til LPT9 til enheder, også med en endelse som CON.txt. Omdøb filen, eller tillad sådanne navne på et Ext4-USB-stik, som #25 forklarer.
 """

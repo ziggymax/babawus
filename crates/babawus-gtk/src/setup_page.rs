@@ -14,8 +14,8 @@ use babawus_core::start_screen::Mark;
 use babawus_core::text::Text;
 use gtk4::prelude::*;
 use gtk4::{
-    Adjustment, Align, Box, Button, Label, ListBox, Orientation, PolicyType, ScrolledWindow,
-    SelectionMode, Separator, SpinButton, Spinner,
+    Adjustment, Align, Box, Button, CheckButton, Label, ListBox, Orientation, PolicyType,
+    ScrolledWindow, SelectionMode, Separator, SpinButton, Spinner,
 };
 
 use crate::icons;
@@ -65,6 +65,10 @@ pub struct SetupPage {
     /// Set while the page sets the number fields itself, so that their signals are ignored.
     updating: Rc<Cell<bool>>,
     empty: Label,
+    /// "Allow names Windows can't read", which only an Ext4 stick has.
+    any_names: Box,
+    any_names_check: CheckButton,
+    any_names_detail: Label,
 
     notice: Label,
     pub save: Button,
@@ -134,6 +138,25 @@ impl SetupPage {
         editing.append(&entries);
         editing.append(&empty);
 
+        let any_names_check = CheckButton::new();
+        let any_names_detail = label(Some("dim-label"));
+        let any_names = column();
+        any_names.append(&Separator::new(Orientation::Horizontal));
+        any_names.append(&any_names_check);
+        any_names.append(&any_names_detail);
+        editing.append(&any_names);
+        let updating: Rc<Cell<bool>> = Rc::default();
+        let on_event: Rc<dyn Fn(SetupEvent)> = Rc::new(on_event);
+        {
+            let updating = updating.clone();
+            let on_event = on_event.clone();
+            any_names_check.connect_toggled(move |check| {
+                if !updating.get() {
+                    on_event(SetupEvent::AllowAnyNames(check.is_active()));
+                }
+            });
+        }
+
         let page = column();
         page.set_margin_top(MARGIN);
         page.set_margin_bottom(SPACING);
@@ -189,12 +212,15 @@ impl SetupPage {
             entries,
             entries_built: RefCell::default(),
             numbers: RefCell::default(),
-            updating: Rc::default(),
+            updating,
             empty,
+            any_names,
+            any_names_check,
+            any_names_detail,
             notice,
             save,
             back,
-            on_event: Rc::new(on_event),
+            on_event,
         }
     }
 
@@ -210,6 +236,10 @@ impl SetupPage {
             .set_tooltip_text(Some(Text::SetupChooseTooltip.get(language)));
         self.entries_heading
             .set_label(Text::SetupEntries.get(language));
+        self.any_names_check
+            .set_label(Some(Text::SetupAllowAnyNames.get(language)));
+        self.any_names_detail
+            .set_label(Text::SetupAllowAnyNamesDetail.get(language));
         self.save.set_label(Text::SetupSave.get(language));
         self.save
             .set_tooltip_text(Some(Text::SetupSaveTooltip.get(language)));
@@ -244,12 +274,13 @@ impl SetupPage {
         }
     }
 
-    /// Shows the overview. `busy` greys out everything that changes the stick while it is being
-    /// written.
+    /// Shows the overview, with "Allow names Windows can't read" if `allow_any_names` has a
+    /// value. `busy` greys out everything that changes the stick while it is being written.
     pub fn show_overview(
         &self,
         medium: &str,
         shown: &OverviewShown,
+        allow_any_names: Option<bool>,
         notice: Option<&str>,
         busy: bool,
         language: Language,
@@ -301,6 +332,9 @@ impl SetupPage {
                 set_number(&fields.run_check_days, account.run_check_days);
             }
         }
+        self.any_names.set_visible(allow_any_names.is_some());
+        self.any_names_check
+            .set_active(allow_any_names.unwrap_or_default());
         self.updating.set(false);
         self.entries.set_visible(!shown.computers.is_empty());
         set_optional(&self.empty, shown.empty.as_deref());

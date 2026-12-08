@@ -17,6 +17,7 @@ use crate::copy::{FileCopier, Pruned, Skip, Visit, stop_for};
 use crate::fs::FileSystem;
 use crate::lock::{Holder, LockError, MediumLock, ThisProcess};
 use crate::log::{PRUNE_FAILED, RunLog, Runner, Stats, account_name, new_run_id};
+use crate::names::NameRules;
 use crate::ports::{Clock, Locks, Randomness};
 use crate::reminder::{self, Noted};
 use crate::scan::{Destination, Entry, Scan, Selection, Skipped, account_folder, scan};
@@ -113,6 +114,7 @@ struct Plan {
     /// N for this account (issue 136).
     older_versions: u32,
     run_check_days: u32,
+    names: NameRules,
 }
 
 impl Backup {
@@ -129,6 +131,7 @@ impl Backup {
             selection: account.selection(&self.home),
             older_versions: account.older_versions,
             run_check_days: account.run_check_days,
+            names: NameRules::of(self.format, config.allow_any_names),
         };
         (account_name(&self.username, &computer.folder), Some(plan))
     }
@@ -292,6 +295,7 @@ impl Pass<'_> {
             root: backup.root.clone(),
             account: plan.folder.clone(),
             format: backup.format,
+            names: plan.names,
         };
         let Some(found) = scan(&*backup.system, &plan.selection, &destination, self.cancel) else {
             return Some(Reason::Cancelled);

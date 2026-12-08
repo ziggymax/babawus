@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use crate::copy::{Skip, differs, source_skip};
 use crate::exclude::Exclusions;
 use crate::fs::{FileKind, FileSystem, Metadata};
-use crate::names::{MAX_PATH, fold, name_problem};
+use crate::names::{MAX_PATH, NameRules, fold, name_problem};
 use crate::versions::Format;
 
 /// What an account wants backed up.
@@ -30,6 +30,8 @@ pub struct Destination<'a> {
     /// The folder for this account, relative to the root. See [`account_folder`].
     pub account: PathBuf,
     pub format: Format,
+    /// The rules names on the stick follow.
+    pub names: NameRules,
 }
 
 /// `backup/<computer folder>/<username>`, with the user name in lower case, because exFAT does
@@ -157,8 +159,8 @@ impl Scanner<'_> {
         if metadata.kind == FileKind::Other {
             return Some(());
         }
-        let format = self.destination.format;
-        if let Some(reason) = relative.iter().find_map(|part| name_problem(part, format)) {
+        let names = self.destination.names;
+        if let Some(reason) = relative.iter().find_map(|part| name_problem(part, names)) {
             let files = self.count_files(relative, &metadata, metadata.device);
             self.skip(relative, reason, files);
             return Some(());
@@ -241,7 +243,7 @@ impl Scanner<'_> {
             if metadata.kind == FileKind::Other || other_device {
                 continue;
             }
-            if let Some(reason) = name_problem(&name, self.destination.format) {
+            if let Some(reason) = name_problem(&name, self.destination.names) {
                 let files = self.count_files(&child, &metadata, device);
                 self.skip(&child, reason, files);
                 continue;

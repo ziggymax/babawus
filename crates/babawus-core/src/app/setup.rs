@@ -31,6 +31,8 @@ pub enum SetupEvent {
         folder: String,
         username: String,
     },
+    /// "Allow names Windows can't read" was turned on or off.
+    AllowAnyNames(bool),
     /// A backup profile's numbers were changed (issue 136).
     Numbers {
         id: String,
@@ -98,6 +100,8 @@ pub enum SetupView {
     Overview {
         label: String,
         shown: OverviewShown,
+        /// "Allow names Windows can't read", which only an Ext4 stick has.
+        allow_any_names: Option<bool>,
         notice: Option<String>,
         busy: bool,
     },
@@ -252,6 +256,14 @@ impl App {
 
     pub(super) fn setup_event(&mut self, event: SetupEvent) {
         match event {
+            SetupEvent::AllowAnyNames(allow) => {
+                if let Some(setup) = self.setup()
+                    && let Stage::Editing(editor) = &mut setup.stage
+                {
+                    editor.set_allow_any_names(allow);
+                    setup.notice = None;
+                }
+            }
             SetupEvent::Numbers {
                 id,
                 username,
@@ -433,6 +445,8 @@ impl App {
             Stage::Editing(editor) => SetupView::Overview {
                 label: label.clone(),
                 shown: overview(editor, &here, language),
+                allow_any_names: (setup.format == Format::Ext4)
+                    .then_some(editor.config.allow_any_names),
                 notice,
                 busy,
             },
