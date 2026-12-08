@@ -49,4 +49,4 @@ Read [projectmgt/Now.md](projectmgt/Now.md) first: it is where the project stand
 
 ## Releases
 
-A release follows "Making a release" in TestSetup.md, with [ReleaseChecklist.md](projectmgt/ReleaseChecklist.md) run on each test VM. The user reviews the release notes before it is made.
+A release follows "How to make a release" at the top of [ReleaseChecklist.md](projectmgt/ReleaseChecklist.md), the only place that says how; `vms/checklist.py` runs its release test on each test VM. The user reviews the release notes before it is made.

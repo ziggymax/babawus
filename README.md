@@ -104,7 +104,7 @@ To uninstall Babawus, run `sudo apt remove babawus` on Linux Mint and Ubuntu, or
 
 ## For developers
 
-[DevEnvSetup.md](DevEnvSetup.md) explains how to build, test and package Babawus, and how to set up the development environment. [TestSetup.md](TestSetup.md) explains how Babawus is built, tested and released on every distribution: the containers, CI, the VMs and how they are driven.
+[DevEnvSetup.md](DevEnvSetup.md) explains how to build, test and package Babawus, and how to set up the development environment. [TestSetup.md](TestSetup.md) explains how Babawus is built and tested on every distribution: the containers, CI, the VMs and how they are driven. [ReleaseChecklist.md](projectmgt/ReleaseChecklist.md) says how a release is made and tested.
 
 ## Document map
 
@@ -118,10 +118,10 @@ Every document in the project, and who it is for, sorted by who it is for.
 | [UserGuide.md](UserGuide.md) | Users | The practical details: starting Babawus on each desktop, setting up the reminder at login, how the files are kept on the stick, where to find a stick's log, and what is left behind after uninstalling |
 | [AddingALanguage.md](AddingALanguage.md) | Translators | How to write a language file for a new language and put it in place, without a new build |
 | [DevEnvSetup.md](DevEnvSetup.md) | Developers | The steps for setting up the host and the test VMs, the commands for building and testing, and what was learned along the way |
-| [TestSetup.md](TestSetup.md) | Developers | How Babawus is built, tested and released on every distribution: the containers, CI, the packages, the VMs, the driver and the smoke test, and why |
+| [TestSetup.md](TestSetup.md) | Developers | How Babawus is built and tested on every distribution: the containers, CI, the packages, the VMs, the driver and the smoke test, and why |
 | [Requirements.md](projectmgt/Requirements.md) | Developers | The authoritative description of how Babawus behaves, with the glossary, the user stories and the technical requirements |
 | [CLAUDE.md](CLAUDE.md) | Developers | How work on Babawus is done with Claude: where things are written, a task step by step, pull requests and the test VMs |
-| [ReleaseChecklist.md](projectmgt/ReleaseChecklist.md) | Developers | The steps tested by hand on each test VM before a release, run with `vms/checklist.py` |
+| [ReleaseChecklist.md](projectmgt/ReleaseChecklist.md) | Developers | How a release is made: the commands at its top, and the release test on each test VM, which `vms/checklist.py` runs |
 | [Now.md](projectmgt/Now.md) | Developers | Where Babawus stands: the next release, its tasks and the open issues |
 | [Roadmap.md](projectmgt/Roadmap.md) | Developers | Later releases and ideas, highest priority first |
 | [history/](projectmgt/history/) | Developers | Per release, the tasks done and the issues resolved for it, with their decisions |
