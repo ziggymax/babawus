@@ -39,7 +39,7 @@ pub fn history(
     runs: &[Run],
     in_progress: Option<&str>,
     now: SystemTime,
-    clock: fn(SystemTime) -> ClockTime,
+    clock: &dyn Fn(SystemTime) -> ClockTime,
     language: Language,
 ) -> Vec<HistoryRow> {
     let today = clock(now);

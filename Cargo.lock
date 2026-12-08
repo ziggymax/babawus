@@ -10,22 +10,47 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "babawus"
-version = "1.2.1"
+version = "1.3.0"
 dependencies = [
  "babawus-core",
- "gtk4",
+ "babawus-gtk",
+ "babawus-linux",
  "toml",
 ]
 
 [[package]]
 name = "babawus-core"
-version = "1.2.1"
+version = "1.3.0"
 dependencies = [
- "gio",
- "libc",
  "serde",
  "sha2",
  "toml",
+]
+
+[[package]]
+name = "babawus-gtk"
+version = "1.3.0"
+dependencies = [
+ "babawus-core",
+ "gtk4",
+]
+
+[[package]]
+name = "babawus-linux"
+version = "1.3.0"
+dependencies = [
+ "babawus-core",
+ "gio",
+ "libc",
+ "serde",
+ "toml",
+]
+
+[[package]]
+name = "babawus-windows"
+version = "1.3.0"
+dependencies = [
+ "babawus-core",
 ]
 
 [[package]]

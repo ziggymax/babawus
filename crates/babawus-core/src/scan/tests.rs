@@ -3,6 +3,7 @@ use std::os::unix::ffi::OsStringExt;
 use std::time::{Duration, SystemTime};
 
 use super::*;
+use crate::error;
 use crate::fs::fake::FakeFs;
 
 const HOME: &str = "/home/user";
@@ -15,6 +16,7 @@ struct Setup {
     source: FakeFs,
     medium: FakeFs,
     format: Format,
+    names: NameRules,
     selected: Vec<&'static str>,
     exclusions: Exclusions,
     cancel: AtomicBool,
@@ -30,6 +32,7 @@ impl Setup {
             source: FakeFs::new(),
             medium,
             format,
+            names: NameRules::of(format, false),
             selected: selected.to_vec(),
             exclusions: Exclusions::default(),
             cancel: AtomicBool::new(false),
@@ -57,6 +60,7 @@ impl Setup {
             root: PathBuf::from("/medium"),
             account: account_folder("mint", "user"),
             format: self.format,
+            names: self.names,
         };
         scan(&self.source, &selection, &destination, &self.cancel).expect("not cancelled")
     }
@@ -304,7 +308,7 @@ fn a_selection_that_cannot_be_read_is_reported() {
     setup.add("secret", b"1");
     setup
         .source
-        .fail_path(format!("{HOME}/secret"), ErrorKind::PermissionDenied);
+        .fail_path(format!("{HOME}/secret"), error::Kind::NoPermission);
 
     assert_eq!(
         setup.run().skipped,
@@ -319,7 +323,7 @@ fn a_folder_that_cannot_be_read_is_reported() {
     setup.add("Documents/b.txt", b"1");
     setup.source.fail_path(
         format!("{HOME}/Documents/secret"),
-        ErrorKind::PermissionDenied,
+        error::Kind::NoPermission,
     );
 
     let scan = setup.run();
@@ -336,7 +340,7 @@ fn a_file_gone_between_listing_and_looking_has_disappeared() {
     setup.add("Documents/b.txt", b"1");
     setup
         .source
-        .fail_path(format!("{HOME}/Documents/a.txt"), ErrorKind::NotFound);
+        .fail_path(format!("{HOME}/Documents/a.txt"), error::Kind::NotFound);
 
     let scan = setup.run();
 
@@ -363,6 +367,7 @@ fn a_folder_gone_before_it_is_read_has_disappeared() {
         root: PathBuf::from("/medium"),
         account: account_folder("mint", "user"),
         format: setup.format,
+        names: setup.names,
     };
 
     let scan = scan(&source, &selection, &destination, &setup.cancel).unwrap();
@@ -371,25 +376,47 @@ fn a_folder_gone_before_it_is_read_has_disappeared() {
 }
 
 #[test]
-fn a_name_that_exfat_cannot_store_is_skipped_only_on_exfat() {
+fn a_name_windows_cannot_read_is_skipped_unless_an_ext4_stick_allows_it() {
     let name = "Documents/what?.txt";
-    for (format, expected) in [
+    for (format, allow_any_names, expected) in [
         (
             Format::ExFat,
+            true,
             vec![skipped(name, Skip::NameInvalidChars, 1)],
         ),
-        (Format::Ext4, vec![]),
+        (
+            Format::Ext4,
+            false,
+            vec![skipped(name, Skip::NameInvalidChars, 1)],
+        ),
+        (Format::Ext4, true, vec![]),
     ] {
-        let setup = Setup::new(format, &["Documents"]);
+        let mut setup = Setup::new(format, &["Documents"]);
+        setup.names = NameRules::of(format, allow_any_names);
         setup.add(name, b"1");
 
-        assert_eq!(setup.run().skipped, expected);
+        assert_eq!(
+            setup.run().skipped,
+            expected,
+            "{format:?} {allow_any_names}"
+        );
     }
 }
 
 #[test]
-fn a_name_that_is_not_utf8_is_skipped_on_exfat() {
-    let setup = Setup::new(Format::ExFat, &["Documents"]);
+fn a_reserved_name_is_skipped() {
+    let setup = Setup::new(Format::Ext4, &["Documents"]);
+    setup.add("Documents/aux.txt", b"1");
+
+    assert_eq!(
+        setup.run().skipped,
+        [skipped("Documents/aux.txt", Skip::NameReserved, 1)]
+    );
+}
+
+#[test]
+fn a_name_that_is_not_utf8_is_skipped() {
+    let setup = Setup::new(Format::Ext4, &["Documents"]);
     let name = OsString::from_vec(b"caf\xe9".to_vec());
     let path = Path::new(HOME).join("Documents").join(&name);
     setup.source.add_file(&path, b"1", time(0));
@@ -529,51 +556,51 @@ fn a_path_too_long_for_the_medium_is_skipped() {
 struct CancellingSource<'a>(&'a FakeFs, &'a AtomicBool, bool);
 
 impl FileSystem for CancellingSource<'_> {
-    fn metadata(&self, path: &Path) -> std::io::Result<Metadata> {
+    fn metadata(&self, path: &Path) -> error::Result<Metadata> {
         self.0.metadata(path)
     }
 
-    fn read_dir(&self, path: &Path) -> std::io::Result<Vec<OsString>> {
+    fn read_dir(&self, path: &Path) -> error::Result<Vec<OsString>> {
         self.1.store(true, Ordering::Relaxed);
         if self.2 {
-            return Err(ErrorKind::NotFound.into());
+            return Err(error::Kind::NotFound.into());
         }
         self.0.read_dir(path)
     }
 
-    fn open(&self, path: &Path) -> std::io::Result<Box<dyn std::io::Read + Send>> {
+    fn open(&self, path: &Path) -> error::Result<Box<dyn crate::fs::ReadFile>> {
         self.0.open(path)
     }
 
-    fn create_new(&self, path: &Path) -> std::io::Result<Box<dyn crate::fs::WriteFile>> {
+    fn create_new(&self, path: &Path) -> error::Result<Box<dyn crate::fs::WriteFile>> {
         self.0.create_new(path)
     }
 
-    fn open_append(&self, path: &Path) -> std::io::Result<Box<dyn crate::fs::WriteFile>> {
+    fn open_append(&self, path: &Path) -> error::Result<Box<dyn crate::fs::WriteFile>> {
         self.0.open_append(path)
     }
 
-    fn create_dir(&self, path: &Path) -> std::io::Result<()> {
+    fn create_dir(&self, path: &Path) -> error::Result<()> {
         self.0.create_dir(path)
     }
 
-    fn rename(&self, from: &Path, to: &Path) -> std::io::Result<()> {
+    fn rename(&self, from: &Path, to: &Path) -> error::Result<()> {
         self.0.rename(from, to)
     }
 
-    fn remove_file(&self, path: &Path) -> std::io::Result<()> {
+    fn remove_file(&self, path: &Path) -> error::Result<()> {
         self.0.remove_file(path)
     }
 
-    fn set_mode(&self, path: &Path, mode: u32) -> std::io::Result<()> {
+    fn set_mode(&self, path: &Path, mode: u32) -> error::Result<()> {
         self.0.set_mode(path, mode)
     }
 
-    fn free_space(&self, path: &Path) -> std::io::Result<u64> {
+    fn free_space(&self, path: &Path) -> error::Result<u64> {
         self.0.free_space(path)
     }
 
-    fn sync_medium(&self, path: &Path) -> std::io::Result<()> {
+    fn sync_medium(&self, path: &Path) -> error::Result<()> {
         self.0.sync_medium(path)
     }
 }
@@ -593,6 +620,7 @@ fn cancelling_stops_the_scan_part_way_through_a_folder() {
         root: PathBuf::from("/medium"),
         account: account_folder("mint", "user"),
         format: setup.format,
+        names: setup.names,
     };
 
     assert!(scan(&source, &selection, &destination, &setup.cancel).is_none());
@@ -613,6 +641,7 @@ fn cancelling_stops_the_scan() {
         root: PathBuf::from("/medium"),
         account: account_folder("mint", "user"),
         format: setup.format,
+        names: setup.names,
     };
 
     assert!(scan(&setup.source, &selection, &destination, &setup.cancel).is_none());

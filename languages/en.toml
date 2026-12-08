@@ -118,11 +118,12 @@ SkipTypeConflict_22 = "A folder of the same name is on the stick"
 SkipChangedDuringCopy_23 = "Kept changing while being copied"
 SkipVersionNameTooLong_24 = "Name too long to keep older versions"
 SkipNameInvalidChars_25 = "Name has characters this stick can't store"
-SkipNameTrailingDot_26 = "Name ends with a dot, which this stick can't store"
+SkipNameTrailingDot_26 = "Name ends with a dot or a space, which this stick can't store"
 SkipNameNotUtf8_27 = "Name isn't valid text"
 SkipPathTooLong_28 = "Name or folder path too long"
 SkipVersionFolderForm_29 = "Name looks like a folder of older versions"
 SkipCaseClash_30 = "Name differs only in upper and lower case from another, which this stick can't tell apart"
+SkipNameReserved_64 = "Name is one Windows keeps for a device, such as CON or LPT1"
 SkipSelectionMissing_31 = "Chosen for backup, but doesn't exist any more"
 SkipOutsideHome_32 = "Chosen for backup, but outside your home folder"
 
@@ -203,7 +204,6 @@ FormatNotPrepared_43 = "The stick was formatted, but Babawus couldn't set it up 
 FormatFailedReason_44 = "Formatting didn't work."
 FormatNothingErased = "Nothing on the stick was changed."
 FormatPartlyErased_45 = "The stick has been erased, but isn't ready for backups. Format it again."
-FormatMessage = "The system said: {message}"
 AddComputer = "Add this computer and your account…"
 AddComputerTooltip = "Set up this stick for you on this computer"
 TryAgain = "Try again"
@@ -222,6 +222,8 @@ SetupOlderVersions = "Older versions to keep:"
 SetupRunCheckDays = "Remind after days without a backup:"
 SetupRunCheckDaysDetail = "When this account logs in, Babawus can remind it to back up if its last backup is older than this many days, once \"Remind me at login\" is on in the menu, under Advanced. 0 means never."
 SetupOlderVersionsDetail = "When a file changes, its earlier copies are kept, up to this many. Fewer leaves more space on the stick."
+SetupAllowAnyNames = "Allow names Windows can't read"
+SetupAllowAnyNamesDetail = "Only for an Ext4 stick that is used on Linux alone. When this is on, files are backed up even if Windows can't read their names, such as names with : or ? in them."
 SetupHere = "You on this computer"
 SetupNoComputerId_50 = "This computer has no ID, so it can't be set up."
 SetupComputerMissing = "This computer ({hostname}) isn't set up on this stick yet. It will be added as “{folder}”."
@@ -353,6 +355,15 @@ RestoreFull_60 = "The disk is full, so the restore stopped."
 RestoreOnStick_61 = "That folder is on the stick, and Babawus never restores to the stick. Choose another folder."
 RestoreCantRead_62 = "The backup on this stick can't be read. Close this window and try again."
 ReminderSwitchFailed_63 = "The reminder at login couldn't be changed: {error}"
+ErrorNotFound = "A file or folder it needs isn't there."
+ErrorAlreadyExists = "Something by that name is already there."
+ErrorNoPermission = "The system doesn't allow it."
+ErrorNoSpace = "There is no space left."
+ErrorReadOnly = "The drive can only be read, not changed."
+ErrorGone = "The stick was removed."
+ErrorBusy = "Another program is using it."
+ErrorNotSupported = "The system can't do this."
+ErrorFailed = "The system reported an error."
 
 Bytes = "{size} bytes"
 Kilobytes = "{size} kB"
@@ -485,13 +496,13 @@ A program kept changing the file during the backup. Close that program, and run 
 An older version's name adds the date to the name, which made it too long. Give the file a shorter name.
 
 #25
-Sticks formatted as exFAT can't store the characters " * : < > ? \\ | in names. Rename the file, or use a stick formatted as Ext4.
+Windows can't read the characters " * : < > ? \\ | in names, so Babawus doesn't store them on a stick. Rename the file. A stick formatted as Ext4 that is only used on Linux can allow such names: see "Allow names Windows can't read" on the "Setup of this stick" page.
 
 #26
-Rename the file so that its name doesn't end with a dot.
+Windows can't read a name that ends with a dot or a space. Rename the file so that its name doesn't, or allow such names on an Ext4 stick, as #25 explains.
 
 #27
-The name has characters the computer can't show as text. Rename the file.
+The name has characters the computer can't show as text. Rename the file, or allow such names on an Ext4 stick, as #25 explains.
 
 #28
 The name, or the names of the folders it is in, are too long for the stick. Use shorter names, or fewer folders inside each other.
@@ -542,7 +553,7 @@ The stick changed after it was chosen, for example because a program opened it. 
 Format it again. If it happens again, use another stick.
 
 #44
-The message below it says what the system reported. Pull the stick out, plug it back in, and try again. If it happens again, use another stick.
+The message below it says why. Pull the stick out, plug it back in, and try again. If it happens again, use another stick.
 
 #45
 If it happens again, use another stick.
@@ -600,4 +611,7 @@ Pull the stick out and plug it back in. If it happens again, see #6.
 
 #63
 Babawus keeps the reminder in the folder .config/autostart in your home folder. Check that your account may write there, and try again. You can also set it up in your desktop's "Startup Applications", as the user guide explains.
+
+#64
+Windows keeps the names CON, PRN, AUX, NUL, COM0 to COM9 and LPT0 to LPT9 for devices, also with an extension such as CON.txt. Rename the file, or allow such names on an Ext4 stick, as #25 explains.
 """

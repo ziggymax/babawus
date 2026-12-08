@@ -1,7 +1,7 @@
 //! The log window: a stick's log one row per line, close to the file, with styles for the UI to
 //! draw. See "See a stick's log" in Requirements.md and issue 135.
 
-use std::io;
+use crate::error;
 use std::path::Path;
 
 use crate::fs::FileSystem;
@@ -156,7 +156,7 @@ pub fn log_lines(contents: &[u8]) -> Vec<LogLine> {
 }
 
 /// The lines of the log on the medium at `root`. A medium with no log has none.
-pub fn read_log_lines(medium: &dyn FileSystem, root: &Path) -> io::Result<Vec<LogLine>> {
+pub fn read_log_lines(medium: &dyn FileSystem, root: &Path) -> error::Result<Vec<LogLine>> {
     Ok(log_lines(&read_log(medium, root)?))
 }
 

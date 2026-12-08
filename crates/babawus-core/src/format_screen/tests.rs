@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use super::*;
+use crate::error::Error;
 use crate::media::{Block, Drive};
 
 fn en() -> Language {
@@ -179,7 +180,7 @@ fn success_says_to_set_the_stick_up() {
 fn a_failure_before_erasing_says_nothing_was_changed() {
     let failure = Failure::of(&FormatError::Failed {
         step: Step::Unmount,
-        message: "Device is busy".to_owned(),
+        error: Error::new(Kind::Busy, "Device is busy"),
     });
 
     let shown = result_screen("BACKUP-B", Some(&failure), en());
@@ -188,7 +189,7 @@ fn a_failure_before_erasing_says_nothing_was_changed() {
     assert!(shown.detail.contains("Nothing on the stick was changed. #"));
     assert_eq!(
         shown.message.as_deref(),
-        Some("The system said: Device is busy")
+        Some("Another program is using it.")
     );
 }
 
@@ -196,7 +197,7 @@ fn a_failure_before_erasing_says_nothing_was_changed() {
 fn a_failure_after_erasing_says_to_format_again() {
     let failure = Failure::of(&FormatError::Failed {
         step: Step::Format,
-        message: "mkfs failed".to_owned(),
+        error: Error::failed("mkfs failed"),
     });
 
     let shown = result_screen("BACKUP-B", Some(&failure), en());
@@ -221,7 +222,7 @@ fn a_removed_stick_was_not_changed() {
 fn a_failure_while_setting_up_says_the_stick_is_not_ready() {
     let failure = Failure::of(&FormatError::Failed {
         step: Step::Prepare,
-        message: "Permission denied".to_owned(),
+        error: Error::new(Kind::NoPermission, "Permission denied"),
     });
 
     let shown = result_screen("BACKUP-B", Some(&failure), en());

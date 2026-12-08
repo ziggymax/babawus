@@ -4,10 +4,11 @@
 
 use std::collections::HashSet;
 
+use crate::error::Kind;
 use crate::format::{Refusal, label_is_valid, suggest_label};
 use crate::language::Language;
 use crate::media::{Drive, Snapshot, Volume};
-use crate::platform::{FormatError, Step};
+use crate::ports::{FormatError, Step};
 use crate::text::{Text, size};
 
 /// A drive that can be chosen to format.
@@ -175,8 +176,8 @@ pub struct Failure {
     /// The drive still holds what it held before.
     pub nothing_erased: bool,
     reason: FailureReason,
-    /// What udisks2 or the system said, to find out what went wrong.
-    pub message: Option<String>,
+    /// What kind of error the system gave, if it gave one.
+    pub kind: Option<Kind>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -190,24 +191,24 @@ enum FailureReason {
 
 impl Failure {
     pub fn of(error: &FormatError) -> Self {
-        let (reason, message) = match error {
+        let (reason, kind) = match error {
             FormatError::Refused(Refusal::Gone) => (FailureReason::Gone, None),
             FormatError::InvalidLabel | FormatError::Refused(_) => {
                 (FailureReason::NotAllowed, None)
             }
-            FormatError::Failed { step, message } => {
+            FormatError::Failed { step, error } => {
                 let reason = if *step == Step::Prepare {
                     FailureReason::NotPrepared
                 } else {
                     FailureReason::Failed
                 };
-                (reason, Some(message.clone()))
+                (reason, Some(error.kind()))
             }
         };
         Self {
             nothing_erased: error.nothing_erased(),
             reason,
-            message,
+            kind,
         }
     }
 }
@@ -219,7 +220,7 @@ pub struct ResultShown {
     pub title: String,
     /// What it means, and what to do next.
     pub detail: String,
-    /// What udisks2 or the system said, to find out what went wrong.
+    /// What kind of error the system gave, in words.
     pub message: Option<String>,
 }
 
@@ -249,10 +250,7 @@ pub fn result_screen(label: &str, failure: Option<&Failure>, language: Language)
         succeeded: false,
         title: Text::FormatFailed.get(language).to_owned(),
         detail: Text::joined(&[reason, state], language),
-        message: failure
-            .message
-            .as_ref()
-            .map(|message| Text::FormatMessage.fill(language, &[("message", message)])),
+        message: failure.kind.map(|kind| kind.describe(language).to_owned()),
     }
 }
 

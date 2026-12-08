@@ -6,6 +6,7 @@ use crate::config::save;
 use crate::fs::fake::FakeFs;
 use crate::log::read_runs;
 use crate::medium::{CONFIG_FILE, LOCK_FILE};
+use crate::ports::fake::{FakeLocks, RANDOMNESS, UTC};
 
 fn en() -> Language {
     crate::language::testing::english()
@@ -33,7 +34,7 @@ fn medium_with(config: Option<&Config>) -> FakeFs {
     let files = FakeFs::exfat();
     files.add_dir_on_device(root().join(".babawus"), 1);
     if let Some(config) = config {
-        save(&files, &root(), Format::ExFat, config).unwrap();
+        save(&files, &UTC, &root(), Format::ExFat, config).unwrap();
     }
     files
 }
@@ -57,7 +58,7 @@ fn config(this_computer: Option<&[&str]>) -> Config {
 
 struct Setup {
     files: FakeFs,
-    system: FakeFs,
+    locks: FakeLocks,
     this: ThisProcess,
 }
 
@@ -65,14 +66,16 @@ impl Setup {
     fn new(config: Option<&Config>) -> Self {
         Self {
             files: medium_with(config),
-            system: FakeFs::new(),
+            locks: FakeLocks::default(),
             this: this(ID),
         }
     }
 
     fn here(&self) -> Here<'_> {
         Here {
-            system: &self.system,
+            locks: &self.locks,
+            clock: &UTC,
+            randomness: &RANDOMNESS,
             this: &self.this,
             username: "anna",
             hostname: "Laptop",
@@ -115,7 +118,7 @@ fn a_ready_configuration_opens_with_nothing_to_save() {
 #[test]
 fn a_configuration_that_can_be_parsed_but_is_damaged_must_be_saved() {
     let setup = Setup::new(Some(&config(None)));
-    let text = config(None).to_text(SystemTime::UNIX_EPOCH);
+    let text = config(None).to_text(&UTC, SystemTime::UNIX_EPOCH);
     let changed = text.replace("older_versions = 10", "older_versions = 12");
     setup.files.add_file(
         root().join(CONFIG_FILE),
@@ -251,9 +254,7 @@ fn saving_writes_the_changes_and_releases_the_lock() {
 #[test]
 fn saving_waits_for_a_live_lock() {
     let setup = Setup::new(Some(&config(None)));
-    setup
-        .system
-        .add_file("/proc/2000/comm", b"babawus\n", SystemTime::UNIX_EPOCH);
+    setup.locks.run(2000, "babawus");
     let holder = format!(
         "run_id = \"0123456789abcdef\"\naccount = \"bert@desktop\"\ncomputer_id = \"{ID}\"\n\
          boot_id = \"{BOOT}\"\nprocess_id = 2000\n"

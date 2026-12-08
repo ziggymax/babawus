@@ -61,7 +61,7 @@ fn details_of(checked: Option<&Checked>, advanced: bool) -> Details {
         checked,
         formattable: true,
     };
-    details(&shown, now(), utc_clock, en(), advanced)
+    details(&shown, now(), &utc_clock, en(), advanced)
 }
 
 fn actions(details: &Details) -> Vec<Action> {
@@ -141,7 +141,7 @@ fn a_medium_without_a_file_system_names_none() {
         checked: None,
         formattable: true,
     };
-    let details = details(&shown, now(), utc_clock, en(), false);
+    let details = details(&shown, now(), &utc_clock, en(), false);
     assert_eq!(details.about, "Kingston DataTraveler 3.0 · 15.5 GB");
 }
 
@@ -469,8 +469,8 @@ fn prepare_is_only_offered_for_a_medium_whose_drive_may_be_formatted() {
         formattable,
     };
 
-    let may = details(&shown(true), now(), utc_clock, en(), true);
-    let may_not = details(&shown(false), now(), utc_clock, en(), true);
+    let may = details(&shown(true), now(), &utc_clock, en(), true);
+    let may_not = details(&shown(false), now(), &utc_clock, en(), true);
 
     assert!(actions(&may).contains(&Action::Prepare));
     assert!(!actions(&may_not).contains(&Action::Prepare));

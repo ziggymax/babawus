@@ -1,15 +1,15 @@
 use std::ffi::OsString;
-use std::io::Read;
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use super::*;
+use crate::error;
+use crate::fs::Metadata;
 use crate::fs::WriteFile;
 use crate::fs::fake::FakeFs;
-use crate::fs::{Metadata, RealFs};
 use crate::log::new_run_id;
-use crate::platform::{BOOT_ID_FILE, OWN_PROGRAM_FILE, program_file};
+use crate::ports::fake::FakeLocks;
+use crate::ports::fake::RANDOMNESS;
 
 const COMPUTER: &str = "0123456789abcdef0123456789abcdef";
 const OTHER_COMPUTER: &str = "fedcba9876543210fedcba9876543210";
@@ -21,7 +21,6 @@ const OTHER_PROCESS: u32 = 2000;
 const ENDED_PROCESS: u32 = 3000;
 const REUSED_PROCESS: u32 = 4000;
 const ACCOUNT: &str = "usera@mint";
-const SLEEP_IN_CHILD: &str = "BABAWUS_TEST_SLEEP";
 
 fn root() -> PathBuf {
     PathBuf::from("/medium")
@@ -42,7 +41,7 @@ fn this() -> ThisProcess {
 
 fn holder(process_id: u32) -> Holder {
     Holder {
-        run_id: new_run_id(),
+        run_id: new_run_id(&RANDOMNESS),
         account: "userb@mint".to_owned(),
         computer_id: COMPUTER.to_owned(),
         boot_id: BOOT.to_owned(),
@@ -53,27 +52,25 @@ fn holder(process_id: u32) -> Holder {
 struct Setup {
     root: PathBuf,
     medium: FakeFs,
-    system: FakeFs,
+    locks: FakeLocks,
 }
 
 impl Setup {
     fn new() -> Self {
         let medium = FakeFs::new();
         medium.add_file(root().join(".babawus/file"), b"", SystemTime::UNIX_EPOCH);
-        let system = FakeFs::new();
-        let name = program_file;
-        let line = format!("{PROGRAM}\n");
-        system.add_file(name(OTHER_PROCESS), line.as_bytes(), SystemTime::UNIX_EPOCH);
-        system.add_file(name(REUSED_PROCESS), b"firefox\n", SystemTime::UNIX_EPOCH);
+        let locks = FakeLocks::default();
+        locks.run(OTHER_PROCESS, PROGRAM);
+        locks.run(REUSED_PROCESS, "firefox");
         Self {
             root: root(),
             medium,
-            system,
+            locks,
         }
     }
 
     fn take(&self) -> Result<MediumLock<'_>, LockError> {
-        self.take_as(&new_run_id())
+        self.take_as(&new_run_id(&RANDOMNESS))
     }
 
     fn take_as(&self, run_id: &str) -> Result<MediumLock<'_>, LockError> {
@@ -81,7 +78,7 @@ impl Setup {
             &self.medium,
             &self.root,
             Format::Ext4,
-            &self.system,
+            &self.locks,
             &this(),
             run_id,
             ACCOUNT,
@@ -106,7 +103,7 @@ impl Setup {
     }
 
     fn live(&self) -> Option<Holder> {
-        live_holder(&self.medium, &self.root, &self.system, &this()).unwrap()
+        live_holder(&self.medium, &self.root, &self.locks, &this()).unwrap()
     }
 }
 
@@ -145,9 +142,9 @@ fn the_lock_works_on_exfat_which_has_no_permissions() {
         &medium,
         &setup.root,
         Format::ExFat,
-        &setup.system,
+        &setup.locks,
         &this(),
-        &new_run_id(),
+        &new_run_id(&RANDOMNESS),
         ACCOUNT,
     );
 
@@ -317,7 +314,7 @@ fn an_interrupted_take_never_leaves_the_medium_locked() {
 fn a_lock_that_could_not_be_written_is_not_left_behind() {
     let setup = Setup::new();
     setup.medium.set_capacity(0);
-    let run_id = new_run_id();
+    let run_id = new_run_id(&RANDOMNESS);
 
     assert!(matches!(setup.take_as(&run_id), Err(LockError::Io(_))));
 
@@ -339,7 +336,7 @@ struct RivalFile {
 }
 
 impl WriteFile for RivalFile {
-    fn write_all(&mut self, data: &[u8]) -> io::Result<()> {
+    fn write_all(&mut self, data: &[u8]) -> error::Result<()> {
         self.file.write_all(data)?;
         self.fake.remove_file(&lock_path())?;
         if let Some(replacement) = &self.replacement {
@@ -349,29 +346,29 @@ impl WriteFile for RivalFile {
         Ok(())
     }
 
-    fn set_modified(&mut self, time: SystemTime) -> io::Result<()> {
+    fn set_modified(&mut self, time: SystemTime) -> error::Result<()> {
         self.file.set_modified(time)
     }
 
-    fn sync(&mut self) -> io::Result<()> {
+    fn sync(&mut self) -> error::Result<()> {
         self.file.sync()
     }
 }
 
 impl FileSystem for Rival {
-    fn metadata(&self, path: &Path) -> io::Result<Metadata> {
+    fn metadata(&self, path: &Path) -> error::Result<Metadata> {
         self.fake.metadata(path)
     }
 
-    fn read_dir(&self, path: &Path) -> io::Result<Vec<OsString>> {
+    fn read_dir(&self, path: &Path) -> error::Result<Vec<OsString>> {
         self.fake.read_dir(path)
     }
 
-    fn open(&self, path: &Path) -> io::Result<Box<dyn Read + Send>> {
+    fn open(&self, path: &Path) -> error::Result<Box<dyn crate::fs::ReadFile>> {
         self.fake.open(path)
     }
 
-    fn create_new(&self, path: &Path) -> io::Result<Box<dyn WriteFile>> {
+    fn create_new(&self, path: &Path) -> error::Result<Box<dyn WriteFile>> {
         Ok(Box::new(RivalFile {
             file: self.fake.create_new(path)?,
             fake: self.fake.clone(),
@@ -379,31 +376,31 @@ impl FileSystem for Rival {
         }))
     }
 
-    fn open_append(&self, path: &Path) -> io::Result<Box<dyn WriteFile>> {
+    fn open_append(&self, path: &Path) -> error::Result<Box<dyn WriteFile>> {
         self.fake.open_append(path)
     }
 
-    fn create_dir(&self, path: &Path) -> io::Result<()> {
+    fn create_dir(&self, path: &Path) -> error::Result<()> {
         self.fake.create_dir(path)
     }
 
-    fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
+    fn rename(&self, from: &Path, to: &Path) -> error::Result<()> {
         self.fake.rename(from, to)
     }
 
-    fn remove_file(&self, path: &Path) -> io::Result<()> {
+    fn remove_file(&self, path: &Path) -> error::Result<()> {
         self.fake.remove_file(path)
     }
 
-    fn set_mode(&self, path: &Path, mode: u32) -> io::Result<()> {
+    fn set_mode(&self, path: &Path, mode: u32) -> error::Result<()> {
         self.fake.set_mode(path, mode)
     }
 
-    fn free_space(&self, path: &Path) -> io::Result<u64> {
+    fn free_space(&self, path: &Path) -> error::Result<u64> {
         self.fake.free_space(path)
     }
 
-    fn sync_medium(&self, path: &Path) -> io::Result<()> {
+    fn sync_medium(&self, path: &Path) -> error::Result<()> {
         self.fake.sync_medium(path)
     }
 }
@@ -413,7 +410,7 @@ fn take_against(rival: &Rival, setup: &Setup, run_id: &str) -> LockError {
         rival,
         &setup.root,
         Format::Ext4,
-        &setup.system,
+        &setup.locks,
         &this(),
         run_id,
         ACCOUNT,
@@ -433,7 +430,7 @@ fn a_lock_replaced_right_after_writing_it_is_not_ours() {
         fake: setup.medium.clone(),
         replacement: Some(text.clone().into_bytes()),
     };
-    let run_id = new_run_id();
+    let run_id = new_run_id(&RANDOMNESS);
 
     let error = take_against(&rival, &setup, &run_id);
 
@@ -450,7 +447,7 @@ fn a_lock_removed_right_after_writing_it_is_not_ours() {
         fake: setup.medium.clone(),
         replacement: None,
     };
-    let run_id = new_run_id();
+    let run_id = new_run_id(&RANDOMNESS);
 
     let error = take_against(&rival, &setup, &run_id);
 
@@ -466,7 +463,7 @@ fn a_lock_half_written_by_a_rival_is_not_ours() {
         replacement: Some(Vec::new()),
     };
 
-    let error = take_against(&rival, &setup, &new_run_id());
+    let error = take_against(&rival, &setup, &new_run_id(&RANDOMNESS));
 
     assert!(matches!(error, LockError::Held(None)));
     assert!(setup.has_lock_file());
@@ -478,88 +475,23 @@ fn a_lock_that_cannot_be_read_is_reported() {
     setup.put_holder(&holder(ENDED_PROCESS));
     setup
         .medium
-        .fail_path(lock_path(), ErrorKind::PermissionDenied);
+        .fail_path(lock_path(), error::Kind::NoPermission);
 
     assert!(matches!(setup.take(), Err(LockError::Io(_))));
 }
 
 #[test]
-fn this_process_is_read_without_line_endings() {
-    let system = FakeFs::new();
-    let line = format!("{BOOT}\n");
-    system.add_file(BOOT_ID_FILE, line.as_bytes(), SystemTime::UNIX_EPOCH);
-    system.add_file(OWN_PROGRAM_FILE, b"babawus\n", SystemTime::UNIX_EPOCH);
+fn this_process_is_read_from_the_locks_port() {
+    let locks = FakeLocks {
+        boot_id: BOOT.to_owned(),
+        own_program: "babawus".to_owned(),
+        ..FakeLocks::default()
+    };
 
-    let this = ThisProcess::read(&system, COMPUTER).unwrap();
+    let this = ThisProcess::read(&locks, COMPUTER).unwrap();
 
     assert_eq!(this.computer_id, COMPUTER);
     assert_eq!(this.boot_id, BOOT);
     assert_eq!(this.process_id, std::process::id());
     assert_eq!(this.program, "babawus");
-}
-
-/// Keeps a copy of this test program running, for the test below.
-#[test]
-fn sleeps_when_started_by_another_test() {
-    if std::env::var_os(SLEEP_IN_CHILD).is_some() {
-        std::thread::sleep(Duration::from_secs(60));
-    }
-}
-
-/// Starts a copy of this test program, and waits until it runs as this program. Until `exec`
-/// has replaced it, the new process still has the name of the test thread that started it.
-fn start_copy_of_this_program() -> Child {
-    let child = Command::new(std::env::current_exe().unwrap())
-        .args([
-            "lock::tests::sleeps_when_started_by_another_test",
-            "--exact",
-        ])
-        .env(SLEEP_IN_CHILD, "1")
-        .stdout(Stdio::null())
-        .spawn()
-        .unwrap();
-    let own = std::fs::read_to_string("/proc/self/comm").unwrap();
-    let name = format!("/proc/{}/comm", child.id());
-    let start = std::time::Instant::now();
-    while std::fs::read_to_string(&name).ok().as_ref() != Some(&own) {
-        assert!(
-            start.elapsed() < Duration::from_secs(10),
-            "the copy did not start"
-        );
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    child
-}
-
-#[test]
-fn real_processes_are_told_apart() {
-    let this = ThisProcess::read(&RealFs, COMPUTER).unwrap();
-    assert_eq!(this.boot_id.len(), BOOT.len());
-    let medium = FakeFs::new();
-    medium.add_file(root().join(".babawus/file"), b"", SystemTime::UNIX_EPOCH);
-    let check = |process: &Child| {
-        let holder = Holder {
-            boot_id: this.boot_id.clone(),
-            ..holder(process.id())
-        };
-        medium.add_file(
-            lock_path(),
-            toml::to_string(&holder).unwrap().as_bytes(),
-            SystemTime::UNIX_EPOCH,
-        );
-        live_holder(&medium, &root(), &RealFs, &this)
-            .unwrap()
-            .is_some()
-    };
-
-    let mut other_program = Command::new("sleep").arg("60").spawn().unwrap();
-    assert!(!check(&other_program));
-    other_program.kill().unwrap();
-    other_program.wait().unwrap();
-
-    let mut copy = start_copy_of_this_program();
-    assert!(check(&copy));
-    copy.kill().unwrap();
-    copy.wait().unwrap();
-    assert!(!check(&copy));
 }

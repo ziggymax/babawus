@@ -1,9 +1,16 @@
 [workspace]
 resolver = "3"
-members = ["crates/babawus-core", "crates/babawus"]
+# The layers of design_and_architecture/design_architecture.md, a crate each (R-14).
+members = [
+    "crates/babawus-core",
+    "crates/babawus-linux",
+    "crates/babawus-windows",
+    "crates/babawus-gtk",
+    "crates/babawus",
+]
 
 [workspace.package]
-version = "1.2.1"
+version = "1.3.0"
 edition = "2024"
 publish = false
 license = "MIT"
@@ -12,6 +19,8 @@ homepage = "https://github.com/ziggymax/babawus"
 
 [workspace.dependencies]
 babawus-core = { path = "crates/babawus-core" }
+babawus-gtk = { path = "crates/babawus-gtk" }
+babawus-linux = { path = "crates/babawus-linux" }
 # The gio that gtk4 uses, for udisks2 over D-Bus.
 gio = "0.22"
 # v4_14 is the GTK version in Linux Mint 22. Do not raise it above the supported platform.

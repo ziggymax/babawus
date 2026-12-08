@@ -2,7 +2,7 @@
 //!
 //! See "Layout of a Babawus medium" and "Permissions on Ext4 media" in Requirements.md.
 
-use std::io::{self, ErrorKind, Read};
+use crate::error;
 use std::path::Path;
 
 use crate::fs::FileSystem;
@@ -20,7 +20,7 @@ pub(crate) const DIR_MODE: u32 = 0o777;
 const REPLACEMENT: &str = "replacement";
 
 /// Reads a whole file.
-pub(crate) fn read_file(fs: &dyn FileSystem, path: &Path) -> io::Result<Vec<u8>> {
+pub fn read_file(fs: &dyn FileSystem, path: &Path) -> error::Result<Vec<u8>> {
     let mut data = Vec::new();
     fs.open(path)?.read_to_end(&mut data)?;
     Ok(data)
@@ -32,7 +32,7 @@ pub(crate) fn set_mode(
     format: Format,
     path: &Path,
     mode: u32,
-) -> io::Result<()> {
+) -> error::Result<()> {
     match format {
         Format::Ext4 => medium.set_mode(path, mode),
         Format::ExFat => Ok(()),
@@ -47,16 +47,16 @@ pub(crate) fn replace_file(
     format: Format,
     relative: &str,
     data: &[u8],
-) -> io::Result<()> {
+) -> error::Result<()> {
     let folder = root.join(TEMP_FOLDER);
     match medium.create_dir(&folder) {
         Ok(()) => set_mode(medium, format, &folder, DIR_MODE)?,
-        Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+        Err(error) if error.kind() == error::Kind::AlreadyExists => {}
         Err(error) => return Err(error),
     }
     let temp = folder.join(REPLACEMENT);
     match medium.remove_file(&temp) {
-        Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+        Err(error) if error.kind() != error::Kind::NotFound => return Err(error),
         _ => {}
     }
     let result = write_temp(medium, format, &temp, data)
@@ -69,7 +69,12 @@ pub(crate) fn replace_file(
     medium.sync_medium(root)
 }
 
-fn write_temp(medium: &dyn FileSystem, format: Format, temp: &Path, data: &[u8]) -> io::Result<()> {
+fn write_temp(
+    medium: &dyn FileSystem,
+    format: Format,
+    temp: &Path,
+    data: &[u8],
+) -> error::Result<()> {
     let mut file = medium.create_new(temp)?;
     set_mode(medium, format, temp, FILE_MODE)?;
     file.write_all(data)?;
@@ -100,7 +105,7 @@ mod tests {
         read_file(medium, &root().join(FILE)).unwrap()
     }
 
-    fn replace(medium: &FakeFs, format: Format) -> io::Result<()> {
+    fn replace(medium: &FakeFs, format: Format) -> error::Result<()> {
         replace_file(medium, &root(), format, FILE, b"new")
     }
 
@@ -145,7 +150,7 @@ mod tests {
 
         let error = replace(&medium, Format::ExFat).unwrap_err();
 
-        assert_eq!(error.kind(), ErrorKind::StorageFull);
+        assert_eq!(error.kind(), error::Kind::NoSpace);
         assert_eq!(content(&medium), b"old");
         assert!(
             medium

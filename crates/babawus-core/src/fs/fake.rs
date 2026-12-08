@@ -15,13 +15,13 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
-use std::io::{self, Cursor, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::SystemTime;
 
-use super::{FileKind, FileSystem, Metadata, WriteFile};
+use super::{FileKind, FileSystem, Metadata, ReadFile, WriteFile};
+use crate::error::{Error, Kind, Result};
 use crate::names::fold;
 
 const DEFAULT_DEVICE: u64 = 1;
@@ -83,13 +83,19 @@ struct State {
     pull_at: Option<u64>,
     pulled: bool,
     capacity: Option<u64>,
-    failures: HashMap<PathBuf, ErrorKind>,
+    failures: HashMap<PathBuf, Kind>,
     ignore_case: bool,
     raise_on_sync: Option<Arc<AtomicBool>>,
 }
 
-fn medium_gone() -> io::Error {
-    crate::platform::medium_gone_error()
+/// The error the fake gives once its medium has been pulled out.
+pub fn medium_gone() -> Error {
+    Error::new(Kind::Gone, "the medium has gone")
+}
+
+/// An error the real file systems give with a kind the core does not tell apart.
+fn failed(detail: &str) -> Error {
+    Error::new(Kind::Failed, detail)
 }
 
 impl State {
@@ -118,7 +124,7 @@ impl State {
     }
 
     /// Checks that `path` can be used, without counting a step.
-    fn check(&self, path: &Path) -> io::Result<()> {
+    fn check(&self, path: &Path) -> Result<()> {
         if self.pulled {
             return Err(medium_gone());
         }
@@ -129,7 +135,7 @@ impl State {
     }
 
     /// Counts a step that changes something, and pulls the medium out if it is time to.
-    fn step(&mut self) -> io::Result<()> {
+    fn step(&mut self) -> Result<()> {
         if self.pulled {
             return Err(medium_gone());
         }
@@ -141,22 +147,20 @@ impl State {
         Ok(())
     }
 
-    fn change(&mut self, path: &Path) -> io::Result<()> {
+    fn change(&mut self, path: &Path) -> Result<()> {
         self.step()?;
         self.check(path)
     }
 
-    fn node(&self, path: &Path) -> io::Result<&Node> {
-        self.live
-            .get(path)
-            .ok_or_else(|| ErrorKind::NotFound.into())
+    fn node(&self, path: &Path) -> Result<&Node> {
+        self.live.get(path).ok_or_else(|| Kind::NotFound.into())
     }
 
-    fn check_parent(&self, path: &Path) -> io::Result<()> {
-        let parent = path.parent().ok_or(ErrorKind::InvalidInput)?;
+    fn check_parent(&self, path: &Path) -> Result<()> {
+        let parent = path.parent().ok_or_else(|| failed("invalid input"))?;
         match self.node(parent)?.kind {
             FileKind::Dir => Ok(()),
-            _ => Err(ErrorKind::NotADirectory.into()),
+            _ => Err(Kind::NotFound.into()),
         }
     }
 
@@ -168,18 +172,18 @@ impl State {
         id
     }
 
-    fn check_rename_target(&self, from: &Path, to: &Path) -> io::Result<()> {
+    fn check_rename_target(&self, from: &Path, to: &Path) -> Result<()> {
         self.check_parent(to)?;
         let Some(target) = self.live.get(to) else {
             return Ok(());
         };
         match (self.node(from)?.kind, target.kind) {
             (FileKind::Dir, FileKind::Dir) if self.children(to).next().is_some() => {
-                Err(ErrorKind::DirectoryNotEmpty.into())
+                Err(failed("directory not empty"))
             }
             (FileKind::Dir, FileKind::Dir) => Ok(()),
-            (FileKind::Dir, _) => Err(ErrorKind::NotADirectory.into()),
-            (_, FileKind::Dir) => Err(ErrorKind::IsADirectory.into()),
+            (FileKind::Dir, _) => Err(Kind::NotFound.into()),
+            (_, FileKind::Dir) => Err(failed("is a directory")),
             _ => Ok(()),
         }
     }
@@ -272,7 +276,7 @@ impl FakeFs {
     }
 
     /// Limits the bytes the files can use in total. A write beyond it writes what fits, and then
-    /// fails with [`ErrorKind::StorageFull`].
+    /// fails with [`Kind::NoSpace`].
     pub fn set_capacity(&self, bytes: u64) {
         self.state().capacity = Some(bytes);
     }
@@ -285,7 +289,7 @@ impl FakeFs {
 
     /// Makes every operation on exactly `path` fail with `kind`, for example to test a file that
     /// can't be read.
-    pub fn fail_path(&self, path: impl AsRef<Path>, kind: ErrorKind) {
+    pub fn fail_path(&self, path: impl AsRef<Path>, kind: Kind) {
         self.state().failures.insert(path.as_ref().to_owned(), kind);
     }
 
@@ -330,7 +334,7 @@ impl FakeFs {
 }
 
 impl FileSystem for FakeFs {
-    fn metadata(&self, path: &Path) -> io::Result<Metadata> {
+    fn metadata(&self, path: &Path) -> Result<Metadata> {
         let state = self.state();
         let path = &state.resolve(path);
         state.check(path)?;
@@ -344,19 +348,19 @@ impl FileSystem for FakeFs {
         })
     }
 
-    fn read_dir(&self, path: &Path) -> io::Result<Vec<OsString>> {
+    fn read_dir(&self, path: &Path) -> Result<Vec<OsString>> {
         let state = self.state();
         let path = &state.resolve(path);
         state.check(path)?;
         if state.node(path)?.kind != FileKind::Dir {
-            return Err(ErrorKind::NotADirectory.into());
+            return Err(Kind::NotFound.into());
         }
         let names = state.children(path).filter_map(|child| child.file_name());
         // The tree is sorted by path, and these paths differ only in their last part.
         Ok(names.map(ToOwned::to_owned).collect())
     }
 
-    fn open(&self, path: &Path) -> io::Result<Box<dyn Read + Send>> {
+    fn open(&self, path: &Path) -> Result<Box<dyn ReadFile>> {
         let state = self.state();
         let path = &state.resolve(path);
         state.check(path)?;
@@ -364,28 +368,31 @@ impl FileSystem for FakeFs {
         if node.kind == FileKind::Dir {
             return Ok(Box::new(DirReader));
         }
-        Ok(Box::new(Cursor::new(node.data.clone())))
+        Ok(Box::new(DataReader {
+            data: node.data.clone(),
+            at: 0,
+        }))
     }
 
-    fn create_new(&self, path: &Path) -> io::Result<Box<dyn WriteFile>> {
+    fn create_new(&self, path: &Path) -> Result<Box<dyn WriteFile>> {
         let mut state = self.state();
         let path = &state.resolve(path);
         state.change(path)?;
         if state.live.get(path).is_some() {
-            return Err(ErrorKind::AlreadyExists.into());
+            return Err(Kind::AlreadyExists.into());
         }
         state.check_parent(path)?;
         let id = state.insert(path, Node::new(FileKind::File));
         Ok(Box::new(self.file(id)))
     }
 
-    fn open_append(&self, path: &Path) -> io::Result<Box<dyn WriteFile>> {
+    fn open_append(&self, path: &Path) -> Result<Box<dyn WriteFile>> {
         let mut state = self.state();
         let path = &state.resolve(path);
         state.change(path)?;
         if let Some(&id) = state.live.names.get(path) {
             if state.live.nodes[&id].kind == FileKind::Dir {
-                return Err(ErrorKind::IsADirectory.into());
+                return Err(failed("is a directory"));
             }
             return Ok(Box::new(self.file(id)));
         }
@@ -394,19 +401,19 @@ impl FileSystem for FakeFs {
         Ok(Box::new(self.file(id)))
     }
 
-    fn create_dir(&self, path: &Path) -> io::Result<()> {
+    fn create_dir(&self, path: &Path) -> Result<()> {
         let mut state = self.state();
         let path = &state.resolve(path);
         state.change(path)?;
         if state.live.get(path).is_some() {
-            return Err(ErrorKind::AlreadyExists.into());
+            return Err(Kind::AlreadyExists.into());
         }
         state.check_parent(path)?;
         state.insert(path, Node::new(FileKind::Dir));
         Ok(())
     }
 
-    fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
+    fn rename(&self, from: &Path, to: &Path) -> Result<()> {
         let mut state = self.state();
         let from = &state.resolve(from);
         let existing = state.resolve(to);
@@ -419,7 +426,7 @@ impl FileSystem for FakeFs {
         }
         // The name takes the case it is given, in a folder that keeps its own case.
         let parent = existing.parent().unwrap_or(Path::new("/"));
-        let to = &parent.join(to.file_name().ok_or(ErrorKind::InvalidInput)?);
+        let to = &parent.join(to.file_name().ok_or_else(|| failed("invalid input"))?);
         let moved: Vec<PathBuf> = state
             .live
             .names
@@ -440,18 +447,18 @@ impl FileSystem for FakeFs {
         Ok(())
     }
 
-    fn remove_file(&self, path: &Path) -> io::Result<()> {
+    fn remove_file(&self, path: &Path) -> Result<()> {
         let mut state = self.state();
         let path = &state.resolve(path);
         state.change(path)?;
         if state.node(path)?.kind == FileKind::Dir {
-            return Err(ErrorKind::IsADirectory.into());
+            return Err(failed("is a directory"));
         }
         state.live.names.remove(path);
         Ok(())
     }
 
-    fn set_mode(&self, path: &Path, mode: u32) -> io::Result<()> {
+    fn set_mode(&self, path: &Path, mode: u32) -> Result<()> {
         let mut state = self.state();
         let path = &state.resolve(path);
         state.change(path)?;
@@ -466,7 +473,7 @@ impl FileSystem for FakeFs {
         Ok(())
     }
 
-    fn free_space(&self, path: &Path) -> io::Result<u64> {
+    fn free_space(&self, path: &Path) -> Result<u64> {
         let state = self.state();
         let path = &state.resolve(path);
         state.check(path)?;
@@ -474,7 +481,7 @@ impl FileSystem for FakeFs {
         Ok(state.free())
     }
 
-    fn sync_medium(&self, path: &Path) -> io::Result<()> {
+    fn sync_medium(&self, path: &Path) -> Result<()> {
         let mut state = self.state();
         let path = &state.resolve(path);
         state.change(path)?;
@@ -496,9 +503,24 @@ impl FakeFs {
 /// Reading a folder fails, as it does on a real file system, but only once something is read.
 struct DirReader;
 
-impl Read for DirReader {
-    fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
-        Err(ErrorKind::IsADirectory.into())
+impl ReadFile for DirReader {
+    fn read(&mut self, _buf: &mut [u8]) -> Result<usize> {
+        Err(failed("is a directory"))
+    }
+}
+
+/// A file's content as it was when it was opened.
+struct DataReader {
+    data: Vec<u8>,
+    at: usize,
+}
+
+impl ReadFile for DataReader {
+    fn read(&mut self, buf: &mut [u8]) -> Result<usize> {
+        let count = buf.len().min(self.data.len() - self.at);
+        buf[..count].copy_from_slice(&self.data[self.at..self.at + count]);
+        self.at += count;
+        Ok(count)
     }
 }
 
@@ -508,7 +530,7 @@ struct FakeFile {
 }
 
 impl WriteFile for FakeFile {
-    fn write_all(&mut self, data: &[u8]) -> io::Result<()> {
+    fn write_all(&mut self, data: &[u8]) -> Result<()> {
         let mut state = self.fake.state();
         state.step()?;
         let free = state.free();
@@ -521,12 +543,12 @@ impl WriteFile for FakeFile {
         node.data.extend_from_slice(&data[..fits]);
         node.modified = SystemTime::now();
         if fits < data.len() {
-            return Err(ErrorKind::StorageFull.into());
+            return Err(Kind::NoSpace.into());
         }
         Ok(())
     }
 
-    fn set_modified(&mut self, time: SystemTime) -> io::Result<()> {
+    fn set_modified(&mut self, time: SystemTime) -> Result<()> {
         let mut state = self.fake.state();
         state.step()?;
         let node = state
@@ -538,7 +560,7 @@ impl WriteFile for FakeFile {
         Ok(())
     }
 
-    fn sync(&mut self) -> io::Result<()> {
+    fn sync(&mut self) -> Result<()> {
         let mut state = self.fake.state();
         state.step()?;
         let node = state.live.nodes[&self.id].clone();
@@ -556,14 +578,14 @@ mod tests {
 
     const OLD_TIME: SystemTime = SystemTime::UNIX_EPOCH;
 
-    fn read(fake: &FakeFs, path: &str) -> io::Result<Vec<u8>> {
+    fn read(fake: &FakeFs, path: &str) -> Result<Vec<u8>> {
         let mut data = Vec::new();
         fake.open(Path::new(path))?.read_to_end(&mut data)?;
         Ok(data)
     }
 
     /// The steps Babawus uses to replace a file: a flushed temporary file, then a rename.
-    fn replace_file(fake: &FakeFs) -> io::Result<()> {
+    fn replace_file(fake: &FakeFs) -> Result<()> {
         let mut file = fake.create_new(Path::new("/tmp/new"))?;
         file.write_all(b"new ")?;
         file.write_all(b"content")?;
@@ -690,7 +712,7 @@ mod tests {
         assert_eq!(read(&fake, "/file").unwrap(), b"old content, added");
         assert_eq!(
             fake.metadata(Path::new("/new")).unwrap_err().kind(),
-            ErrorKind::NotFound
+            Kind::NotFound
         );
     }
 
@@ -727,7 +749,7 @@ mod tests {
 
         let error = file.write_all(b"abcdef").unwrap_err();
 
-        assert_eq!(error.kind(), ErrorKind::StorageFull);
+        assert_eq!(error.kind(), Kind::NoSpace);
         assert_eq!(read(&fake, "/new").unwrap(), b"abc");
         assert_eq!(fake.free_space(Path::new("/")).unwrap(), 0);
     }
@@ -746,11 +768,11 @@ mod tests {
     #[test]
     fn a_failing_path_reports_its_error() {
         let fake = medium_with_old_file();
-        fake.fail_path("/file", ErrorKind::PermissionDenied);
+        fake.fail_path("/file", Kind::NoPermission);
 
         let error = read(&fake, "/file").unwrap_err();
 
-        assert_eq!(error.kind(), ErrorKind::PermissionDenied);
+        assert_eq!(error.kind(), Kind::NoPermission);
     }
 
     #[test]

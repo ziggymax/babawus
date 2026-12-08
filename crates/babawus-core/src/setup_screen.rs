@@ -3,8 +3,8 @@
 //! Requirements.md and issues 83-85. Changes collect in an [`Editor`] until they are
 //! saved; the UI only puts [`OverviewShown`] on the screen.
 
+use crate::error;
 use std::ffi::OsString;
-use std::io;
 use std::path::Path;
 
 use crate::choose_screen::Choice;
@@ -14,13 +14,18 @@ use crate::language::Language;
 use crate::lock::{LockError, MediumLock, ThisProcess};
 use crate::log::{account_name, new_run_id};
 use crate::media::user_of;
+use crate::ports::{Clock, Locks, Randomness};
 use crate::text::Text;
 use crate::versions::Format;
 
 /// Who is changing the setup: this computer and the account running Babawus.
 pub struct Here<'a> {
-    /// The computer's own file system, to check whether a lock is live.
-    pub system: &'a dyn FileSystem,
+    /// To check whether a lock is live.
+    pub locks: &'a dyn Locks,
+    /// To note when the configuration was written.
+    pub clock: &'a dyn Clock,
+    /// For the lock's run ID.
+    pub randomness: &'a dyn Randomness,
     /// If this computer has no computer ID, `computer_id` is empty, and it can't be added.
     pub this: &'a ThisProcess,
     pub username: &'a str,
@@ -68,7 +73,7 @@ pub enum SaveError {
     Invalid,
     /// The folder of the account to link to and the folder of the new name both exist.
     BothFolders,
-    Io(io::Error),
+    Io(error::Error),
 }
 
 impl From<EntryError> for SaveError {
@@ -93,7 +98,7 @@ impl From<LockError> for SaveError {
 
 impl Editor {
     /// Reads the configuration of `medium`, to change it.
-    pub fn open(medium: &Medium) -> io::Result<Opened> {
+    pub fn open(medium: &Medium) -> error::Result<Opened> {
         let (config, damaged) = match config::load(medium.files, medium.root)? {
             Loaded::Ready(config) => (config, false),
             Loaded::Damaged(Some(config)) => (config, true),
@@ -112,7 +117,7 @@ impl Editor {
     /// A new configuration for `medium`, in place of one that can't be trusted. Nothing is
     /// written until it is saved, and the backups stay where they are. It needs saving, but
     /// there is nothing in it to check.
-    pub fn start_new(medium: &Medium) -> io::Result<Self> {
+    pub fn start_new(medium: &Medium) -> error::Result<Self> {
         Ok(Self {
             config: Config::new(),
             saved: None,
@@ -124,6 +129,11 @@ impl Editor {
     /// There are changes that haven't been saved.
     pub fn unsaved(&self) -> bool {
         self.saved.as_ref() != Some(&self.config)
+    }
+
+    /// Sets whether an Ext4 stick takes names Windows can't read.
+    pub fn set_allow_any_names(&mut self, allow: bool) {
+        self.config.allow_any_names = allow;
     }
 
     /// Sets N for the account `username` on the computer `id` (issue 136).
@@ -205,7 +215,13 @@ impl Editor {
         let mut config = self.config.clone();
         config.note_hostname(&here.this.computer_id, here.hostname);
         let _lock = self.lock(medium, here)?;
-        config::save(medium.files, medium.root, medium.format, &config)?;
+        config::save(
+            medium.files,
+            here.clock,
+            medium.root,
+            medium.format,
+            &config,
+        )?;
         self.config = config.clone();
         self.saved = Some(config);
         self.damaged = false;
@@ -226,6 +242,7 @@ impl Editor {
         let _lock = self.lock(medium, here)?;
         let linked = config::link_account(
             medium.files,
+            here.clock,
             medium.root,
             medium.format,
             &mut config,
@@ -253,9 +270,9 @@ impl Editor {
             medium.files,
             medium.root,
             medium.format,
-            here.system,
+            here.locks,
             here.this,
-            &new_run_id(),
+            &new_run_id(here.randomness),
             &account,
         )?;
         Ok(lock)
@@ -456,7 +473,7 @@ pub fn save_error_text(error: &SaveError, language: Language) -> String {
         SaveError::Invalid => Text::SetupInvalid.get(language).to_owned(),
         SaveError::BothFolders => Text::SetupBothFolders.get(language).to_owned(),
         SaveError::Io(error) => {
-            Text::SetupSaveFailed.fill(language, &[("error", &error.to_string())])
+            Text::SetupSaveFailed.fill(language, &[("error", error.kind().describe(language))])
         }
     }
 }

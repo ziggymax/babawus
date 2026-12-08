@@ -8,8 +8,8 @@
 //! Babawus on this computer could see that, and the lock in `/dev/shm/` normally rules that out.
 //! In case that lock can't be used, a new lock is read back, and only counts if it is still ours.
 
+use crate::error;
 use std::collections::BTreeSet;
-use std::io::{self, ErrorKind};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::fs::FileSystem;
 use crate::medium::{FILE_MODE, LOCK_FILE, read_file, set_mode};
-use crate::platform;
+use crate::ports::Locks;
 use crate::versions::Format;
 
 /// The runs of this process that hold a lock. A lock with this process's ID and any other run ID
@@ -39,30 +39,32 @@ pub struct ThisProcess {
 }
 
 impl ThisProcess {
-    /// Reads the details from `system`, which is the computer's own file system.
-    pub fn read(system: &dyn FileSystem, computer_id: &str) -> io::Result<Self> {
+    /// Reads the details from `locks`.
+    pub fn read(locks: &dyn Locks, computer_id: &str) -> error::Result<Self> {
         Ok(Self {
             computer_id: computer_id.to_owned(),
-            boot_id: platform::boot_id(system)?,
+            boot_id: locks.boot_id()?,
             process_id: std::process::id(),
-            program: platform::own_program(system)?,
+            program: locks.own_program()?,
         })
     }
 
-    fn is_live(&self, system: &dyn FileSystem, holder: &Holder) -> bool {
+    fn is_live(&self, locks: &dyn Locks, holder: &Holder) -> bool {
         holder.computer_id == self.computer_id
             && holder.boot_id == self.boot_id
             && if holder.process_id == self.process_id {
                 held_runs().contains(&holder.run_id)
             } else {
-                self.runs_this_program(system, holder.process_id)
+                self.runs_this_program(locks, holder.process_id)
             }
     }
 
     /// Whether `process_id` is a running process of this program. Without a readable name, it
     /// has ended.
-    fn runs_this_program(&self, system: &dyn FileSystem, process_id: u32) -> bool {
-        platform::program_of(system, process_id).is_ok_and(|program| program == self.program)
+    fn runs_this_program(&self, locks: &dyn Locks, process_id: u32) -> bool {
+        locks
+            .program_of(process_id)
+            .is_ok_and(|program| program == self.program)
     }
 }
 
@@ -81,22 +83,22 @@ pub struct Holder {
 pub enum LockError {
     /// A live lock is in the way. Without a holder, another Babawus is just taking the lock.
     Held(Option<Holder>),
-    Io(io::Error),
+    Io(error::Error),
 }
 
-impl From<io::Error> for LockError {
-    fn from(error: io::Error) -> Self {
+impl From<error::Error> for LockError {
+    fn from(error: error::Error) -> Self {
         Self::Io(error)
     }
 }
 
 /// The holder of the lock file. A file that can't be understood has none.
-fn read_holder(medium: &dyn FileSystem, root: &Path) -> io::Result<Option<Holder>> {
+fn read_holder(medium: &dyn FileSystem, root: &Path) -> error::Result<Option<Holder>> {
     match read_file(medium, &root.join(LOCK_FILE)) {
         Ok(data) => Ok(str::from_utf8(&data)
             .ok()
             .and_then(|text| toml::from_str(text).ok())),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) if error.kind() == error::Kind::NotFound => Ok(None),
         Err(error) => Err(error),
     }
 }
@@ -106,11 +108,11 @@ fn read_holder(medium: &dyn FileSystem, root: &Path) -> io::Result<Option<Holder
 pub fn live_holder(
     medium: &dyn FileSystem,
     root: &Path,
-    system: &dyn FileSystem,
+    locks: &dyn Locks,
     this: &ThisProcess,
-) -> io::Result<Option<Holder>> {
+) -> error::Result<Option<Holder>> {
     let holder = read_holder(medium, root)?;
-    Ok(holder.filter(|holder| this.is_live(system, holder)))
+    Ok(holder.filter(|holder| this.is_live(locks, holder)))
 }
 
 /// The lock on a medium, held until this is dropped.
@@ -121,23 +123,23 @@ pub struct MediumLock<'a> {
 }
 
 impl<'a> MediumLock<'a> {
-    /// Takes the medium's lock, and removes a lock that isn't live. `system` is the computer's
-    /// own file system.
+    /// Takes the medium's lock, and removes a lock that isn't live. `locks` tells whether a
+    /// lock is live.
     pub fn take(
         medium: &'a dyn FileSystem,
         root: &'a Path,
         format: Format,
-        system: &dyn FileSystem,
+        locks: &dyn Locks,
         this: &ThisProcess,
         run_id: &str,
         account: &str,
     ) -> Result<Self, LockError> {
-        if let Some(holder) = live_holder(medium, root, system, this)? {
+        if let Some(holder) = live_holder(medium, root, locks, this)? {
             return Err(LockError::Held(Some(holder)));
         }
         let path = root.join(LOCK_FILE);
         match medium.remove_file(&path) {
-            Err(error) if error.kind() != ErrorKind::NotFound => return Err(error.into()),
+            Err(error) if error.kind() != error::Kind::NotFound => return Err(error.into()),
             _ => {}
         }
         let holder = Holder {
@@ -147,7 +149,7 @@ impl<'a> MediumLock<'a> {
             boot_id: this.boot_id.clone(),
             process_id: this.process_id,
         };
-        let text = toml::to_string(&holder).map_err(io::Error::other)?;
+        let text = toml::to_string(&holder).map_err(error::Error::failed)?;
         let mut file = medium.create_new(&path)?;
         let written = set_mode(medium, format, &path, FILE_MODE)
             .and_then(|()| file.write_all(text.as_bytes()));

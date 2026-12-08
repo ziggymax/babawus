@@ -4,7 +4,7 @@
 
 use std::time::{Duration, SystemTime};
 
-use crate::platform;
+use crate::ports::Clock;
 
 const SECONDS_PER_DAY: u64 = 24 * 60 * 60;
 
@@ -84,8 +84,8 @@ impl ClockTime {
 }
 
 /// `time` in local time, for the user to read.
-pub fn local_clock(time: SystemTime) -> ClockTime {
-    ClockTime::of(&broken_down(time, platform::utc_offset(time)))
+pub fn local_clock(clock: &dyn Clock, time: SystemTime) -> ClockTime {
+    ClockTime::of(&broken_down(time, clock.utc_offset(time)))
 }
 
 /// `time` in UTC. The tests use this in place of [`local_clock`], so that they don't depend on
@@ -109,8 +109,8 @@ pub fn parse_utc_timestamp(text: &str) -> Option<SystemTime> {
 }
 
 /// A time in local time with the UTC offset, for the log.
-pub fn log_timestamp(time: SystemTime) -> String {
-    let offset = platform::utc_offset(time);
+pub fn log_timestamp(clock: &dyn Clock, time: SystemTime) -> String {
+    let offset = clock.utc_offset(time);
     let fields = broken_down(time, offset);
     let date = (fields.year, fields.month, fields.day);
     let clock = (fields.hour, fields.minute, fields.second);
@@ -209,6 +209,7 @@ pub fn days_since(then: SystemTime, now: SystemTime) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ports::fake::{FakeClock, UTC};
 
     fn at(seconds: u64) -> SystemTime {
         SystemTime::UNIX_EPOCH + Duration::from_secs(seconds)
@@ -240,11 +241,12 @@ mod tests {
 
     #[test]
     fn log_timestamps_are_in_local_time_with_its_offset() {
-        if in_time_zone_of_india("log_timestamps_are_in_local_time_with_its_offset") {
-            let text = log_timestamp(at(1_793_724_840));
+        let mut india = FakeClock::at(SystemTime::UNIX_EPOCH);
+        india.utc_offset = 5 * 3600 + 30 * 60;
 
-            assert_eq!(text, "2026-11-03 22:24:00 +0530");
-        }
+        let text = log_timestamp(&india, at(1_793_724_840));
+
+        assert_eq!(text, "2026-11-03 22:24:00 +0530");
     }
 
     #[test]
@@ -326,7 +328,7 @@ mod tests {
     #[test]
     fn a_written_timestamp_reads_back_in_this_time_zone() {
         for seconds in [0, 951_782_400, 1_700_000_000, 1_793_000_000, 4_000_000_000] {
-            let text = log_timestamp(at(seconds));
+            let text = log_timestamp(&UTC, at(seconds));
 
             assert_eq!(parse_log_timestamp(&text), Some(at(seconds)), "{text}");
         }

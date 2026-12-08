@@ -2,8 +2,8 @@
 //! patterns, and live totals. See "Configure USB media" and "Exclusions" in Requirements.md, and
 //! issues 82 and 86-89. The UI only puts these rows and texts on the screen.
 
+use crate::error;
 use std::ffi::OsStr;
-use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -462,7 +462,7 @@ pub fn children(
     relative: &Path,
     show_hidden: bool,
     choice: &Choice,
-) -> io::Result<Vec<Entry>> {
+) -> error::Result<Vec<Entry>> {
     let parent_text = relative.to_str().is_some();
     let mut entries: Vec<Entry> = system
         .read_dir(&home.join(relative))?

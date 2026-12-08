@@ -42,7 +42,7 @@ Containers have no desktop and no USB, so they can't try the window or a stick. 
 
 CI runs on every pull request and every push to main, with the same scripts as the host:
 
-- **check:** fmt, clippy, the Windows build of `babawus-core`, and all tests, including those on real file systems, directly on an Ubuntu 24.04 runner, where a polkit rule lets the runner use udisks2.
+- **check:** fmt, clippy, the Windows build of `babawus-core` and `babawus-windows`, and all tests, including those on real file systems, directly on an Ubuntu 24.04 runner, where a polkit rule lets the runner use udisks2.
 - **check (ubuntu-26.04, fedora-45):** `containers/check.sh` for each of these. The Fedora job also builds the `.rpm` and installs it in a clean Fedora.
 - **package (deb):** builds the `.deb` in the Ubuntu 24.04 container and installs it on Ubuntu 24.04 and 26.04.
 - **packages:** keeps the `.deb` and the `.rpm` that the jobs above built, with a `SHA256SUMS` file, as the run's artifact `packages`. A pull request keeps only its newest: the job deletes the packages of its older runs, and its two hand-offs, so that a pull request's packages can be tried on a VM without old ones piling up. Main keeps the packages of every commit until GitHub drops them, after 90 days, so that a commit's packages can be tested on the VMs for as long as that takes. `vms/fetch-packages.sh [commit]` downloads them and checks the sums.
@@ -127,7 +127,7 @@ There is no automated test suite for the window: the logic behind each screen is
 
 ## Making a release
 
-1. Raise the version in `Cargo.toml` (`[workspace.package]`) and for `babawus` and `babawus-core` in `Cargo.lock`, bring the README's "Supported platforms" up to date, and merge it to main. Its commit is the tested commit.
+1. Raise the version in `Cargo.toml` (`[workspace.package]`) and for each `babawus` crate in `Cargo.lock`, bring the README's "Supported platforms" up to date, and merge it to main. Its commit is the tested commit.
 2. Download its packages: `vms/fetch-packages.sh`, which prints the folder, `target/github-packages/<commit>/`.
 3. Update every VM and save it as its new `clean`: `vms/update.py mint-22.3 ubuntu-26.04 fedora-45`.
 4. Run the smoke test on those packages: `vms/smoke.py --packages target/github-packages/<commit>`, then run the release checklist on each VM: `vms/checklist.py <vm> <version> --packages target/github-packages/<commit>`.

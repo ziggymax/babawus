@@ -1,0 +1,10 @@
+[package]
+name = "babawus-windows"
+description = "Babawus's platform layer on Windows: a placeholder, so that CI builds the core for Windows"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+babawus-core.workspace = true

@@ -49,7 +49,7 @@ fn good(account: &str, started: SystemTime) -> Run {
 }
 
 fn rows(runs: &[Run], in_progress: Option<&str>) -> Vec<HistoryRow> {
-    history(runs, in_progress, now(), utc_clock, en())
+    history(runs, in_progress, now(), &utc_clock, en())
 }
 
 #[test]

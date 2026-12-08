@@ -2,15 +2,14 @@
 //!
 //! See "Handling of file versioning" and "Writing a new copy safely" in Requirements.md.
 
+use crate::error;
 use std::ffi::{OsStr, OsString};
-use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
-use crate::fs::{FileKind, FileSystem, Metadata, WriteFile};
+use crate::fs::{FileKind, FileSystem, Metadata, ReadFile, WriteFile};
 use crate::medium::{DIR_MODE, FILE_MODE, TEMP_FOLDER, set_mode};
-use crate::platform;
 use crate::versions::{Format, fits_on, older_version, version_folder, versions_to_remove};
 
 /// Each chunk is flushed before the next, so that progress shows what has reached the medium.
@@ -38,8 +37,11 @@ pub enum Skip {
     /// Any other error the file system reported while writing.
     WriteError,
     NameInvalidChars,
+    /// The name ends with a dot or a space; the code keeps its old name.
     NameTrailingDot,
     NameNotUtf8,
+    /// A name Windows keeps for a device, such as `CON` or `LPT1.txt`.
+    NameReserved,
     PathTooLong,
     /// The name has the form of a version folder.
     VersionFolderForm,
@@ -65,6 +67,7 @@ impl Skip {
             Self::NameInvalidChars => "NAME_INVALID_CHARS",
             Self::NameTrailingDot => "NAME_TRAILING_DOT",
             Self::NameNotUtf8 => "NAME_NOT_UTF8",
+            Self::NameReserved => "NAME_RESERVED",
             Self::PathTooLong => "PATH_TOO_LONG",
             Self::VersionFolderForm => "VERSION_FOLDER_FORM",
             Self::CaseClash => "CASE_CLASH",
@@ -174,7 +177,7 @@ impl<'a> FileCopier<'a> {
             Ok(()) => self
                 .set_mode(&folder, DIR_MODE)
                 .map_err(|error| self.stop(&error))?,
-            Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+            Err(error) if error.kind() == error::Kind::AlreadyExists => {}
             Err(error) => return Err(self.stop(&error)),
         }
         let entries = self
@@ -216,8 +219,7 @@ impl<'a> FileCopier<'a> {
                 return Ok(Visit::Skipped(Skip::TypeConflict));
             }
             Ok(metadata) => Some(metadata),
-            Err(error) if error.kind() == ErrorKind::NotFound => None,
-            Err(error) if error.kind() == ErrorKind::NotADirectory => None,
+            Err(error) if error.kind() == error::Kind::NotFound => None,
             Err(error) => return self.skip_or_stop(&error).map(Visit::Skipped),
         };
         if let Some(copy) = &existing
@@ -326,11 +328,11 @@ impl<'a> FileCopier<'a> {
     fn write_chunks(
         &self,
         temp: &Path,
-        reader: &mut dyn Read,
+        reader: &mut dyn ReadFile,
         file: &mut dyn WriteFile,
         metadata: &Metadata,
         progress: &mut dyn FnMut(u64),
-    ) -> io::Result<Copy> {
+    ) -> error::Result<Copy> {
         self.set_mode(temp, FILE_MODE)?;
         let mut chunk = vec![0; CHUNK_SIZE];
         let mut flushed = 0;
@@ -380,7 +382,7 @@ impl<'a> FileCopier<'a> {
                         return Ok(Some(skip));
                     }
                 }
-                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(error) if error.kind() == error::Kind::NotFound => {}
                 Err(error) => return self.skip_or_stop(&error).map(Some),
             }
             if let Err(error) = self.create_folder(&folder) {
@@ -390,7 +392,7 @@ impl<'a> FileCopier<'a> {
         Ok(None)
     }
 
-    fn create_folder(&self, folder: &Path) -> io::Result<()> {
+    fn create_folder(&self, folder: &Path) -> error::Result<()> {
         self.medium.create_dir(folder)?;
         self.set_mode(folder, DIR_MODE)
     }
@@ -411,7 +413,7 @@ impl<'a> FileCopier<'a> {
             }
             match self.medium.metadata(&folder.join(&version)) {
                 Ok(_) => continue,
-                Err(error) if error.kind() == ErrorKind::NotFound => {
+                Err(error) if error.kind() == error::Kind::NotFound => {
                     return Ok(Some((folder, version)));
                 }
                 Err(error) => return Err(self.stop(&error)),
@@ -428,7 +430,7 @@ impl<'a> FileCopier<'a> {
         match self.medium.metadata(&folder) {
             Ok(metadata) if metadata.kind == FileKind::Dir => {}
             Ok(_) => return Ok(Some(Skip::TypeConflict)),
-            Err(error) if error.kind() == ErrorKind::NotFound => {
+            Err(error) if error.kind() == error::Kind::NotFound => {
                 if let Err(error) = self.create_folder(&folder) {
                     return self.skip_or_stop(&error).map(Some);
                 }
@@ -460,7 +462,7 @@ impl<'a> FileCopier<'a> {
         Ok(pruned)
     }
 
-    fn prune_failed(&self, error: &io::Error, pruned: Pruned) -> Result<Pruned, Stop> {
+    fn prune_failed(&self, error: &error::Error, pruned: Pruned) -> Result<Pruned, Stop> {
         self.skip_or_stop(error)?;
         Ok(Pruned {
             failed: true,
@@ -468,7 +470,7 @@ impl<'a> FileCopier<'a> {
         })
     }
 
-    fn set_mode(&self, path: &Path, mode: u32) -> io::Result<()> {
+    fn set_mode(&self, path: &Path, mode: u32) -> error::Result<()> {
         set_mode(self.medium, self.format, path, mode)
     }
 
@@ -478,18 +480,18 @@ impl<'a> FileCopier<'a> {
     }
 
     /// Decides what an error on the medium means for this file.
-    fn skip_or_stop(&self, error: &io::Error) -> Result<Skip, Stop> {
+    fn skip_or_stop(&self, error: &error::Error) -> Result<Skip, Stop> {
         skip_or_stop(self.medium, &self.root, error)
     }
 
     /// An error that always ends the run.
-    fn stop(&self, error: &io::Error) -> Stop {
+    fn stop(&self, error: &error::Error) -> Stop {
         stop_for(self.medium, &self.root, error)
     }
 
     /// An error while writing to `.babawus/tmp/`. If that folder can't be written, nothing can
     /// be backed up, and if it is only this file, the run goes on.
-    fn temp_failure(&self, error: &io::Error) -> Result<Copy, Stop> {
+    fn temp_failure(&self, error: &error::Error) -> Result<Copy, Stop> {
         match self.skip_or_stop(error)? {
             Skip::NotWritable => Err(Stop::CannotWrite),
             skip => Ok(Copy::Failed(skip)),
@@ -497,39 +499,39 @@ impl<'a> FileCopier<'a> {
     }
 }
 
-fn is_gone(medium: &dyn FileSystem, root: &Path, error: &io::Error) -> bool {
-    platform::is_medium_gone(error) || medium.metadata(root).is_err()
+fn is_gone(medium: &dyn FileSystem, root: &Path, error: &error::Error) -> bool {
+    error.kind() == error::Kind::Gone || medium.metadata(root).is_err()
 }
 
-fn skip_or_stop(medium: &dyn FileSystem, root: &Path, error: &io::Error) -> Result<Skip, Stop> {
+fn skip_or_stop(medium: &dyn FileSystem, root: &Path, error: &error::Error) -> Result<Skip, Stop> {
     if is_gone(medium, root, error) {
         return Err(Stop::MediumGone);
     }
     match error.kind() {
-        ErrorKind::StorageFull => Err(Stop::MediumFull),
-        ErrorKind::ReadOnlyFilesystem => Err(Stop::CannotWrite),
-        ErrorKind::PermissionDenied => Ok(Skip::NotWritable),
+        error::Kind::NoSpace => Err(Stop::MediumFull),
+        error::Kind::ReadOnly => Err(Stop::CannotWrite),
+        error::Kind::NoPermission => Ok(Skip::NotWritable),
         _ => Ok(Skip::WriteError),
     }
 }
 
 /// What an error on the medium means when it has to end the run.
-pub(crate) fn stop_for(medium: &dyn FileSystem, root: &Path, error: &io::Error) -> Stop {
+pub(crate) fn stop_for(medium: &dyn FileSystem, root: &Path, error: &error::Error) -> Stop {
     skip_or_stop(medium, root, error)
         .err()
         .unwrap_or(Stop::CannotWrite)
 }
 
 /// Why a source file that was found earlier can't be used.
-pub(crate) fn source_skip(error: &io::Error) -> Skip {
+pub(crate) fn source_skip(error: &error::Error) -> Skip {
     match error.kind() {
-        ErrorKind::NotFound => Skip::Disappeared,
+        error::Kind::NotFound => Skip::Disappeared,
         _ => Skip::Unreadable,
     }
 }
 
-fn is_no_folder(error: &io::Error) -> bool {
-    matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)
+fn is_no_folder(error: &error::Error) -> bool {
+    error.kind() == error::Kind::NotFound
 }
 
 fn file_name(path: &Path) -> &OsStr {
@@ -537,13 +539,12 @@ fn file_name(path: &Path) -> &OsStr {
 }
 
 /// Reads until `chunk` is full or the file ends, and returns the number of bytes read.
-fn fill(reader: &mut dyn Read, chunk: &mut [u8]) -> io::Result<usize> {
+fn fill(reader: &mut dyn ReadFile, chunk: &mut [u8]) -> error::Result<usize> {
     let mut length = 0;
     while length < chunk.len() {
         match reader.read(&mut chunk[length..]) {
             Ok(0) => break,
             Ok(read) => length += read,
-            Err(error) if error.kind() == ErrorKind::Interrupted => {}
             Err(error) => return Err(error),
         }
     }

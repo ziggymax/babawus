@@ -1,11 +1,11 @@
 use std::ffi::OsString;
-use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, SystemTime};
 
 use super::*;
+use crate::error;
 use crate::fs::WriteFile;
 use crate::fs::fake::FakeFs;
 
@@ -20,7 +20,7 @@ fn time(seconds: u64) -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000 + seconds)
 }
 
-fn read(fs: &dyn FileSystem, path: &str) -> io::Result<Vec<u8>> {
+fn read(fs: &dyn FileSystem, path: &str) -> error::Result<Vec<u8>> {
     let mut data = Vec::new();
     fs.open(Path::new(path))?.read_to_end(&mut data)?;
     Ok(data)
@@ -350,7 +350,7 @@ fn a_failed_prune_does_not_undo_the_copy() {
     setup.keep = 1;
     let old = format!("{VERSIONS}/report[2026-10-01_120000].pdf");
     setup.medium.add_file(&old, b"", time(0));
-    setup.medium.fail_path(&old, ErrorKind::PermissionDenied);
+    setup.medium.fail_path(&old, error::Kind::NoPermission);
 
     let visit = setup.visit();
 
@@ -527,7 +527,7 @@ fn versions_within_the_limit_are_not_removed_to_make_room() {
 fn running_out_of_space_while_writing_stops_the_run_safely() {
     let setup = Setup::changed();
     let temp = format!("{TEMP}/copy-1");
-    setup.medium.fail_path(&temp, ErrorKind::StorageFull);
+    setup.medium.fail_path(&temp, error::Kind::NoSpace);
 
     assert_eq!(setup.visit(), Err(Stop::MediumFull));
 
@@ -538,7 +538,7 @@ fn running_out_of_space_while_writing_stops_the_run_safely() {
 #[test]
 fn a_source_that_cannot_be_read_is_skipped() {
     let setup = Setup::changed();
-    setup.source.fail_path(SOURCE, ErrorKind::PermissionDenied);
+    setup.source.fail_path(SOURCE, error::Kind::NoPermission);
 
     assert_eq!(setup.visit(), Ok(Visit::Skipped(Skip::Unreadable)));
 
@@ -572,18 +572,18 @@ impl TrickySource {
 
 struct BrokenReader;
 
-impl Read for BrokenReader {
-    fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
-        Err(crate::platform::medium_gone_error())
+impl crate::fs::ReadFile for BrokenReader {
+    fn read(&mut self, _buf: &mut [u8]) -> error::Result<usize> {
+        Err(crate::fs::fake::medium_gone())
     }
 }
 
 impl FileSystem for TrickySource {
-    fn metadata(&self, path: &Path) -> io::Result<Metadata> {
+    fn metadata(&self, path: &Path) -> error::Result<Metadata> {
         if let Some(looks) = self.disappears_after
             && self.looks.fetch_add(1, Ordering::Relaxed) >= looks
         {
-            return Err(ErrorKind::NotFound.into());
+            return Err(error::Kind::NotFound.into());
         }
         let metadata = self.fake.metadata(path)?;
         let Some(limit) = self.changes else {
@@ -596,49 +596,49 @@ impl FileSystem for TrickySource {
         })
     }
 
-    fn open(&self, path: &Path) -> io::Result<Box<dyn Read + Send>> {
+    fn open(&self, path: &Path) -> error::Result<Box<dyn crate::fs::ReadFile>> {
         if self.broken_reads {
             return Ok(Box::new(BrokenReader));
         }
         if self.disappears_on_open {
-            return Err(ErrorKind::NotFound.into());
+            return Err(error::Kind::NotFound.into());
         }
         self.fake.open(path)
     }
 
-    fn read_dir(&self, path: &Path) -> io::Result<Vec<OsString>> {
+    fn read_dir(&self, path: &Path) -> error::Result<Vec<OsString>> {
         self.fake.read_dir(path)
     }
 
-    fn create_new(&self, path: &Path) -> io::Result<Box<dyn WriteFile>> {
+    fn create_new(&self, path: &Path) -> error::Result<Box<dyn WriteFile>> {
         self.fake.create_new(path)
     }
 
-    fn open_append(&self, path: &Path) -> io::Result<Box<dyn WriteFile>> {
+    fn open_append(&self, path: &Path) -> error::Result<Box<dyn WriteFile>> {
         self.fake.open_append(path)
     }
 
-    fn create_dir(&self, path: &Path) -> io::Result<()> {
+    fn create_dir(&self, path: &Path) -> error::Result<()> {
         self.fake.create_dir(path)
     }
 
-    fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
+    fn rename(&self, from: &Path, to: &Path) -> error::Result<()> {
         self.fake.rename(from, to)
     }
 
-    fn remove_file(&self, path: &Path) -> io::Result<()> {
+    fn remove_file(&self, path: &Path) -> error::Result<()> {
         self.fake.remove_file(path)
     }
 
-    fn set_mode(&self, path: &Path, mode: u32) -> io::Result<()> {
+    fn set_mode(&self, path: &Path, mode: u32) -> error::Result<()> {
         self.fake.set_mode(path, mode)
     }
 
-    fn free_space(&self, path: &Path) -> io::Result<u64> {
+    fn free_space(&self, path: &Path) -> error::Result<u64> {
         self.fake.free_space(path)
     }
 
-    fn sync_medium(&self, path: &Path) -> io::Result<()> {
+    fn sync_medium(&self, path: &Path) -> error::Result<()> {
         self.fake.sync_medium(path)
     }
 }
@@ -829,7 +829,7 @@ fn a_temporary_folder_that_cannot_be_written_stops_the_run() {
     let setup = Setup::changed();
     setup
         .medium
-        .fail_path(format!("{TEMP}/copy-1"), ErrorKind::PermissionDenied);
+        .fail_path(format!("{TEMP}/copy-1"), error::Kind::NoPermission);
 
     assert_eq!(setup.visit(), Err(Stop::CannotWrite));
 }
@@ -837,9 +837,7 @@ fn a_temporary_folder_that_cannot_be_written_stops_the_run() {
 #[test]
 fn a_folder_that_cannot_be_written_skips_the_file() {
     let setup = Setup::changed();
-    setup
-        .medium
-        .fail_path(VERSIONS, ErrorKind::PermissionDenied);
+    setup.medium.fail_path(VERSIONS, error::Kind::NoPermission);
 
     assert_eq!(setup.visit(), Ok(Visit::Skipped(Skip::NotWritable)));
 
@@ -852,7 +850,7 @@ fn another_write_error_skips_the_file() {
     let setup = Setup::changed();
     setup
         .medium
-        .fail_path(format!("{TEMP}/copy-1"), ErrorKind::InvalidInput);
+        .fail_path(format!("{TEMP}/copy-1"), error::Kind::Failed);
 
     assert_eq!(setup.visit(), Ok(Visit::Skipped(Skip::WriteError)));
 }
@@ -862,7 +860,7 @@ fn a_read_only_medium_stops_the_run() {
     let setup = Setup::changed();
     setup
         .medium
-        .fail_path(format!("{TEMP}/copy-1"), ErrorKind::ReadOnlyFilesystem);
+        .fail_path(format!("{TEMP}/copy-1"), error::Kind::ReadOnly);
 
     assert_eq!(setup.visit(), Err(Stop::CannotWrite));
 }

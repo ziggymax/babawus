@@ -5,18 +5,21 @@
 //!
 //! This only reads the stick. Everything it writes goes to the target folder.
 
+use crate::error;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
-use std::io::{self, ErrorKind, Read as _};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver};
+use std::thread;
 use std::time::SystemTime;
 
 use crate::choose_screen::Totals;
 use crate::copy::CHUNK_SIZE;
 use crate::fs::{FileKind, FileSystem};
-use crate::platform;
-use crate::time::ClockTime;
+use crate::ports::Clock;
+use crate::time::{ClockTime, local_clock};
 use crate::versions::{
     Format, file_of_version_folder, has_version_folder_form, older_versions, version_folder,
 };
@@ -69,7 +72,7 @@ pub struct Version {
 impl Backup<'_> {
     /// What is in the folder `relative` of the backup: folders first, then files, each by name
     /// without regard to case. Version folders show as their files' versions, not as folders.
-    pub fn children(&self, relative: &Path) -> io::Result<Vec<Item>> {
+    pub fn children(&self, relative: &Path) -> error::Result<Vec<Item>> {
         let names = self.medium.read_dir(&self.root.join(relative))?;
         let mut items = Vec::new();
         for name in &names {
@@ -89,7 +92,7 @@ impl Backup<'_> {
                     items.push(self.item(relative, name, metadata.kind, false));
                 }
                 Ok(_) => {}
-                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(error) if error.kind() == error::Kind::NotFound => {}
                 Err(error) => return Err(error),
             }
         }
@@ -120,7 +123,7 @@ impl Backup<'_> {
 
     /// The copies of the file `relative` on the stick: its newest copy, if there is one, then
     /// its older versions, newest first.
-    pub fn versions(&self, relative: &Path) -> io::Result<Vec<Version>> {
+    pub fn versions(&self, relative: &Path) -> error::Result<Vec<Version>> {
         let Some(name) = relative.file_name() else {
             return Ok(Vec::new());
         };
@@ -133,17 +136,13 @@ impl Backup<'_> {
                 len: metadata.len,
             }),
             Ok(_) => {}
-            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) if error.kind() == error::Kind::NotFound => {}
             Err(error) => return Err(error),
         }
         let version_folder = folder.join(version_folder(name));
         let entries = match self.medium.read_dir(&version_folder) {
             Ok(entries) => entries,
-            Err(error)
-                if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) =>
-            {
-                Vec::new()
-            }
+            Err(error) if error.kind() == error::Kind::NotFound => Vec::new(),
             Err(error) => return Err(error),
         };
         for (entry, time) in older_versions(&entries, name, self.format) {
@@ -448,7 +447,7 @@ impl Backup<'_> {
         let kind = match self.medium.metadata(&self.root.join(relative)) {
             Ok(metadata) => metadata.kind,
             // A file with only older versions.
-            Err(error) if error.kind() == ErrorKind::NotFound => FileKind::File,
+            Err(error) if error.kind() == error::Kind::NotFound => FileKind::File,
             Err(_) => {
                 plan.unreadable.push(relative.to_owned());
                 return Some(());
@@ -559,14 +558,73 @@ pub fn kept_name(name: &OsStr, time: ClockTime, number: u32) -> OsString {
     let mut kept = base.to_vec();
     kept.extend_from_slice(stamp.as_bytes());
     kept.extend_from_slice(extension.unwrap_or_default());
-    platform::name_from_bytes(kept)
+    crate::names::name_from_bytes(kept)
 }
 
-/// Counts what has been restored so far, for the progress shown.
-#[derive(Debug, Default)]
+/// What has been restored so far, for the progress shown.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Progress {
-    pub files: AtomicU64,
-    pub bytes: AtomicU64,
+    pub files: u64,
+    pub bytes: u64,
+}
+
+/// What a restore on a worker thread reports.
+#[derive(Debug)]
+pub enum Message {
+    Progress(Progress),
+    Ended(Outcome),
+}
+
+/// A backup to restore from on a worker thread, with ports of its own.
+pub struct Restoring {
+    pub medium: Arc<dyn FileSystem>,
+    pub root: PathBuf,
+    pub format: Format,
+    pub system: Arc<dyn FileSystem>,
+    pub home: PathBuf,
+    /// For the local time in the names of kept files.
+    pub clock: Arc<dyn Clock>,
+}
+
+impl Restoring {
+    /// Restores `plan` on a worker thread, as [`Backup::restore`] does, and stops when `cancel`
+    /// is set.
+    pub fn start(
+        self,
+        plan: Plan,
+        resolution: Resolution,
+        cancel: Arc<AtomicBool>,
+    ) -> RunningRestore {
+        let (sender, messages) = mpsc::channel();
+        thread::spawn(move || {
+            let backup = Backup {
+                medium: &*self.medium,
+                root: self.root,
+                format: self.format,
+                system: &*self.system,
+                home: self.home,
+            };
+            let clock = |time| local_clock(&*self.clock, time);
+            let outcome = backup.restore(
+                &plan,
+                resolution,
+                &clock,
+                &mut |progress| {
+                    // The window may have gone away. The restore still finishes properly.
+                    let _ = sender.send(Message::Progress(progress));
+                },
+                &cancel,
+            );
+            let _ = sender.send(Message::Ended(outcome));
+        });
+        RunningRestore { messages }
+    }
+}
+
+/// A restore on a worker thread.
+pub struct RunningRestore {
+    /// Ends with [`Message::Ended`]. If it stops without one, the worker has panicked.
+    pub messages: Receiver<Message>,
 }
 
 impl Backup<'_> {
@@ -578,10 +636,11 @@ impl Backup<'_> {
         plan: &Plan,
         resolution: Resolution,
         clock: &dyn Fn(SystemTime) -> ClockTime,
-        progress: &Progress,
+        report: &mut dyn FnMut(Progress),
         cancel: &AtomicBool,
     ) -> Outcome {
         let mut outcome = Outcome::default();
+        let mut progress = Progress::default();
         for relative in &plan.unreadable {
             outcome.failed.push((relative.clone(), Failure::Unreadable));
         }
@@ -636,11 +695,12 @@ impl Backup<'_> {
                 continue;
             }
             temp_number += 1;
-            match self.copy_back(file, &target, temp_number, progress, cancel) {
+            match self.copy_back(file, &target, temp_number, &mut progress, report, cancel) {
                 Ok(()) => {
                     outcome.restored += 1;
                     outcome.bytes += file.len;
-                    progress.files.fetch_add(1, Ordering::Relaxed);
+                    progress.files += 1;
+                    report(progress);
                 }
                 Err(CopyError::Cancelled) => {
                     outcome.cancelled = true;
@@ -700,14 +760,14 @@ impl Backup<'_> {
             match self.system.metadata(path) {
                 Ok(metadata) if metadata.kind == FileKind::Dir => break,
                 Ok(_) => return Err(Failure::InTheWay),
-                Err(error) if error.kind() == ErrorKind::NotFound => missing.push(path),
+                Err(error) if error.kind() == error::Kind::NotFound => missing.push(path),
                 Err(_) => return Err(Failure::NotWritable),
             }
         }
         for path in missing.into_iter().rev() {
             match self.system.create_dir(path) {
                 Ok(()) => {}
-                Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+                Err(error) if error.kind() == error::Kind::AlreadyExists => {}
                 Err(_) => return Err(Failure::NotWritable),
             }
         }
@@ -722,12 +782,12 @@ impl Backup<'_> {
             match self.system.metadata(&path) {
                 Ok(metadata) if metadata.kind == FileKind::Dir => continue,
                 Ok(_) => return Err(Failure::InTheWay),
-                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(error) if error.kind() == error::Kind::NotFound => {}
                 Err(_) => return Err(Failure::NotWritable),
             }
             match self.system.create_dir(&path) {
                 Ok(()) => {}
-                Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+                Err(error) if error.kind() == error::Kind::AlreadyExists => {}
                 Err(_) => return Err(Failure::NotWritable),
             }
         }
@@ -749,7 +809,8 @@ impl Backup<'_> {
         file: &Planned,
         target: &Path,
         temp_number: u32,
-        progress: &Progress,
+        progress: &mut Progress,
+        report: &mut dyn FnMut(Progress),
         cancel: &AtomicBool,
     ) -> Result<(), CopyError> {
         let source = self.source(&file.relative, &file.copy);
@@ -779,7 +840,8 @@ impl Backup<'_> {
                 writer
                     .write_all(&chunk[..read])
                     .map_err(CopyError::writing)?;
-                progress.bytes.fetch_add(read as u64, Ordering::Relaxed);
+                progress.bytes += read as u64;
+                report(*progress);
             }
             writer.set_modified(modified).map_err(CopyError::writing)?;
             writer.sync().map_err(CopyError::writing)?;
@@ -833,8 +895,8 @@ enum CopyError {
 }
 
 impl CopyError {
-    fn writing(error: io::Error) -> Self {
-        if error.kind() == ErrorKind::StorageFull {
+    fn writing(error: error::Error) -> Self {
+        if error.kind() == error::Kind::NoSpace {
             Self::Full
         } else {
             Self::Failed(Failure::NotWritable)

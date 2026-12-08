@@ -3,8 +3,8 @@
 //! Settings are a convenience, so a settings file that can't be read never stops Babawus: it is
 //! simply as if no choice had been made.
 
+use crate::error;
 use std::ffi::OsString;
-use std::io::{self, ErrorKind};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -48,15 +48,15 @@ impl Settings {
 
     /// Writes the settings file at `path`, and any folders it needs. The file is never written in
     /// place, so an interruption leaves either the old settings or the new ones.
-    pub fn save(&self, fs: &dyn FileSystem, path: &Path) -> io::Result<()> {
-        let text = toml::to_string(self).map_err(io::Error::other)?;
+    pub fn save(&self, fs: &dyn FileSystem, path: &Path) -> error::Result<()> {
+        let text = toml::to_string(self).map_err(error::Error::failed)?;
         save_user_file(fs, path, text.as_bytes())
     }
 }
 
 /// Writes a small file of the user's at `path`, and any folders it needs. The file is never
 /// written in place, so an interruption leaves either the old file or the new one.
-pub(crate) fn save_user_file(fs: &dyn FileSystem, path: &Path, data: &[u8]) -> io::Result<()> {
+pub(crate) fn save_user_file(fs: &dyn FileSystem, path: &Path, data: &[u8]) -> error::Result<()> {
     if let Some(folder) = path.parent() {
         create_folders(fs, folder)?;
     }
@@ -64,7 +64,7 @@ pub(crate) fn save_user_file(fs: &dyn FileSystem, path: &Path, data: &[u8]) -> i
     temp.push(TEMP_SUFFIX);
     let temp = Path::new(&temp);
     match fs.remove_file(temp) {
-        Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+        Err(error) if error.kind() != error::Kind::NotFound => return Err(error),
         _ => {}
     }
     let result = write_file(fs, temp, data).and_then(|()| fs.rename(temp, path));
@@ -75,22 +75,22 @@ pub(crate) fn save_user_file(fs: &dyn FileSystem, path: &Path, data: &[u8]) -> i
     result
 }
 
-fn write_file(fs: &dyn FileSystem, path: &Path, data: &[u8]) -> io::Result<()> {
+fn write_file(fs: &dyn FileSystem, path: &Path, data: &[u8]) -> error::Result<()> {
     let mut file = fs.create_new(path)?;
     file.write_all(data)?;
     file.sync()
 }
 
 /// Creates the folder `path`, and those above it, as far as they are missing.
-fn create_folders(fs: &dyn FileSystem, path: &Path) -> io::Result<()> {
+fn create_folders(fs: &dyn FileSystem, path: &Path) -> error::Result<()> {
     match fs.create_dir(path) {
-        Err(error) if error.kind() == ErrorKind::NotFound => {
+        Err(error) if error.kind() == error::Kind::NotFound => {
             if let Some(parent) = path.parent() {
                 create_folders(fs, parent)?;
             }
             fs.create_dir(path)
         }
-        Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(()),
+        Err(error) if error.kind() == error::Kind::AlreadyExists => Ok(()),
         result => result,
     }
 }
@@ -101,10 +101,8 @@ mod tests {
     use std::time::SystemTime;
 
     use super::*;
-    use crate::fs::RealFs;
     use crate::fs::fake::FakeFs;
     use crate::language::testing;
-    use crate::log::new_run_id;
 
     fn chosen(code: &str) -> Settings {
         Settings {
@@ -227,7 +225,7 @@ mod tests {
     #[test]
     fn a_file_that_cannot_be_read_means_no_choice() {
         let fake = fake_with(b"language = \"de\"\n");
-        fake.fail_path(path(), ErrorKind::PermissionDenied);
+        fake.fail_path(path(), error::Kind::NoPermission);
 
         assert_eq!(Settings::load(&fake, &path()), Settings::default());
     }
@@ -244,7 +242,7 @@ mod tests {
         let fake = fake();
         german().save(&fake, &path()).unwrap();
         let temp = "/home/usera/.config/babawus/settings.toml.tmp";
-        fake.fail_path(temp, ErrorKind::PermissionDenied);
+        fake.fail_path(temp, error::Kind::NoPermission);
 
         assert!(english().save(&fake, &path()).is_err());
 
@@ -305,18 +303,5 @@ mod tests {
         english().save(&fake, &path()).unwrap();
 
         assert!(fake.content_is_flushed(path()));
-    }
-
-    #[test]
-    fn saving_works_on_a_real_file_system() {
-        let folder = std::env::temp_dir().join(format!("babawus-settings-{}", new_run_id()));
-        let path = folder.join("deep/er/babawus/settings.toml");
-
-        german().save(&RealFs, &path).unwrap();
-        english().save(&RealFs, &path).unwrap();
-
-        let settings = Settings::load(&RealFs, &path);
-        std::fs::remove_dir_all(&folder).unwrap();
-        assert_eq!(settings, english());
     }
 }

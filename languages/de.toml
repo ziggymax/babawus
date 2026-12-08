@@ -115,11 +115,12 @@ SkipTypeConflict_22 = "Auf dem Stick gibt es einen Ordner mit demselben Namen"
 SkipChangedDuringCopy_23 = "Hat sich beim Kopieren ständig geändert"
 SkipVersionNameTooLong_24 = "Name zu lang, um ältere Versionen aufzubewahren"
 SkipNameInvalidChars_25 = "Der Name enthält Zeichen, die dieser Stick nicht speichern kann"
-SkipNameTrailingDot_26 = "Der Name endet mit einem Punkt, den dieser Stick nicht speichern kann"
+SkipNameTrailingDot_26 = "Der Name endet mit einem Punkt oder einem Leerzeichen, das dieser Stick nicht speichern kann"
 SkipNameNotUtf8_27 = "Der Name ist kein gültiger Text"
 SkipPathTooLong_28 = "Name oder Ordnerpfad zu lang"
 SkipVersionFolderForm_29 = "Der Name sieht aus wie ein Ordner mit älteren Versionen"
 SkipCaseClash_30 = "Der Name unterscheidet sich von einem anderen nur durch Groß- und Kleinschreibung, die dieser Stick nicht unterscheiden kann"
+SkipNameReserved_64 = "Der Name ist einer, den Windows für ein Gerät verwendet, etwa CON oder LPT1"
 SkipSelectionMissing_31 = "Zum Sichern ausgewählt, aber nicht mehr vorhanden"
 SkipOutsideHome_32 = "Zum Sichern ausgewählt, aber außerhalb deines persönlichen Ordners"
 
@@ -200,7 +201,6 @@ FormatNotPrepared_43 = "Der Stick wurde formatiert, aber Babawus konnte ihn nich
 FormatFailedReason_44 = "Das Formatieren hat nicht geklappt."
 FormatNothingErased = "Auf dem Stick wurde nichts verändert."
 FormatPartlyErased_45 = "Der Stick wurde gelöscht, ist aber nicht für Sicherungen bereit. Formatiere ihn noch einmal."
-FormatMessage = "Meldung des Systems: {message}"
 AddComputer = "Diesen Computer und dein Konto hinzufügen …"
 AddComputerTooltip = "Diesen Stick auf diesem Computer für dich einrichten"
 TryAgain = "Noch einmal versuchen"
@@ -219,6 +219,8 @@ SetupOlderVersions = "Ältere Versionen aufbewahren:"
 SetupRunCheckDays = "Erinnern nach Tagen ohne Sicherung:"
 SetupRunCheckDaysDetail = "Wenn sich dieses Konto anmeldet, kann Babawus daran erinnern, eine Sicherung zu machen, wenn die letzte älter ist als so viele Tage, sobald \"Beim Anmelden erinnern\" im Menü unter \"Erweitert\" eingeschaltet ist. 0 heißt nie."
 SetupOlderVersionsDetail = "Wenn sich eine Datei ändert, werden ihre früheren Fassungen aufbewahrt, bis zu dieser Anzahl. Weniger lässt mehr Platz auf dem Stick."
+SetupAllowAnyNames = "Namen erlauben, die Windows nicht lesen kann"
+SetupAllowAnyNamesDetail = "Nur für einen Ext4-Stick, der allein unter Linux benutzt wird. Wenn dies eingeschaltet ist, werden Dateien auch gesichert, wenn Windows ihre Namen nicht lesen kann, etwa Namen mit : oder ? darin."
 SetupHere = "Du auf diesem Computer"
 SetupNoComputerId_50 = "Dieser Computer hat keine Kennung und kann deshalb nicht eingerichtet werden."
 SetupComputerMissing = "Dieser Computer ({hostname}) ist auf diesem Stick noch nicht eingerichtet. Er wird als „{folder}“ hinzugefügt."
@@ -350,6 +352,15 @@ RestoreFull_60 = "Der Datenträger ist voll, darum wurde das Wiederherstellen an
 RestoreOnStick_61 = "Dieser Ordner liegt auf dem Stick, und Babawus stellt nie auf dem Stick wieder her. Wähl einen anderen Ordner."
 RestoreCantRead_62 = "Die Sicherung auf diesem Stick kann nicht gelesen werden. Schließ dieses Fenster und versuch es noch einmal."
 ReminderSwitchFailed_63 = "Die Erinnerung beim Anmelden konnte nicht geändert werden: {error}"
+ErrorNotFound = "Eine Datei oder ein Ordner, der gebraucht wird, fehlt."
+ErrorAlreadyExists = "Unter diesem Namen gibt es schon etwas."
+ErrorNoPermission = "Das System erlaubt es nicht."
+ErrorNoSpace = "Es ist kein Platz mehr frei."
+ErrorReadOnly = "Das Laufwerk kann nur gelesen, nicht geändert werden."
+ErrorGone = "Der Stick wurde abgezogen."
+ErrorBusy = "Ein anderes Programm benutzt es."
+ErrorNotSupported = "Das System kann das nicht."
+ErrorFailed = "Das System hat einen Fehler gemeldet."
 
 Bytes = "{size} Bytes"
 Kilobytes = "{size} kB"
@@ -482,13 +493,13 @@ Ein Programm hat die Datei während der Sicherung ständig geändert. Schließ d
 Der Name einer älteren Version bekommt das Datum dazu, und dadurch wurde er zu lang. Gib der Datei einen kürzeren Namen.
 
 #25
-Mit exFAT formatierte Sticks können die Zeichen " * : < > ? \\ | nicht in Namen speichern. Benenne die Datei um, oder nimm einen mit Ext4 formatierten Stick.
+Windows kann die Zeichen " * : < > ? \\ | in Namen nicht lesen, darum speichert Babawus sie nicht auf einem Stick. Benenne die Datei um. Ein mit Ext4 formatierter Stick, der nur unter Linux benutzt wird, kann solche Namen erlauben: siehe "Namen erlauben, die Windows nicht lesen kann" auf der Seite "Einrichtung dieses Sticks".
 
 #26
-Benenne die Datei so um, dass ihr Name nicht mit einem Punkt endet.
+Windows kann einen Namen nicht lesen, der mit einem Punkt oder einem Leerzeichen endet. Benenne die Datei so um, dass ihr Name das nicht tut, oder erlaube solche Namen auf einem Ext4-Stick, wie #25 erklärt.
 
 #27
-Der Name enthält Zeichen, die der Computer nicht als Text zeigen kann. Benenne die Datei um.
+Der Name enthält Zeichen, die der Computer nicht als Text zeigen kann. Benenne die Datei um, oder erlaube solche Namen auf einem Ext4-Stick, wie #25 erklärt.
 
 #28
 Der Name, oder die Namen der Ordner, in denen sie liegt, sind für den Stick zu lang. Nimm kürzere Namen oder weniger ineinander liegende Ordner.
@@ -539,7 +550,7 @@ Der Stick hat sich verändert, nachdem er gewählt wurde, etwa weil ein Programm
 Formatiere ihn noch einmal. Wenn es wieder passiert, nimm einen anderen Stick.
 
 #44
-Die Meldung darunter sagt, was das System gemeldet hat. Zieh den Stick ab, steck ihn wieder ein und versuch es noch einmal. Wenn es wieder passiert, nimm einen anderen Stick.
+Die Meldung darunter sagt, warum. Zieh den Stick ab, steck ihn wieder ein und versuch es noch einmal. Wenn es wieder passiert, nimm einen anderen Stick.
 
 #45
 Wenn es wieder passiert, nimm einen anderen Stick.
@@ -597,4 +608,7 @@ Zieh den Stick heraus und steck ihn wieder ein. Passiert es wieder, siehe #6.
 
 #63
 Babawus legt die Erinnerung im Ordner .config/autostart in deinem persönlichen Ordner ab. Prüf, ob dein Konto dort schreiben darf, und versuch es noch einmal. Du kannst sie auch in den "Startprogrammen" deines Desktops einrichten, wie es das Benutzerhandbuch erklärt.
+
+#64
+Windows verwendet die Namen CON, PRN, AUX, NUL, COM0 bis COM9 und LPT0 bis LPT9 für Geräte, auch mit einer Endung wie CON.txt. Benenne die Datei um, oder erlaube solche Namen auf einem Ext4-Stick, wie #25 erklärt.
 """

@@ -1,15 +1,16 @@
 use std::ffi::OsStr;
-use std::io::ErrorKind;
 use std::sync::atomic::AtomicUsize;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use super::*;
 use crate::config::save;
 use crate::copy::CHUNK_SIZE;
+use crate::error;
 use crate::fs::fake::FakeFs;
 use crate::lock::Holder;
 use crate::log::{Run, read_runs};
 use crate::medium::{CONFIG_FILE, LOCK_FILE, LOG_FILE, TEMP_FOLDER, read_file};
+use crate::ports::fake::{FakeClock, FakeLocks, RANDOMNESS, UTC};
 use crate::versions::{older_version, version_folder};
 
 const ID: &str = "0123456789abcdef0123456789abcdef";
@@ -42,6 +43,7 @@ fn config() -> Config {
 struct Setup {
     medium: Arc<FakeFs>,
     system: Arc<FakeFs>,
+    locks: Arc<FakeLocks>,
     cancel: AtomicBool,
 }
 
@@ -51,6 +53,7 @@ impl Setup {
         let setup = Self {
             medium: Arc::new(FakeFs::new()),
             system: Arc::new(FakeFs::new()),
+            locks: Arc::new(FakeLocks::default()),
             cancel: AtomicBool::new(false),
         };
         let file = root().join(".babawus/file");
@@ -69,7 +72,7 @@ impl Setup {
     }
 
     fn save(&self, config: &Config) {
-        save(&*self.medium, &root(), Format::Ext4, config).unwrap();
+        save(&*self.medium, &UTC, &root(), Format::Ext4, config).unwrap();
     }
 
     fn source_file(&self, relative: &str, data: &[u8], modified: u64) {
@@ -92,7 +95,9 @@ impl Setup {
             username: "usera".to_owned(),
             hostname: "mint".to_owned(),
             home: PathBuf::from("/home/usera"),
-            now: Arc::new(|| at(NOW)),
+            locks: Arc::clone(&self.locks) as Arc<dyn Locks>,
+            clock: Arc::new(FakeClock::at(at(NOW))),
+            randomness: Arc::new(&RANDOMNESS),
             state_file: Some(state_file()),
         }
     }
@@ -174,9 +179,7 @@ impl Setup {
             boot_id: BOOT.to_owned(),
             process_id: OTHER_PROCESS,
         };
-        let name = format!("/proc/{OTHER_PROCESS}/comm");
-        self.system
-            .add_file(name, b"babawus\n", SystemTime::UNIX_EPOCH);
+        self.locks.run(OTHER_PROCESS, "babawus");
         let text = toml::to_string(&holder).unwrap();
         self.medium.add_file(
             root().join(LOCK_FILE),
@@ -298,7 +301,7 @@ fn the_older_versions_setting_is_used_and_counted() {
         time += 60;
         setup.source_file("Documents/a.txt", content, time);
         let mut backup = setup.backup();
-        backup.now = Arc::new(move || at(time));
+        backup.clock = Arc::new(FakeClock::at(at(time)));
         removed += setup.outcome_of(&backup).stats.versions_removed;
     }
 
@@ -420,7 +423,7 @@ fn a_failed_prune_is_logged_and_does_not_change_the_verdict() {
     let newer = folder.join(older_version(name, "2021-01-01_000000", 1));
     setup.medium.add_file(&oldest, b"old", at(1));
     setup.medium.add_file(&newer, b"old", at(1));
-    setup.medium.fail_path(&oldest, ErrorKind::PermissionDenied);
+    setup.medium.fail_path(&oldest, error::Kind::NoPermission);
 
     let outcome = setup.run();
 
@@ -706,7 +709,7 @@ fn a_lock_that_cannot_be_written_means_the_medium_cannot_be_written() {
     let setup = Setup::new();
     setup
         .medium
-        .fail_path(root().join(LOCK_FILE), ErrorKind::PermissionDenied);
+        .fail_path(root().join(LOCK_FILE), error::Kind::NoPermission);
 
     let outcome = setup.run();
 
@@ -720,7 +723,7 @@ fn a_log_that_cannot_be_written_stops_the_run_before_any_copying() {
     let setup = Setup::new();
     setup
         .medium
-        .fail_path(root().join(LOG_FILE), ErrorKind::PermissionDenied);
+        .fail_path(root().join(LOG_FILE), error::Kind::NoPermission);
 
     let outcome = setup.run();
 
@@ -810,7 +813,7 @@ fn a_medium_that_cannot_be_flushed_means_the_backup_is_not_finished() {
 
     let ended = setup.run_with(&setup.backup(), &mut |progress| {
         if progress == Progress::Finishing {
-            setup.medium.fail_path(root(), ErrorKind::Other);
+            setup.medium.fail_path(root(), error::Kind::Failed);
         }
     });
 
@@ -892,7 +895,7 @@ fn a_computer_that_has_not_been_added_stays_out_of_the_configuration() {
 fn a_hostname_that_cannot_be_saved_does_not_change_the_verdict() {
     let setup = Setup::new();
     let temp = root().join(TEMP_FOLDER).join("replacement");
-    setup.medium.fail_path(temp, ErrorKind::PermissionDenied);
+    setup.medium.fail_path(temp, error::Kind::NoPermission);
 
     let outcome = setup.outcome_of(&renamed(&setup));
 
@@ -969,13 +972,7 @@ fn a_backup_on_a_worker_thread_can_be_cancelled() {
     let mut backup = setup.backup();
     let (seen, go) = (Arc::clone(&calls), Arc::clone(&released));
     // The clock holds the worker back at its start entry, until Cancel has been set.
-    backup.now = Arc::new(move || {
-        seen.fetch_add(1, Ordering::SeqCst);
-        while !go.load(Ordering::SeqCst) {
-            std::thread::yield_now();
-        }
-        at(NOW)
-    });
+    backup.clock = Arc::new(HoldingClock { seen, go });
 
     let running = backup.start();
     while calls.load(Ordering::SeqCst) == 0 {
@@ -1055,4 +1052,24 @@ fn an_account_that_has_not_been_added_is_not_noted() {
     setup.outcome_of(&backup);
 
     assert_eq!(setup.noted(), None);
+}
+
+/// A clock that counts the times it is read, and holds each reader back until `go` is set.
+struct HoldingClock {
+    seen: Arc<AtomicUsize>,
+    go: Arc<AtomicBool>,
+}
+
+impl Clock for HoldingClock {
+    fn now(&self) -> SystemTime {
+        self.seen.fetch_add(1, Ordering::SeqCst);
+        while !self.go.load(Ordering::SeqCst) {
+            std::thread::yield_now();
+        }
+        at(NOW)
+    }
+
+    fn utc_offset(&self, _time: SystemTime) -> i64 {
+        0
+    }
 }

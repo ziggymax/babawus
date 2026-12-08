@@ -25,7 +25,7 @@ Read [projectmgt/Now.md](projectmgt/Now.md) first: it is where the project stand
 
 1. `git fetch`, and branch from `origin/main` as `t-NNN-short-name`.
 2. Ask the open design questions one at a time, as "Question n of N", recommended option first.
-3. Build the logic in `babawus-core` with unit tests, and the window in `babawus`. Run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test`.
+3. Build the logic in `babawus-core` with unit tests, what touches the system in `babawus-linux`, and the window in `babawus-gtk`. Run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test`.
 4. For a change the user can see, try it on the test VMs: `containers/package.sh deb && vms/smoke.py mint-22.3 ubuntu-26.04`, and `containers/package.sh rpm && vms/smoke.py fedora-45`, then drive the window (below).
 5. Update Requirements.md and the user documents where the change shows, and move the task to `history/<next version>.md`.
 6. Ask "Shall I commit, push and open the pull request?" and wait for a yes. Then do all three, and set it to merge by itself once CI passes: `gh pr merge <n> --auto --squash`. The title names each task it finishes, one by one: "Count Fedora's wheel group as administrator (T-120)", so `git log --grep "T-120\b"` finds it.

@@ -7,6 +7,7 @@ use crate::fs::fake::FakeFs;
 use crate::lock::Holder;
 use crate::log::{RunLog, Runner, Stats, new_run_id};
 use crate::medium::{CONFIG_FILE, LOCK_FILE, LOG_FILE};
+use crate::ports::fake::{FakeLocks, RANDOMNESS, UTC};
 use crate::time::log_timestamp;
 use crate::verdict::Reason;
 
@@ -227,6 +228,7 @@ fn config() -> Config {
 struct Setup {
     files: FakeFs,
     system: FakeFs,
+    locks: FakeLocks,
     this: ThisProcess,
     medium: Medium,
 }
@@ -236,19 +238,19 @@ impl Setup {
     fn new() -> Self {
         let setup = Self::blank();
         setup.files.create_dir(&root().join(".babawus")).unwrap();
-        save(&setup.files, &root(), Format::ExFat, &config()).unwrap();
+        save(&setup.files, &UTC, &root(), Format::ExFat, &config()).unwrap();
         setup
     }
 
     fn blank() -> Self {
         let files = FakeFs::exfat();
         files.add_file(root().join("holiday.jpg"), b"", SystemTime::UNIX_EPOCH);
-        let system = FakeFs::new();
-        let comm = format!("/proc/{OTHER_PROCESS}/comm");
-        system.add_file(comm, b"babawus\n", SystemTime::UNIX_EPOCH);
+        let locks = FakeLocks::default();
+        locks.run(OTHER_PROCESS, "babawus");
         Self {
             files,
-            system,
+            system: FakeFs::new(),
+            locks,
             this: this(),
             medium: medium("exfat"),
         }
@@ -257,6 +259,7 @@ impl Setup {
     fn status_for(&self, username: &str) -> Status {
         let viewer = Viewer {
             system: &self.system,
+            locks: &self.locks,
             this: &self.this,
             username,
         };
@@ -274,7 +277,7 @@ impl Setup {
 
     fn lock(&self, process_id: u32) {
         let holder = Holder {
-            run_id: new_run_id(),
+            run_id: new_run_id(&RANDOMNESS),
             account: "userb@pc".to_owned(),
             computer_id: ID.to_owned(),
             boot_id: BOOT.to_owned(),
@@ -284,13 +287,13 @@ impl Setup {
     }
 
     fn log_run(&self, account: &str, reason: Reason, end: SystemTime) {
-        let now = move || log_timestamp(end);
+        let now = move || log_timestamp(&UTC, end);
         let root = root();
         let log = RunLog::start(
             &self.files,
             &root,
             Format::ExFat,
-            new_run_id(),
+            new_run_id(&RANDOMNESS),
             &Runner {
                 account,
                 hostname: "mint",
@@ -338,7 +341,7 @@ fn a_log_that_cannot_be_read_does_not_stop_a_backup() {
     let setup = Setup::new();
     setup
         .files
-        .fail_path(root().join(LOG_FILE), ErrorKind::Other);
+        .fail_path(root().join(LOG_FILE), error::Kind::Failed);
 
     assert_eq!(setup.status(), Status::Ready { last_backup: None });
 }
@@ -411,7 +414,7 @@ fn a_configuration_that_cannot_be_read_needs_attention() {
     let setup = Setup::new();
     setup
         .files
-        .fail_path(root().join(CONFIG_FILE), ErrorKind::Other);
+        .fail_path(root().join(CONFIG_FILE), error::Kind::Failed);
 
     assert_eq!(setup.status(), Status::NeedsAttention);
 }
@@ -448,7 +451,7 @@ fn a_medium_that_this_account_may_not_read_is_not_a_backup_medium() {
     let setup = Setup::new();
     setup
         .files
-        .fail_path(root().join(CONFIG_FILE), ErrorKind::PermissionDenied);
+        .fail_path(root().join(CONFIG_FILE), error::Kind::NoPermission);
 
     assert_eq!(setup.status(), Status::NotBackupMedium);
 }
@@ -459,7 +462,7 @@ fn other_file_systems_are_not_backup_media_and_are_not_read() {
     setup.medium = medium("vfat");
     setup
         .files
-        .fail_path(root().join(CONFIG_FILE), ErrorKind::Other);
+        .fail_path(root().join(CONFIG_FILE), error::Kind::Failed);
 
     assert_eq!(setup.status(), Status::NotBackupMedium);
 }
@@ -481,7 +484,7 @@ fn the_user_is_the_part_of_the_account_before_the_at_sign() {
 #[test]
 fn a_medium_this_account_cannot_reach_is_open_for_another_account() {
     let setup = Setup::new();
-    setup.files.fail_path(root(), ErrorKind::PermissionDenied);
+    setup.files.fail_path(root(), error::Kind::NoPermission);
 
     let status = setup.status();
 

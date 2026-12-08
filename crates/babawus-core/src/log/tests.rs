@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use super::*;
 use crate::fs::fake::FakeFs;
+use crate::ports::fake::{RANDOMNESS, UTC};
 use crate::time::log_timestamp;
 
 const TIME: &str = "2026-11-03 17:54:00 +0100";
@@ -84,7 +85,7 @@ impl Setup {
         read_runs(&self.medium, &root()).unwrap()
     }
 
-    fn with_run<T>(&self, format: Format, action: impl FnOnce(RunLog) -> io::Result<T>) -> T {
+    fn with_run<T>(&self, format: Format, action: impl FnOnce(RunLog) -> error::Result<T>) -> T {
         let now = || self.clock.lock().unwrap().clone();
         let root = root();
         let log = RunLog::start(
@@ -110,7 +111,7 @@ impl Setup {
 }
 
 fn os_path(bytes: &[u8]) -> PathBuf {
-    PathBuf::from(platform::name_from_bytes(bytes.to_vec()))
+    PathBuf::from(crate::names::name_from_bytes(bytes.to_vec()))
 }
 
 #[test]
@@ -558,7 +559,7 @@ fn a_half_written_start_entry_does_not_swallow_the_next_entry() {
 
 #[test]
 fn run_ids_have_the_right_form_and_differ() {
-    let (first, second) = (new_run_id(), new_run_id());
+    let (first, second) = (new_run_id(&RANDOMNESS), new_run_id(&RANDOMNESS));
 
     assert!(is_run_id(&first), "{first}");
     assert_ne!(first, second);
@@ -810,7 +811,7 @@ fn pulling_the_medium_at_any_step_of_a_run_never_loses_earlier_runs() {
         long_log(10, "userb@mint", 91_000),
         run_lines(0x1000, ACCOUNT, "ALL_GOOD", "NONE"),
     );
-    let run = |setup: &Setup| -> io::Result<()> {
+    let run = |setup: &Setup| -> error::Result<()> {
         let now = || LATER.to_owned();
         let root = root();
         let mut log = RunLog::start(
@@ -862,7 +863,7 @@ fn an_error_while_writing_is_reported() {
     let root = root();
     setup
         .medium
-        .fail_path(log_path(), ErrorKind::PermissionDenied);
+        .fail_path(log_path(), error::Kind::NoPermission);
 
     let result = RunLog::start(
         &setup.medium,
@@ -965,7 +966,7 @@ fn renaming_on_a_medium_with_no_log_does_nothing() {
 fn a_timestamp_from_the_real_clock_can_be_read_back() {
     let setup = Setup::new();
     let time = SystemTime::UNIX_EPOCH + Duration::from_secs(1_793_000_000);
-    *setup.clock.lock().unwrap() = log_timestamp(time);
+    *setup.clock.lock().unwrap() = log_timestamp(&UTC, time);
 
     setup.whole_run();
 

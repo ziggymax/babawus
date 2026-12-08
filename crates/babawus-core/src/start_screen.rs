@@ -9,7 +9,6 @@ use crate::fs::FileSystem;
 use crate::language::Language;
 use crate::log::read_runs;
 use crate::media::{Drive, Medium, Snapshot, Status, Viewer, Volume};
-use crate::platform;
 use crate::text::{Text, size};
 use crate::time::ClockTime;
 use crate::verdict_screen::last_backup_text;
@@ -33,7 +32,7 @@ impl Viewer<'_> {
             babawus && read_runs(files, &medium.root).is_ok_and(|runs| !runs.is_empty());
         Checked {
             status,
-            free: platform::free_space(&medium.root).ok(),
+            free: files.free_space(&medium.root).ok(),
             has_history,
         }
     }
@@ -232,7 +231,7 @@ pub struct Shown<'a> {
 pub fn details(
     shown: &Shown,
     now: SystemTime,
-    clock: fn(SystemTime) -> ClockTime,
+    clock: &dyn Fn(SystemTime) -> ClockTime,
     language: Language,
     advanced: bool,
 ) -> Details {

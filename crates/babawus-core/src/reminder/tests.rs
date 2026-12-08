@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use super::*;
 use crate::fs::fake::FakeFs;
+use crate::ports::fake::UTC;
 use crate::time::utc_clock;
 
 const DAY: Duration = Duration::from_secs(86_400);
@@ -29,7 +30,7 @@ fn a_note_reads_back_and_creates_its_folders() {
     let fs = FakeFs::new();
     let noted = noted(7).unwrap();
 
-    note(&fs, &path(), noted).unwrap();
+    note(&fs, &UTC, &path(), noted).unwrap();
 
     assert_eq!(read(&fs, &path()), Some(noted));
 }
@@ -37,13 +38,13 @@ fn a_note_reads_back_and_creates_its_folders() {
 #[test]
 fn a_later_note_replaces_the_earlier_one() {
     let fs = FakeFs::new();
-    note(&fs, &path(), noted(7).unwrap()).unwrap();
+    note(&fs, &UTC, &path(), noted(7).unwrap()).unwrap();
     let later = Noted {
         finished: noon() + DAY,
         run_check_days: 3,
     };
 
-    note(&fs, &path(), later).unwrap();
+    note(&fs, &UTC, &path(), later).unwrap();
 
     assert_eq!(read(&fs, &path()), Some(later));
 }
@@ -67,21 +68,21 @@ fn a_missing_or_unreadable_file_says_nothing() {
 fn a_reminder_is_due_only_after_more_calendar_days_than_allowed() {
     let at = |days: u32, hours: u64| noon() + DAY * days + Duration::from_secs(hours * 3600);
 
-    assert_eq!(due(noted(7), at(7, 11), utc_clock), None);
+    assert_eq!(due(noted(7), at(7, 11), &utc_clock), None);
     // Just after midnight, it is the 8th day.
-    assert_eq!(due(noted(7), at(7, 12), utc_clock), Some(8));
-    assert_eq!(due(noted(7), at(30, 0), utc_clock), Some(30));
-    assert_eq!(due(noted(1), at(1, 0), utc_clock), None);
-    assert_eq!(due(noted(1), at(2, 0), utc_clock), Some(2));
+    assert_eq!(due(noted(7), at(7, 12), &utc_clock), Some(8));
+    assert_eq!(due(noted(7), at(30, 0), &utc_clock), Some(30));
+    assert_eq!(due(noted(1), at(1, 0), &utc_clock), None);
+    assert_eq!(due(noted(1), at(2, 0), &utc_clock), Some(2));
 }
 
 #[test]
 fn no_reminder_without_a_note_or_with_0_days() {
-    assert_eq!(due(None, noon() + 100 * DAY, utc_clock), None);
-    assert_eq!(due(noted(0), noon() + 100 * DAY, utc_clock), None);
+    assert_eq!(due(None, noon() + 100 * DAY, &utc_clock), None);
+    assert_eq!(due(noted(0), noon() + 100 * DAY, &utc_clock), None);
 }
 
 #[test]
 fn a_clock_that_went_back_gives_no_reminder() {
-    assert_eq!(due(noted(7), noon() - 30 * DAY, utc_clock), None);
+    assert_eq!(due(noted(7), noon() - 30 * DAY, &utc_clock), None);
 }

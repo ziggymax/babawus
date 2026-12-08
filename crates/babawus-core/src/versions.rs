@@ -7,7 +7,6 @@ use std::ffi::{OsStr, OsString};
 use std::time::SystemTime;
 
 use crate::names::fold;
-use crate::platform;
 use crate::time::parse_log_timestamp;
 
 /// The file system on a medium.
@@ -44,7 +43,7 @@ pub fn version_folder(name: &OsStr) -> OsString {
     let mut folder = base.to_vec();
     folder.extend_from_slice(b"[]");
     folder.extend_from_slice(extension.unwrap_or_default());
-    platform::name_from_bytes(folder)
+    crate::names::name_from_bytes(folder)
 }
 
 /// The name of an older version of the file `name`: `report[2026-11-03_175400].pdf`, or with
@@ -62,7 +61,7 @@ pub fn older_version(name: &OsStr, timestamp: &str, suffix: u32) -> OsString {
         version.push(b'.');
         version.extend_from_slice(extension);
     }
-    platform::name_from_bytes(version)
+    crate::names::name_from_bytes(version)
 }
 
 /// Whether a single name fits on the medium: 255 bytes on Ext4, 255 characters on exFAT, which
@@ -169,7 +168,7 @@ pub fn file_of_version_folder(folder: &OsStr) -> Option<OsString> {
         name.push(b'.');
         name.extend_from_slice(extension);
     }
-    Some(platform::name_from_bytes(name))
+    Some(crate::names::name_from_bytes(name))
 }
 
 /// The older versions of the file `name` among `entries`, the names in its version folder, with
@@ -253,7 +252,7 @@ mod tests {
 
     #[test]
     fn names_that_are_not_utf8_work() {
-        let name = platform::name_from_bytes(b"caf\xe9.txt".to_vec());
+        let name = crate::names::name_from_bytes(b"caf\xe9.txt".to_vec());
 
         let folder = version_folder(&name);
 
@@ -289,7 +288,7 @@ mod tests {
 
     #[test]
     fn a_name_that_is_not_utf8_does_not_fit_on_exfat() {
-        let name = platform::name_from_bytes(b"caf\xe9".to_vec());
+        let name = crate::names::name_from_bytes(b"caf\xe9".to_vec());
 
         assert!(!fits_on(&name, Format::ExFat));
         assert!(fits_on(&name, Format::Ext4));

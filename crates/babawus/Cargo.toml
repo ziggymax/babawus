@@ -7,9 +7,11 @@ publish.workspace = true
 license.workspace = true
 homepage.workspace = true
 
+# The app: only main(), for Linux with GTK.
 [dependencies]
 babawus-core.workspace = true
-gtk4.workspace = true
+babawus-gtk.workspace = true
+babawus-linux.workspace = true
 
 [package.metadata.deb]
 maintainer = "Steen K <steen@kroeyer.net>"

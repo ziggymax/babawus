@@ -5,6 +5,7 @@ use crate::config::{Config, save};
 use crate::fs::FileKind;
 use crate::fs::fake::FakeFs;
 use crate::lock::ThisProcess;
+use crate::ports::fake::{FakeLocks, UTC};
 use crate::time::utc_clock;
 use crate::versions::Format;
 
@@ -56,10 +57,12 @@ fn the_backup_folder_is_the_users_profile_on_this_computer() {
     config.add_account(ID, "Anna").unwrap();
     let files = FakeFs::new();
     files.add_dir_on_device(PathBuf::from(STICK).join(".babawus"), 1);
-    save(&files, Path::new(STICK), Format::Ext4, &config).unwrap();
+    save(&files, &UTC, Path::new(STICK), Format::Ext4, &config).unwrap();
     let this = this();
+    let locks = FakeLocks::default();
     let viewer = |username| Viewer {
         system: &files,
+        locks: &locks,
         this: &this,
         username,
     };
@@ -129,11 +132,11 @@ fn versions_show_what_they_are_when_and_how_big() {
     };
 
     assert_eq!(
-        version_text(&newest, utc_clock, en()),
+        version_text(&newest, &utc_clock, en()),
         "Newest copy, changed 2026-11-03 17:54 · 1.2 kB"
     );
     assert_eq!(
-        version_text(&older, utc_clock, en()),
+        version_text(&older, &utc_clock, en()),
         "Replaced 2026-11-02 17:54 · 999 bytes"
     );
 }

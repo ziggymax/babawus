@@ -4,15 +4,16 @@
 ARG IMAGE
 FROM ${IMAGE}
 
-# A mirror in place of Ubuntu's own, if given, and a short timeout with retries (T-133).
+# A mirror in place of Ubuntu's own, if given, a short timeout with retries (T-133), and
+# apt-retry (T-208).
 ARG UBUNTU_MIRROR=
 COPY apt-setup.sh /usr/local/bin/
 RUN UBUNTU_MIRROR="$UBUNTU_MIRROR" apt-setup.sh
 
 # What building Babawus needs, and what its package depends on (crates/babawus/Cargo.toml),
 # without udisks2, which only the tests on real file systems use, and they don't run here.
-RUN apt-get update \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+RUN apt-retry update \
+    && DEBIAN_FRONTEND=noninteractive apt-retry install -y --no-install-recommends \
         build-essential pkg-config libgtk-4-dev curl ca-certificates \
         exfatprogs e2fsprogs acl \
     && rm -rf /var/lib/apt/lists/*

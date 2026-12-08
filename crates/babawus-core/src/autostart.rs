@@ -9,7 +9,7 @@
 //! `X-GNOME-Autostart-enabled=false`, as "Startup Applications" does, so that nothing of the
 //! user's is deleted. An entry with `Hidden=true` counts as deleted, as the desktops treat it.
 
-use std::io::{self, ErrorKind};
+use crate::error;
 use std::path::{Path, PathBuf};
 
 use crate::fs::FileSystem;
@@ -45,13 +45,13 @@ struct Entry {
 
 /// Whether the reminder at login is on: whether an entry in `folder` runs it, and isn't
 /// switched off.
-pub fn is_on(fs: &dyn FileSystem, folder: &Path) -> io::Result<bool> {
+pub fn is_on(fs: &dyn FileSystem, folder: &Path) -> error::Result<bool> {
     Ok(entries(fs, folder)?.iter().any(|entry| entry.enabled))
 }
 
 /// Turns the reminder at login on. An entry that is there but switched off, Babawus's own first,
 /// is switched back on; only if there is none does Babawus write its own.
-pub fn turn_on(fs: &dyn FileSystem, folder: &Path) -> io::Result<()> {
+pub fn turn_on(fs: &dyn FileSystem, folder: &Path) -> error::Result<()> {
     let entries = entries(fs, folder)?;
     if entries.iter().any(|entry| entry.enabled) {
         return Ok(());
@@ -64,7 +64,7 @@ pub fn turn_on(fs: &dyn FileSystem, folder: &Path) -> io::Result<()> {
 
 /// Turns the reminder at login off: deletes Babawus's own entry, and switches off any other that
 /// is on.
-pub fn turn_off(fs: &dyn FileSystem, folder: &Path) -> io::Result<()> {
+pub fn turn_off(fs: &dyn FileSystem, folder: &Path) -> error::Result<()> {
     for entry in entries(fs, folder)? {
         if entry.own {
             fs.remove_file(&entry.path)?;
@@ -77,10 +77,10 @@ pub fn turn_off(fs: &dyn FileSystem, folder: &Path) -> io::Result<()> {
 
 /// The entries in `folder` that run the reminder, sorted by name. A missing folder has none, and
 /// a file that can't be read, or isn't text, isn't one.
-fn entries(fs: &dyn FileSystem, folder: &Path) -> io::Result<Vec<Entry>> {
+fn entries(fs: &dyn FileSystem, folder: &Path) -> error::Result<Vec<Entry>> {
     let mut names = match fs.read_dir(folder) {
         Ok(names) => names,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) if error.kind() == error::Kind::NotFound => return Ok(Vec::new()),
         Err(error) => return Err(error),
     };
     names.sort();

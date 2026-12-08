@@ -4,7 +4,7 @@
 //! not plugged in at login. See "Remind me at login when my last backup is too old" in
 //! Requirements.md and issue 137.
 
-use std::io;
+use crate::error;
 use std::path::Path;
 use std::time::SystemTime;
 
@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::fs::FileSystem;
 use crate::medium::read_file;
+use crate::ports::Clock;
 use crate::settings::save_user_file;
 use crate::time::{ClockTime, log_timestamp, parse_log_timestamp};
 
@@ -36,12 +37,17 @@ struct File {
 }
 
 /// Notes in the state file at `path` that a backup that counts finished at `finished`.
-pub fn note(fs: &dyn FileSystem, path: &Path, noted: Noted) -> io::Result<()> {
+pub fn note(
+    fs: &dyn FileSystem,
+    clock: &dyn Clock,
+    path: &Path,
+    noted: Noted,
+) -> error::Result<()> {
     let file = File {
-        last_backup: log_timestamp(noted.finished),
+        last_backup: log_timestamp(clock, noted.finished),
         run_check_days: noted.run_check_days,
     };
-    let text = toml::to_string(&file).map_err(io::Error::other)?;
+    let text = toml::to_string(&file).map_err(error::Error::failed)?;
     save_user_file(fs, path, text.as_bytes())
 }
 
@@ -61,7 +67,7 @@ pub fn read(fs: &dyn FileSystem, path: &Path) -> Option<Noted> {
 pub fn due(
     noted: Option<Noted>,
     now: SystemTime,
-    clock: fn(SystemTime) -> ClockTime,
+    clock: &dyn Fn(SystemTime) -> ClockTime,
 ) -> Option<i64> {
     let noted = noted.filter(|noted| noted.run_check_days > 0)?;
     let days = clock(noted.finished).days_until(clock(now));
