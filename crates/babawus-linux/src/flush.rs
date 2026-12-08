@@ -1,6 +1,6 @@
 //! Flushing and locking on Linux: flushing a medium, free space, file permissions, the lock that
 //! allows one Babawus per computer, and whether the process that holds a medium's lock is still
-//! running. See "Platform layer" and "One Babawus at a time" in Requirements.md.
+//! running. See "One Babawus at a time" in Requirements.md.
 //!
 //! The computer lock uses the real file system, because the point of it is what the system does: it releases
 //! the lock when the process ends, even after a crash. The lock file stays behind, and `/dev/shm/`

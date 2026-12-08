@@ -1,6 +1,5 @@
 //! Sticks on Linux: listing, mounting, ejecting and formatting them through udisks2, over D-Bus
-//! on the system bus, and setting their permissions. See "Technology" and "Platform layer" in
-//! Requirements.md.
+//! on the system bus, and setting their permissions. See "Technology" in Requirements.md.
 //!
 //! Babawus contains no code that runs as root: everything that needs administrator rights goes
 //! through udisks2. This module only turns what udisks2 reports into a [`Snapshot`], so the rules

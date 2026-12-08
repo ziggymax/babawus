@@ -1,6 +1,6 @@
 //! Where Babawus keeps its files on Linux: the user's settings and the note of their last
 //! backup, by the XDG Base Directory Specification; the computer lock; and the installed language
-//! files. See "Platform layer" in Requirements.md.
+//! files. See "The platform layer" in design_and_architecture/design_architecture.md.
 
 use std::env;
 use std::ffi::OsStr;

@@ -1,5 +1,5 @@
 //! Identity on Linux: the machine ID, the computer's name, the boot ID, and whether the user is
-//! an administrator. See "Identifying a computer" and "Platform layer" in Requirements.md.
+//! an administrator. See "Identifying a computer" in Requirements.md.
 
 use std::io;
 use std::path::Path;

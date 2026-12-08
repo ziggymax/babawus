@@ -1,5 +1,5 @@
 //! The platform layer on Linux: the ports of [`babawus_core::ports`] and the Files port, [`RealFs`].
-//! See "Platform layer" in Requirements.md.
+//! See "The platform layer" in design_and_architecture/design_architecture.md.
 
 mod errors;
 mod files;

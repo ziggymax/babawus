@@ -1,5 +1,6 @@
 //! What the system gives on Linux that isn't sticks, identity, flushing or paths: random bytes
-//! and the offset of local time from UTC. See "Platform layer" in Requirements.md.
+//! and the offset of local time from UTC. See "The platform layer" in
+//! design_and_architecture/design_architecture.md.
 
 use std::mem::MaybeUninit;
 use std::time::SystemTime;
