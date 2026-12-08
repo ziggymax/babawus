@@ -72,8 +72,7 @@ Each step says what to do, then **→** what should be seen. Texts in quotes are
 - [ ] Open Menu → Language. → Dansk, Deutsch and English, in that order, with English chosen.
 - [ ] Choose Menu → Language → Deutsch. → Every text changes at once, for example "Steck deinen Sicherungs-Stick ein". Nothing needs a restart.
 - [ ] Close Babawus and start it again. → It starts in German.
-- [ ] Look through the screens below once in German too, as far as you like, and at least the Restore window and "Choose what to back up" with a single file left out, whose German texts are new in 1.1.0. → No English left, no text cut off, and wording that reads well. Note any wording to change.
-- [ ] Choose Menu → Language → Dansk. → Every text changes at once, for example "Sæt dit backup-stik i". Look through the screens below once in Danish too, as far as you like, and at least the same two as in German. → No English or German left, no text cut off, and wording that reads well. Note any wording to change.
+- [ ] Choose Menu → Language → Dansk. → Every text changes at once, for example "Sæt dit backup-stik i".
 - [ ] Choose Menu → Language → English. → Back to English, and it stays English on the next start.
 - [ ] Rest the mouse on the logo in the upper right. → After a short pause, the tooltip "Babawus never forgets". In German it is "Babawus vergisst nie", in Danish "Babawus glemmer aldrig".
 
@@ -152,6 +151,14 @@ These steps add a made-up French language file by hand, with only one text trans
 - [ ] Start Babawus if it isn't running, select stick B and press "Restore files…" again. → The whole window shows again, as the first time, not an empty frame.
 - [ ] While the Restore window is open, press stick B's Eject button in the main window, and OK. → The Restore window closes.
 - [ ] Stick B is plugged back in for you. → It is listed again. <!-- vm: plug B -->
+
+## Every screen in German and Danish
+
+Both sticks now hold backups, so every screen can be reached.
+
+- [ ] Choose Menu → Language → Deutsch. Look through the screens once, as far as you like, and at least these two: select stick B and press "Restore files…", then close it; and turn Advanced on, select stick A, press "Change setup…" and "Choose what to back up…", where `BabawusTest/Letters/anna.txt` is left out, then "Cancel" and "Back", choosing to leave without saving if asked. → No English left, no text cut off, and wording that reads well. Note any wording to change.
+- [ ] Choose Menu → Language → Dansk, and look through the same screens. → No English or German left, no text cut off, and wording that reads well. Note any wording to change.
+- [ ] Choose Menu → Language → English, and turn Advanced off. → Back to English.
 
 ## Help
 
