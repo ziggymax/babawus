@@ -28,7 +28,7 @@ In the order to do them. State is Pending or In progress. T-202 to T-207 are don
 
 | ID | Task, and when it is done | State | Links |
 | --- | --- | --- | --- |
-| T-153 | Version 1.3.0, the `rewrite` branch merged, then a smoke test on all three test VMs and the [release checklist](ReleaseChecklist.md) on Linux Mint 22.3, on CI's packages for that commit; done when both pass, or each failure has a task | Pending | |
+| T-153 | Version 1.3.0, the `rewrite` branch merged, then a smoke test on all three test VMs and the [release checklist](ReleaseChecklist.md) on Linux Mint 22.3, on CI's packages for that commit; done when both pass, or each failure has a task | In progress | |
 | T-154 | The release checklist on Ubuntu 26.04, on the same packages | Pending | |
 | T-155 | The release checklist on Fedora 45, on the same packages | Pending | |
 | T-156 | Release 1.3.0: tag `v1.3.0` on the tested commit and a GitHub release with the same `.deb`, `.rpm` and `SHA256SUMS`, and notes the user has reviewed ("Making a release" in [TestSetup.md](../TestSetup.md)) | Pending | |
