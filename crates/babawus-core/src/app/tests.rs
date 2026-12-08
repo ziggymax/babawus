@@ -523,9 +523,7 @@ fn restore(test: &mut Test, intent: RestoreIntent) {
 
 /// What the file at `path` holds.
 fn contents(files: &FakeFs, path: &str) -> Vec<u8> {
-    let mut contents = Vec::new();
-    std::io::Read::read_to_end(&mut files.open(Path::new(path)).unwrap(), &mut contents).unwrap();
-    contents
+    crate::fs::read(files, Path::new(path)).unwrap()
 }
 
 /// The item `name` in the folder `parent` of the backup.

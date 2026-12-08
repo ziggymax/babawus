@@ -5,9 +5,9 @@
 //!
 //! This only reads the stick. Everything it writes goes to the target folder.
 
+use crate::error;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
-use std::io::{self, ErrorKind, Read as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -72,7 +72,7 @@ pub struct Version {
 impl Backup<'_> {
     /// What is in the folder `relative` of the backup: folders first, then files, each by name
     /// without regard to case. Version folders show as their files' versions, not as folders.
-    pub fn children(&self, relative: &Path) -> io::Result<Vec<Item>> {
+    pub fn children(&self, relative: &Path) -> error::Result<Vec<Item>> {
         let names = self.medium.read_dir(&self.root.join(relative))?;
         let mut items = Vec::new();
         for name in &names {
@@ -92,7 +92,7 @@ impl Backup<'_> {
                     items.push(self.item(relative, name, metadata.kind, false));
                 }
                 Ok(_) => {}
-                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(error) if error.kind() == error::Kind::NotFound => {}
                 Err(error) => return Err(error),
             }
         }
@@ -123,7 +123,7 @@ impl Backup<'_> {
 
     /// The copies of the file `relative` on the stick: its newest copy, if there is one, then
     /// its older versions, newest first.
-    pub fn versions(&self, relative: &Path) -> io::Result<Vec<Version>> {
+    pub fn versions(&self, relative: &Path) -> error::Result<Vec<Version>> {
         let Some(name) = relative.file_name() else {
             return Ok(Vec::new());
         };
@@ -136,17 +136,13 @@ impl Backup<'_> {
                 len: metadata.len,
             }),
             Ok(_) => {}
-            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) if error.kind() == error::Kind::NotFound => {}
             Err(error) => return Err(error),
         }
         let version_folder = folder.join(version_folder(name));
         let entries = match self.medium.read_dir(&version_folder) {
             Ok(entries) => entries,
-            Err(error)
-                if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) =>
-            {
-                Vec::new()
-            }
+            Err(error) if error.kind() == error::Kind::NotFound => Vec::new(),
             Err(error) => return Err(error),
         };
         for (entry, time) in older_versions(&entries, name, self.format) {
@@ -451,7 +447,7 @@ impl Backup<'_> {
         let kind = match self.medium.metadata(&self.root.join(relative)) {
             Ok(metadata) => metadata.kind,
             // A file with only older versions.
-            Err(error) if error.kind() == ErrorKind::NotFound => FileKind::File,
+            Err(error) if error.kind() == error::Kind::NotFound => FileKind::File,
             Err(_) => {
                 plan.unreadable.push(relative.to_owned());
                 return Some(());
@@ -764,14 +760,14 @@ impl Backup<'_> {
             match self.system.metadata(path) {
                 Ok(metadata) if metadata.kind == FileKind::Dir => break,
                 Ok(_) => return Err(Failure::InTheWay),
-                Err(error) if error.kind() == ErrorKind::NotFound => missing.push(path),
+                Err(error) if error.kind() == error::Kind::NotFound => missing.push(path),
                 Err(_) => return Err(Failure::NotWritable),
             }
         }
         for path in missing.into_iter().rev() {
             match self.system.create_dir(path) {
                 Ok(()) => {}
-                Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+                Err(error) if error.kind() == error::Kind::AlreadyExists => {}
                 Err(_) => return Err(Failure::NotWritable),
             }
         }
@@ -786,12 +782,12 @@ impl Backup<'_> {
             match self.system.metadata(&path) {
                 Ok(metadata) if metadata.kind == FileKind::Dir => continue,
                 Ok(_) => return Err(Failure::InTheWay),
-                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(error) if error.kind() == error::Kind::NotFound => {}
                 Err(_) => return Err(Failure::NotWritable),
             }
             match self.system.create_dir(&path) {
                 Ok(()) => {}
-                Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+                Err(error) if error.kind() == error::Kind::AlreadyExists => {}
                 Err(_) => return Err(Failure::NotWritable),
             }
         }
@@ -899,8 +895,8 @@ enum CopyError {
 }
 
 impl CopyError {
-    fn writing(error: io::Error) -> Self {
-        if error.kind() == ErrorKind::StorageFull {
+    fn writing(error: error::Error) -> Self {
+        if error.kind() == error::Kind::NoSpace {
             Self::Full
         } else {
             Self::Failed(Failure::NotWritable)

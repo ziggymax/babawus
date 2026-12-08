@@ -8,8 +8,8 @@
 //! Babawus on this computer could see that, and the lock in `/dev/shm/` normally rules that out.
 //! In case that lock can't be used, a new lock is read back, and only counts if it is still ours.
 
+use crate::error;
 use std::collections::BTreeSet;
-use std::io::{self, ErrorKind};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
@@ -40,7 +40,7 @@ pub struct ThisProcess {
 
 impl ThisProcess {
     /// Reads the details from `locks`.
-    pub fn read(locks: &dyn Locks, computer_id: &str) -> io::Result<Self> {
+    pub fn read(locks: &dyn Locks, computer_id: &str) -> error::Result<Self> {
         Ok(Self {
             computer_id: computer_id.to_owned(),
             boot_id: locks.boot_id()?,
@@ -83,22 +83,22 @@ pub struct Holder {
 pub enum LockError {
     /// A live lock is in the way. Without a holder, another Babawus is just taking the lock.
     Held(Option<Holder>),
-    Io(io::Error),
+    Io(error::Error),
 }
 
-impl From<io::Error> for LockError {
-    fn from(error: io::Error) -> Self {
+impl From<error::Error> for LockError {
+    fn from(error: error::Error) -> Self {
         Self::Io(error)
     }
 }
 
 /// The holder of the lock file. A file that can't be understood has none.
-fn read_holder(medium: &dyn FileSystem, root: &Path) -> io::Result<Option<Holder>> {
+fn read_holder(medium: &dyn FileSystem, root: &Path) -> error::Result<Option<Holder>> {
     match read_file(medium, &root.join(LOCK_FILE)) {
         Ok(data) => Ok(str::from_utf8(&data)
             .ok()
             .and_then(|text| toml::from_str(text).ok())),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) if error.kind() == error::Kind::NotFound => Ok(None),
         Err(error) => Err(error),
     }
 }
@@ -110,7 +110,7 @@ pub fn live_holder(
     root: &Path,
     locks: &dyn Locks,
     this: &ThisProcess,
-) -> io::Result<Option<Holder>> {
+) -> error::Result<Option<Holder>> {
     let holder = read_holder(medium, root)?;
     Ok(holder.filter(|holder| this.is_live(locks, holder)))
 }
@@ -139,7 +139,7 @@ impl<'a> MediumLock<'a> {
         }
         let path = root.join(LOCK_FILE);
         match medium.remove_file(&path) {
-            Err(error) if error.kind() != ErrorKind::NotFound => return Err(error.into()),
+            Err(error) if error.kind() != error::Kind::NotFound => return Err(error.into()),
             _ => {}
         }
         let holder = Holder {
@@ -149,7 +149,7 @@ impl<'a> MediumLock<'a> {
             boot_id: this.boot_id.clone(),
             process_id: this.process_id,
         };
-        let text = toml::to_string(&holder).map_err(io::Error::other)?;
+        let text = toml::to_string(&holder).map_err(error::Error::failed)?;
         let mut file = medium.create_new(&path)?;
         let written = set_mode(medium, format, &path, FILE_MODE)
             .and_then(|()| file.write_all(text.as_bytes()));

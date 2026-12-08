@@ -2,7 +2,7 @@
 //! medium for the user's account, and what is left out. See "See which files and folders a
 //! medium covers" in Requirements.md. The UI only puts these texts on the screen.
 
-use std::io::ErrorKind;
+use crate::error;
 use std::path::{Component, Path};
 
 use crate::config::{self, Loaded};
@@ -91,7 +91,7 @@ impl Viewer<'_> {
                             FileKind::File => Kind::File,
                             FileKind::Other => Kind::Link,
                         },
-                        Err(error) if error.kind() == ErrorKind::NotFound => Kind::Missing,
+                        Err(error) if error.kind() == error::Kind::NotFound => Kind::Missing,
                         Err(_) => Kind::Unreadable,
                     }
                 };

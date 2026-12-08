@@ -4,7 +4,7 @@
 //! See "Format USB media" and "Formatting a medium" in Requirements.md. The calls that format are in
 //! [`crate::ports::Sticks`], which follows the plan worked out here.
 
-use std::io;
+use crate::error;
 use std::path::{Path, PathBuf};
 
 use crate::config::{self, Config, EntryError};
@@ -185,7 +185,7 @@ pub fn prepare(
     clock: &dyn Clock,
     root: &Path,
     format: Format,
-) -> io::Result<()> {
+) -> error::Result<()> {
     if format == Format::Ext4 {
         medium.set_mode(root, DIR_MODE)?;
     }
@@ -198,7 +198,7 @@ pub fn prepare(
     }
     config::save(medium, clock, root, format, &Config::new()).map_err(|error| match error {
         EntryError::Io(error) => error,
-        other => io::Error::other(format!("the new configuration is not valid: {other:?}")),
+        other => error::Error::failed(format!("the new configuration is not valid: {other:?}")),
     })
 }
 

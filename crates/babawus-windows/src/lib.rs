@@ -4,7 +4,7 @@
 
 mod sticks;
 
-use std::io::{self, ErrorKind};
+use babawus_core::error::{self, Error, Kind};
 use std::path::PathBuf;
 use std::time::SystemTime;
 
@@ -13,8 +13,8 @@ pub use sticks::RealSticks;
 use babawus_core::ports::{Clock, Identity, Locations, Locks, Randomness, Taken};
 
 /// The error of everything that doesn't work on Windows yet.
-fn unsupported() -> io::Error {
-    io::Error::new(ErrorKind::Unsupported, "Windows isn't supported yet")
+fn unsupported() -> Error {
+    Error::new(Kind::NotSupported, "Windows isn't supported yet")
 }
 
 /// The computer Babawus runs on. Every port gives an error or an empty default.
@@ -22,11 +22,11 @@ fn unsupported() -> io::Error {
 pub struct System;
 
 impl Identity for System {
-    fn machine_id(&self) -> io::Result<String> {
+    fn machine_id(&self) -> error::Result<String> {
         Err(unsupported())
     }
 
-    fn hostname(&self) -> io::Result<String> {
+    fn hostname(&self) -> error::Result<String> {
         Err(unsupported())
     }
 
@@ -75,19 +75,19 @@ impl Randomness for System {
 }
 
 impl Locks for System {
-    fn take_computer_lock(&self, _username: &str) -> io::Result<Taken> {
+    fn take_computer_lock(&self, _username: &str) -> error::Result<Taken> {
         Err(unsupported())
     }
 
-    fn boot_id(&self) -> io::Result<String> {
+    fn boot_id(&self) -> error::Result<String> {
         Err(unsupported())
     }
 
-    fn own_program(&self) -> io::Result<String> {
+    fn own_program(&self) -> error::Result<String> {
         Err(unsupported())
     }
 
-    fn program_of(&self, _process_id: u32) -> io::Result<String> {
+    fn program_of(&self, _process_id: u32) -> error::Result<String> {
         Err(unsupported())
     }
 }

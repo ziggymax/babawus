@@ -3,8 +3,8 @@
 //! Requirements.md and issues 83-85. Changes collect in an [`Editor`] until they are
 //! saved; the UI only puts [`OverviewShown`] on the screen.
 
+use crate::error;
 use std::ffi::OsString;
-use std::io;
 use std::path::Path;
 
 use crate::choose_screen::Choice;
@@ -73,7 +73,7 @@ pub enum SaveError {
     Invalid,
     /// The folder of the account to link to and the folder of the new name both exist.
     BothFolders,
-    Io(io::Error),
+    Io(error::Error),
 }
 
 impl From<EntryError> for SaveError {
@@ -98,7 +98,7 @@ impl From<LockError> for SaveError {
 
 impl Editor {
     /// Reads the configuration of `medium`, to change it.
-    pub fn open(medium: &Medium) -> io::Result<Opened> {
+    pub fn open(medium: &Medium) -> error::Result<Opened> {
         let (config, damaged) = match config::load(medium.files, medium.root)? {
             Loaded::Ready(config) => (config, false),
             Loaded::Damaged(Some(config)) => (config, true),
@@ -117,7 +117,7 @@ impl Editor {
     /// A new configuration for `medium`, in place of one that can't be trusted. Nothing is
     /// written until it is saved, and the backups stay where they are. It needs saving, but
     /// there is nothing in it to check.
-    pub fn start_new(medium: &Medium) -> io::Result<Self> {
+    pub fn start_new(medium: &Medium) -> error::Result<Self> {
         Ok(Self {
             config: Config::new(),
             saved: None,
@@ -468,7 +468,7 @@ pub fn save_error_text(error: &SaveError, language: Language) -> String {
         SaveError::Invalid => Text::SetupInvalid.get(language).to_owned(),
         SaveError::BothFolders => Text::SetupBothFolders.get(language).to_owned(),
         SaveError::Io(error) => {
-            Text::SetupSaveFailed.fill(language, &[("error", &error.to_string())])
+            Text::SetupSaveFailed.fill(language, &[("error", error.kind().describe(language))])
         }
     }
 }

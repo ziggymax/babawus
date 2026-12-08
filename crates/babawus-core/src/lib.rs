@@ -11,6 +11,7 @@ pub mod config;
 pub mod copy;
 pub mod coverage_screen;
 pub mod debug;
+pub mod error;
 pub mod exclude;
 pub mod format;
 pub mod format_screen;

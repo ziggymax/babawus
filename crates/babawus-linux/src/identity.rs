@@ -4,6 +4,7 @@
 use std::io;
 use std::path::Path;
 
+use babawus_core::error;
 use babawus_core::fs::FileSystem;
 use babawus_core::medium::read_file;
 
@@ -19,20 +20,20 @@ const ADMINISTRATOR_GROUPS: [&str; 3] = ["sudo", "admin", "wheel"];
 
 /// The contents of `/etc/machine-id`, read from `system`, the computer's own file system.
 /// [`babawus_core::identity::computer_id`] checks them and turns them into the computer ID.
-pub fn machine_id(system: &dyn FileSystem) -> io::Result<String> {
+pub fn machine_id(system: &dyn FileSystem) -> error::Result<String> {
     let contents = read_file(system, Path::new(MACHINE_ID_FILE))?;
     Ok(String::from_utf8_lossy(&contents).into_owned())
 }
 
 /// The hostname of this computer, read from `system`, the computer's own file system.
-pub fn hostname(system: &dyn FileSystem) -> io::Result<String> {
+pub fn hostname(system: &dyn FileSystem) -> error::Result<String> {
     let contents = read_file(system, Path::new(HOSTNAME_FILE))?;
     Ok(String::from_utf8_lossy(&contents).trim_end().to_owned())
 }
 
 /// The ID of the current boot, which changes each time the computer starts, read from `system`,
 /// the computer's own file system.
-pub fn boot_id(system: &dyn FileSystem) -> io::Result<String> {
+pub fn boot_id(system: &dyn FileSystem) -> error::Result<String> {
     let contents = read_file(system, Path::new(BOOT_ID_FILE))?;
     Ok(String::from_utf8_lossy(&contents).trim_end().to_owned())
 }

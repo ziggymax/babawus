@@ -341,7 +341,7 @@ fn a_log_that_cannot_be_read_does_not_stop_a_backup() {
     let setup = Setup::new();
     setup
         .files
-        .fail_path(root().join(LOG_FILE), ErrorKind::Other);
+        .fail_path(root().join(LOG_FILE), error::Kind::Failed);
 
     assert_eq!(setup.status(), Status::Ready { last_backup: None });
 }
@@ -414,7 +414,7 @@ fn a_configuration_that_cannot_be_read_needs_attention() {
     let setup = Setup::new();
     setup
         .files
-        .fail_path(root().join(CONFIG_FILE), ErrorKind::Other);
+        .fail_path(root().join(CONFIG_FILE), error::Kind::Failed);
 
     assert_eq!(setup.status(), Status::NeedsAttention);
 }
@@ -451,7 +451,7 @@ fn a_medium_that_this_account_may_not_read_is_not_a_backup_medium() {
     let setup = Setup::new();
     setup
         .files
-        .fail_path(root().join(CONFIG_FILE), ErrorKind::PermissionDenied);
+        .fail_path(root().join(CONFIG_FILE), error::Kind::NoPermission);
 
     assert_eq!(setup.status(), Status::NotBackupMedium);
 }
@@ -462,7 +462,7 @@ fn other_file_systems_are_not_backup_media_and_are_not_read() {
     setup.medium = medium("vfat");
     setup
         .files
-        .fail_path(root().join(CONFIG_FILE), ErrorKind::Other);
+        .fail_path(root().join(CONFIG_FILE), error::Kind::Failed);
 
     assert_eq!(setup.status(), Status::NotBackupMedium);
 }
@@ -484,7 +484,7 @@ fn the_user_is_the_part_of_the_account_before_the_at_sign() {
 #[test]
 fn a_medium_this_account_cannot_reach_is_open_for_another_account() {
     let setup = Setup::new();
-    setup.files.fail_path(root(), ErrorKind::PermissionDenied);
+    setup.files.fail_path(root(), error::Kind::NoPermission);
 
     let status = setup.status();
 

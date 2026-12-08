@@ -199,9 +199,9 @@ impl App {
             let result = match ejecting.job.poll() {
                 Polled::Running => None,
                 Polled::Done(result) => Some(result),
-                Polled::Lost => Some(Err(EjectError::Failed(
-                    "the eject thread panicked".to_owned(),
-                ))),
+                Polled::Lost => Some(Err(EjectError::Failed(crate::error::Error::failed(
+                    "the eject thread panicked",
+                )))),
             };
             if let Some(result) = result {
                 self.ejected(result);
@@ -342,14 +342,14 @@ impl App {
             Ok(Ejected::PoweredOff) => Text::Ejected,
             Ok(Ejected::UnmountedOnly { reason }) => {
                 if let Some(reason) = reason {
-                    eprintln!("Babawus could not power off {label}: {reason}");
+                    reason.report(&format!("could not power off {label}"));
                 }
                 Text::EjectedUnmountedOnly
             }
             Err(EjectError::Busy) => Text::EjectBusy,
             Err(EjectError::Gone) => Text::EjectGone,
-            Err(EjectError::Failed(message)) => {
-                eprintln!("Babawus could not eject {label}: {message}");
+            Err(EjectError::Failed(error)) => {
+                error.report(&format!("could not eject {label}"));
                 Text::EjectFailed
             }
         };

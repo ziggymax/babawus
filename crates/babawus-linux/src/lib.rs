@@ -1,6 +1,7 @@
 //! The platform layer on Linux: the ports of [`babawus_core::ports`] and the Files port, [`RealFs`].
 //! See "Platform layer" in Requirements.md.
 
+mod errors;
 mod files;
 mod flush;
 mod identity;
@@ -8,7 +9,6 @@ mod paths;
 mod sticks;
 mod system;
 
-use std::io;
 use std::path::PathBuf;
 use std::time::SystemTime;
 
@@ -16,6 +16,7 @@ pub use files::RealFs;
 pub use flush::take_computer_lock;
 pub use sticks::RealSticks;
 
+use babawus_core::error;
 use babawus_core::ports::{Clock, Identity, Locations, Locks, Randomness, Taken};
 
 /// The computer Babawus runs on: every port but Files and Sticks.
@@ -23,11 +24,11 @@ use babawus_core::ports::{Clock, Identity, Locations, Locks, Randomness, Taken};
 pub struct System;
 
 impl Identity for System {
-    fn machine_id(&self) -> io::Result<String> {
+    fn machine_id(&self) -> error::Result<String> {
         identity::machine_id(&RealFs)
     }
 
-    fn hostname(&self) -> io::Result<String> {
+    fn hostname(&self) -> error::Result<String> {
         identity::hostname(&RealFs)
     }
 
@@ -75,19 +76,19 @@ impl Randomness for System {
 }
 
 impl Locks for System {
-    fn take_computer_lock(&self, username: &str) -> io::Result<Taken> {
+    fn take_computer_lock(&self, username: &str) -> error::Result<Taken> {
         RealLocks::default().take_computer_lock(username)
     }
 
-    fn boot_id(&self) -> io::Result<String> {
+    fn boot_id(&self) -> error::Result<String> {
         RealLocks::default().boot_id()
     }
 
-    fn own_program(&self) -> io::Result<String> {
+    fn own_program(&self) -> error::Result<String> {
         RealLocks::default().own_program()
     }
 
-    fn program_of(&self, process_id: u32) -> io::Result<String> {
+    fn program_of(&self, process_id: u32) -> error::Result<String> {
         RealLocks::default().program_of(process_id)
     }
 }
@@ -113,21 +114,21 @@ impl Default for RealLocks {
 }
 
 impl Locks for RealLocks {
-    fn take_computer_lock(&self, username: &str) -> io::Result<Taken> {
+    fn take_computer_lock(&self, username: &str) -> error::Result<Taken> {
         let path = &self.computer_lock_file;
         take_computer_lock(path, username)
-            .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", path.display())))
+            .map_err(|error| errors::domain_about(error, path.display()))
     }
 
-    fn boot_id(&self) -> io::Result<String> {
+    fn boot_id(&self) -> error::Result<String> {
         identity::boot_id(&RealFs)
     }
 
-    fn own_program(&self) -> io::Result<String> {
+    fn own_program(&self) -> error::Result<String> {
         flush::own_program(&RealFs)
     }
 
-    fn program_of(&self, process_id: u32) -> io::Result<String> {
+    fn program_of(&self, process_id: u32) -> error::Result<String> {
         flush::program_of(&RealFs, process_id)
     }
 }

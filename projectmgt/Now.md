@@ -28,7 +28,6 @@ In the order to do them. State is Pending or In progress. T-202 to T-207 are don
 
 | ID | Task, and when it is done | State | Links |
 | --- | --- | --- | --- |
-| T-205 | Domain errors; done when no operating system error text reaches the screen (R-9) | Pending | I-200 |
 | T-206 | Names on every stick are Unicode, and Windows' reserved names are refused; Requirements.md and Help updated (R-11) | Pending | I-200 |
 | T-207 | "Platform layer" in Requirements.md replaced by a link to the design document, keeping only behaviour | Pending | I-200 |
 | T-153 | Version 1.3.0, the `rewrite` branch merged, then a smoke test on all three test VMs and the [release checklist](ReleaseChecklist.md) on Linux Mint 22.3, on CI's packages for that commit; done when both pass, or each failure has a task | Pending | |

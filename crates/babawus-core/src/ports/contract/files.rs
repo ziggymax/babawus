@@ -1,7 +1,7 @@
 //! The behaviour that the Files port, [`FileSystem`], promises. A platform runs these on its
 //! real file systems; the core runs them on [`FakeFs`](crate::fs::fake::FakeFs).
 
-use std::io::{ErrorKind, Read};
+use crate::error;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
@@ -116,7 +116,7 @@ fn read(fs: &dyn FileSystem, path: &Path) -> Vec<u8> {
     data
 }
 
-fn error_kind<T>(result: std::io::Result<T>) -> ErrorKind {
+fn error_kind<T>(result: error::Result<T>) -> error::Kind {
     result.err().expect("this must fail").kind()
 }
 
@@ -132,7 +132,7 @@ fn create_new_refuses_existing(fs: &dyn FileSystem, dir: &Path) {
     let path = dir.join("file");
     write(fs, &path, b"content");
 
-    assert_eq!(error_kind(fs.create_new(&path)), ErrorKind::AlreadyExists);
+    assert_eq!(error_kind(fs.create_new(&path)), error::Kind::AlreadyExists);
 
     assert_eq!(read(fs, &path), b"content");
 }
@@ -140,7 +140,7 @@ fn create_new_refuses_existing(fs: &dyn FileSystem, dir: &Path) {
 fn create_new_needs_parent(fs: &dyn FileSystem, dir: &Path) {
     let path = dir.join("missing/file");
 
-    assert_eq!(error_kind(fs.create_new(&path)), ErrorKind::NotFound);
+    assert_eq!(error_kind(fs.create_new(&path)), error::Kind::NotFound);
 }
 
 fn append_adds_to_the_end(fs: &dyn FileSystem, dir: &Path) {
@@ -168,13 +168,13 @@ fn create_dir_refuses_existing(fs: &dyn FileSystem, dir: &Path) {
     let path = dir.join("folder");
     fs.create_dir(&path).unwrap();
 
-    assert_eq!(error_kind(fs.create_dir(&path)), ErrorKind::AlreadyExists);
+    assert_eq!(error_kind(fs.create_dir(&path)), error::Kind::AlreadyExists);
 }
 
 fn create_dir_needs_parent(fs: &dyn FileSystem, dir: &Path) {
     let path = dir.join("missing/folder");
 
-    assert_eq!(error_kind(fs.create_dir(&path)), ErrorKind::NotFound);
+    assert_eq!(error_kind(fs.create_dir(&path)), error::Kind::NotFound);
 }
 
 fn rename_moves_a_file(fs: &dyn FileSystem, dir: &Path) {
@@ -184,7 +184,7 @@ fn rename_moves_a_file(fs: &dyn FileSystem, dir: &Path) {
     fs.rename(&from, &to).unwrap();
 
     assert_eq!(read(fs, &to), b"content");
-    assert_eq!(error_kind(fs.metadata(&from)), ErrorKind::NotFound);
+    assert_eq!(error_kind(fs.metadata(&from)), error::Kind::NotFound);
 }
 
 fn rename_replaces_a_file(fs: &dyn FileSystem, dir: &Path) {
@@ -211,7 +211,7 @@ fn rename_moves_a_folder(fs: &dyn FileSystem, dir: &Path) {
 fn rename_of_missing_file_fails(fs: &dyn FileSystem, dir: &Path) {
     let result = fs.rename(&dir.join("missing"), &dir.join("to"));
 
-    assert_eq!(error_kind(result), ErrorKind::NotFound);
+    assert_eq!(error_kind(result), error::Kind::NotFound);
 }
 
 fn rename_over_full_folder_fails(fs: &dyn FileSystem, dir: &Path) {
@@ -220,10 +220,7 @@ fn rename_over_full_folder_fails(fs: &dyn FileSystem, dir: &Path) {
     fs.create_dir(&to).unwrap();
     write(fs, &to.join("file"), b"content");
 
-    assert_eq!(
-        error_kind(fs.rename(&from, &to)),
-        ErrorKind::DirectoryNotEmpty
-    );
+    assert_eq!(error_kind(fs.rename(&from, &to)), error::Kind::Failed);
 }
 
 fn remove_file_removes(fs: &dyn FileSystem, dir: &Path) {
@@ -232,14 +229,14 @@ fn remove_file_removes(fs: &dyn FileSystem, dir: &Path) {
 
     fs.remove_file(&path).unwrap();
 
-    assert_eq!(error_kind(fs.metadata(&path)), ErrorKind::NotFound);
+    assert_eq!(error_kind(fs.metadata(&path)), error::Kind::NotFound);
 }
 
 fn remove_file_refuses_a_folder(fs: &dyn FileSystem, dir: &Path) {
     let path = dir.join("folder");
     fs.create_dir(&path).unwrap();
 
-    assert_eq!(error_kind(fs.remove_file(&path)), ErrorKind::IsADirectory);
+    assert_eq!(error_kind(fs.remove_file(&path)), error::Kind::Failed);
 }
 
 fn metadata_of_a_file(fs: &dyn FileSystem, dir: &Path) {
@@ -260,7 +257,7 @@ fn metadata_of_a_folder(fs: &dyn FileSystem, dir: &Path) {
 fn metadata_of_missing_file_fails(fs: &dyn FileSystem, dir: &Path) {
     assert_eq!(
         error_kind(fs.metadata(&dir.join("missing"))),
-        ErrorKind::NotFound
+        error::Kind::NotFound
     );
 }
 
@@ -276,20 +273,20 @@ fn read_dir_of_a_file_fails(fs: &dyn FileSystem, dir: &Path) {
     let path = dir.join("file");
     write(fs, &path, b"");
 
-    assert_eq!(error_kind(fs.read_dir(&path)), ErrorKind::NotADirectory);
+    assert_eq!(error_kind(fs.read_dir(&path)), error::Kind::NotFound);
 }
 
 fn read_dir_of_missing_folder_fails(fs: &dyn FileSystem, dir: &Path) {
     assert_eq!(
         error_kind(fs.read_dir(&dir.join("missing"))),
-        ErrorKind::NotFound
+        error::Kind::NotFound
     );
 }
 
 fn reading_a_folder_fails(fs: &dyn FileSystem, dir: &Path) {
     let result = fs.open(dir).and_then(|mut file| file.read(&mut [0; 1]));
 
-    assert_eq!(error_kind(result), ErrorKind::IsADirectory);
+    assert_eq!(error_kind(result), error::Kind::Failed);
 }
 
 fn assert_close(actual: SystemTime, expected: SystemTime) {
@@ -340,7 +337,7 @@ fn sync_medium_succeeds(fs: &dyn FileSystem, dir: &Path) {
 fn a_missing_file_is_not_a_gone_medium(fs: &dyn FileSystem, dir: &Path) {
     let error = fs.metadata(&dir.join("missing")).unwrap_err();
 
-    assert!(!fs.is_medium_gone(&error));
+    assert_eq!(error.kind(), error::Kind::NotFound);
 }
 
 fn lookup_ignores_case(fs: &dyn FileSystem, dir: &Path) {
@@ -355,7 +352,7 @@ fn create_new_refuses_another_case(fs: &dyn FileSystem, dir: &Path) {
 
     assert_eq!(
         error_kind(fs.create_new(&dir.join("FILE"))),
-        ErrorKind::AlreadyExists
+        error::Kind::AlreadyExists
     );
 }
 

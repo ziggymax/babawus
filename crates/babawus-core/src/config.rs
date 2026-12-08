@@ -4,9 +4,9 @@
 //!
 //! Every function that changes the medium expects the caller to hold the medium's lock.
 
+use crate::error;
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
-use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 use std::time::SystemTime;
 
@@ -82,11 +82,11 @@ pub enum EntryError {
     Clash,
     /// The result would not be a valid configuration.
     Invalid,
-    Io(io::Error),
+    Io(error::Error),
 }
 
-impl From<io::Error> for EntryError {
-    fn from(error: io::Error) -> Self {
+impl From<error::Error> for EntryError {
+    fn from(error: error::Error) -> Self {
         Self::Io(error)
     }
 }
@@ -520,12 +520,10 @@ pub fn parse(contents: &[u8]) -> Loaded {
 }
 
 /// Reads the configuration of the medium at `root`.
-pub fn load(medium: &dyn FileSystem, root: &Path) -> io::Result<Loaded> {
+pub fn load(medium: &dyn FileSystem, root: &Path) -> error::Result<Loaded> {
     match read_file(medium, &root.join(CONFIG_FILE)) {
         Ok(contents) => Ok(parse(&contents)),
-        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
-            Ok(Loaded::Missing)
-        }
+        Err(error) if error.kind() == error::Kind::NotFound => Ok(Loaded::Missing),
         Err(error) => Err(error),
     }
 }
@@ -546,9 +544,9 @@ pub fn save(
 }
 
 /// The folders under `backup`, some of which may be from removed entries.
-pub fn folders_on_medium(medium: &dyn FileSystem, root: &Path) -> io::Result<Vec<OsString>> {
+pub fn folders_on_medium(medium: &dyn FileSystem, root: &Path) -> error::Result<Vec<OsString>> {
     match medium.read_dir(&root.join(BACKUP_FOLDER)) {
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) if error.kind() == error::Kind::NotFound => Ok(Vec::new()),
         names => names,
     }
 }
@@ -599,10 +597,10 @@ pub fn link_account(
     Ok(())
 }
 
-fn exists(medium: &dyn FileSystem, path: &Path) -> io::Result<bool> {
+fn exists(medium: &dyn FileSystem, path: &Path) -> error::Result<bool> {
     match medium.metadata(path) {
         Ok(_) => Ok(true),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+        Err(error) if error.kind() == error::Kind::NotFound => Ok(false),
         Err(error) => Err(error),
     }
 }

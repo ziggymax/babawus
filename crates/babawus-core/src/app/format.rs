@@ -201,7 +201,7 @@ impl App {
             Polled::Done(result) => result,
             Polled::Lost => Err(FormatError::Failed {
                 step: Step::Unmount,
-                message: "the formatting thread panicked".to_owned(),
+                error: crate::error::Error::failed("the formatting thread panicked"),
             }),
         };
         let label = label.clone();

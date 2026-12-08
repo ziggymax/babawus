@@ -111,7 +111,7 @@ fn activate(app: &Application, ports: &Arc<Ports>, lock: &Rc<RefCell<Option<Comp
         // The lock only guards against a second window. Each medium has a lock of its own, so
         // Babawus is more use open than closed.
         Err(error) => {
-            eprintln!("Babawus could not take the computer lock: {error}");
+            error.report("could not take the computer lock");
             window::show(app, Arc::clone(ports));
         }
     }

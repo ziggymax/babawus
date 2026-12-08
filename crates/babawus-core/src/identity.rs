@@ -1,8 +1,8 @@
 //! The computer ID. See "Identifying a computer" in Requirements.md. The machine ID it is made
 //! from comes from the platform layer.
 
+use crate::error;
 use std::fmt::Write;
-use std::io;
 
 use sha2::{Digest, Sha256};
 
@@ -63,7 +63,7 @@ pub fn computer_id(machine_id: &str) -> Option<String> {
 
 /// The ID of this computer, or `None` if it has no machine ID. `system` is the computer's own
 /// file system.
-pub fn this_computer_id(identity: &dyn Identity) -> io::Result<Option<String>> {
+pub fn this_computer_id(identity: &dyn Identity) -> error::Result<Option<String>> {
     Ok(computer_id(&identity.machine_id()?))
 }
 

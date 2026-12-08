@@ -201,7 +201,6 @@ FormatNotPrepared_43 = "USB-stikket blev formateret, men Babawus kunne ikke sæt
 FormatFailedReason_44 = "Formateringen virkede ikke."
 FormatNothingErased = "Intet på USB-stikket blev ændret."
 FormatPartlyErased_45 = "USB-stikket er slettet, men er ikke klar til backup. Formatér det igen."
-FormatMessage = "Systemet sagde: {message}"
 AddComputer = "Tilføj denne computer og din konto…"
 AddComputerTooltip = "Sæt dette USB-stik op til dig på denne computer"
 TryAgain = "Prøv igen"
@@ -351,6 +350,15 @@ RestoreFull_60 = "Disken er fuld, så gendannelsen stoppede."
 RestoreOnStick_61 = "Den mappe ligger på USB-stikket, og Babawus gendanner aldrig til USB-stikket. Vælg en anden mappe."
 RestoreCantRead_62 = "Backuppen på dette USB-stik kan ikke læses. Luk dette vindue, og prøv igen."
 ReminderSwitchFailed_63 = "Påmindelsen ved login kunne ikke ændres: {error}"
+ErrorNotFound = "En fil eller mappe, der skal bruges, findes ikke."
+ErrorAlreadyExists = "Der findes allerede noget med det navn."
+ErrorNoPermission = "Systemet tillader det ikke."
+ErrorNoSpace = "Der er ikke mere plads."
+ErrorReadOnly = "Drevet kan kun læses, ikke ændres."
+ErrorGone = "USB-stikket blev taget ud."
+ErrorBusy = "Et andet program bruger det."
+ErrorNotSupported = "Systemet kan ikke gøre det."
+ErrorFailed = "Systemet meldte en fejl."
 
 Bytes = "{size} byte"
 Kilobytes = "{size} kB"
@@ -540,7 +548,7 @@ USB-stikket blev ændret, efter det blev valgt, for eksempel fordi et program å
 Formatér det igen. Hvis det sker igen, så brug et andet USB-stik.
 
 #44
-Meddelelsen under den siger, hvad systemet meldte. Tag USB-stikket ud, sæt det i igen, og prøv igen. Hvis det sker igen, så brug et andet USB-stik.
+Meddelelsen under den siger hvorfor. Tag USB-stikket ud, sæt det i igen, og prøv igen. Hvis det sker igen, så brug et andet USB-stik.
 
 #45
 Hvis det sker igen, så brug et andet USB-stik.

@@ -4,7 +4,7 @@
 //! not plugged in at login. See "Remind me at login when my last backup is too old" in
 //! Requirements.md and issue 137.
 
-use std::io;
+use crate::error;
 use std::path::Path;
 use std::time::SystemTime;
 
@@ -37,12 +37,17 @@ struct File {
 }
 
 /// Notes in the state file at `path` that a backup that counts finished at `finished`.
-pub fn note(fs: &dyn FileSystem, clock: &dyn Clock, path: &Path, noted: Noted) -> io::Result<()> {
+pub fn note(
+    fs: &dyn FileSystem,
+    clock: &dyn Clock,
+    path: &Path,
+    noted: Noted,
+) -> error::Result<()> {
     let file = File {
         last_backup: log_timestamp(clock, noted.finished),
         run_check_days: noted.run_check_days,
     };
-    let text = toml::to_string(&file).map_err(io::Error::other)?;
+    let text = toml::to_string(&file).map_err(error::Error::failed)?;
     save_user_file(fs, path, text.as_bytes())
 }
 

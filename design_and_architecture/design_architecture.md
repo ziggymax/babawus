@@ -71,7 +71,7 @@ Each port can be faked on its own, and a new platform can be brought up one port
 
 ### Errors
 
-The platform layer turns the operating system's errors into a small set of **domain errors** for the core, such as "medium gone", "busy", "no permission", "not supported" and "failed". The operating system's details go along for the log.
+The platform layer turns the operating system's errors into a small set of **domain errors** for the core, such as "medium gone", "busy", "no permission", "not supported" and "failed". The operating system's own text goes along as a detail, which is only written to stderr, with what was being done (T-205).
 
 The GUI never sees an operating system's error. It gets verdicts and numbered messages from the core, so the user sees the same messages on every platform.
 

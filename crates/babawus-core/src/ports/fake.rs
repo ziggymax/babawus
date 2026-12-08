@@ -1,8 +1,8 @@
 //! Fakes of the ports, for the tests. Each keeps what it reports in plain fields, which a test
 //! sets as it needs.
 
+use crate::error;
 use std::collections::BTreeMap;
-use std::io::{self, ErrorKind};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -21,8 +21,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|error| error.into_inner())
 }
 
-fn missing() -> io::Error {
-    ErrorKind::NotFound.into()
+fn missing() -> error::Error {
+    error::Kind::NotFound.into()
 }
 
 /// A computer with a machine ID, a name and an administrator.
@@ -45,11 +45,11 @@ impl Default for FakeIdentity {
 }
 
 impl Identity for FakeIdentity {
-    fn machine_id(&self) -> io::Result<String> {
+    fn machine_id(&self) -> error::Result<String> {
         self.machine_id.clone().ok_or_else(missing)
     }
 
-    fn hostname(&self) -> io::Result<String> {
+    fn hostname(&self) -> error::Result<String> {
         Ok(self.hostname.clone())
     }
 
@@ -188,7 +188,7 @@ impl FakeLocks {
 
 impl Locks for FakeLocks {
     /// The lock is held until the [`ComputerLock`] is dropped, as on a real computer.
-    fn take_computer_lock(&self, username: &str) -> io::Result<Taken> {
+    fn take_computer_lock(&self, username: &str) -> error::Result<Taken> {
         let mut holder = lock(&self.computer_lock);
         match &*holder {
             Some(other) => Ok(Taken::AlreadyOpen(other.clone())),
@@ -200,15 +200,15 @@ impl Locks for FakeLocks {
         }
     }
 
-    fn boot_id(&self) -> io::Result<String> {
+    fn boot_id(&self) -> error::Result<String> {
         Ok(self.boot_id.clone())
     }
 
-    fn own_program(&self) -> io::Result<String> {
+    fn own_program(&self) -> error::Result<String> {
         Ok(self.own_program.clone())
     }
 
-    fn program_of(&self, process_id: u32) -> io::Result<String> {
+    fn program_of(&self, process_id: u32) -> error::Result<String> {
         lock(&self.programs)
             .get(&process_id)
             .cloned()
@@ -231,7 +231,7 @@ impl Drop for HeldComputerLock {
 pub struct FakeSticks {
     snapshot: Mutex<Snapshot>,
     listeners: Mutex<Vec<Sender<Changed>>>,
-    pub formatted: Mutex<Result<PathBuf, String>>,
+    pub formatted: Mutex<Result<PathBuf, error::Error>>,
     pub ejected: Mutex<Result<Ejected, EjectError>>,
 }
 
@@ -276,9 +276,9 @@ impl Sticks for FakeSticks {
             .map_err(FormatError::Refused)?;
         lock(&self.formatted)
             .clone()
-            .map_err(|message| FormatError::Failed {
+            .map_err(|error| FormatError::Failed {
                 step: super::Step::Format,
-                message,
+                error,
             })
     }
 

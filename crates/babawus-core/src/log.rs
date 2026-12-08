@@ -4,9 +4,9 @@
 //!
 //! Every function that changes the medium expects the caller to hold the medium's lock.
 
+use crate::error;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
-use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -335,13 +335,13 @@ pub fn parse_runs(contents: &[u8]) -> Vec<Run> {
 }
 
 /// Reads the runs on the medium at `root`. A medium with no log has no runs yet.
-pub fn read_runs(medium: &dyn FileSystem, root: &Path) -> io::Result<Vec<Run>> {
+pub fn read_runs(medium: &dyn FileSystem, root: &Path) -> error::Result<Vec<Run>> {
     Ok(parse_runs(&read_log(medium, root)?))
 }
 
-pub(crate) fn read_log(medium: &dyn FileSystem, root: &Path) -> io::Result<Vec<u8>> {
+pub(crate) fn read_log(medium: &dyn FileSystem, root: &Path) -> error::Result<Vec<u8>> {
     match read_file(medium, &root.join(LOG_FILE)) {
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) if error.kind() == error::Kind::NotFound => Ok(Vec::new()),
         contents => contents,
     }
 }
@@ -412,14 +412,14 @@ fn trimmed(contents: &[u8], live_run: Option<&str>) -> Option<Vec<u8>> {
 }
 
 /// Adds to the end of the log and flushes it.
-fn append(medium: &dyn FileSystem, root: &Path, format: Format, text: &str) -> io::Result<()> {
+fn append(medium: &dyn FileSystem, root: &Path, format: Format, text: &str) -> error::Result<()> {
     let path = root.join(LOG_FILE);
     let mut file = match medium.create_new(&path) {
         Ok(file) => {
             set_mode(medium, format, &path, FILE_MODE)?;
             file
         }
-        Err(error) if error.kind() == ErrorKind::AlreadyExists => medium.open_append(&path)?,
+        Err(error) if error.kind() == error::Kind::AlreadyExists => medium.open_append(&path)?,
         Err(error) => return Err(error),
     };
     file.write_all(text.as_bytes())?;
@@ -440,7 +440,7 @@ pub(crate) fn rename_account(
     format: Format,
     old: &str,
     new: &str,
-) -> io::Result<()> {
+) -> error::Result<()> {
     let contents = read_log(medium, root)?;
     let old_field = format!("account={}", escape(old.as_bytes()));
     let new_field = format!("account={}", escape(new.as_bytes()));
@@ -491,7 +491,7 @@ impl<'a> RunLog<'a> {
         runner: &Runner,
         now: &'a dyn Fn() -> String,
         live_run: Option<&str>,
-    ) -> io::Result<Self> {
+    ) -> error::Result<Self> {
         let mut contents = read_log(medium, root)?;
         let mut addition = String::new();
         if contents.last().is_some_and(|&last| last != b'\n') {
@@ -524,7 +524,7 @@ impl<'a> RunLog<'a> {
         Ok(log)
     }
 
-    fn write(&self, kind: &str, pairs: &[(&str, String)], text: Option<&str>) -> io::Result<()> {
+    fn write(&self, kind: &str, pairs: &[(&str, String)], text: Option<&str>) -> error::Result<()> {
         let line = entry(&(self.now)(), &self.run_id, kind, pairs, text);
         append(self.medium, self.root, self.format, &line)
     }
@@ -536,7 +536,7 @@ impl<'a> RunLog<'a> {
 
     /// Records an anomaly. `path` is relative to the home folder, and `files` is the number of
     /// files it stands for. The first errors are logged one by one, and the rest only counted.
-    pub fn error(&mut self, code: &str, path: &Path, files: u64) -> io::Result<()> {
+    pub fn error(&mut self, code: &str, path: &Path, files: u64) -> error::Result<()> {
         self.errors += 1;
         if self.errors > MAX_LOGGED_ERRORS + 1 {
             return Ok(());
@@ -558,7 +558,7 @@ impl<'a> RunLog<'a> {
 
     /// Writes the end entry. The medium has already been flushed. If this fails, a later run
     /// closes this run as interrupted.
-    pub fn end(self, reason: Reason, stats: Stats) -> io::Result<()> {
+    pub fn end(self, reason: Reason, stats: Stats) -> error::Result<()> {
         let pairs = [
             ("verdict", reason.verdict().code().to_owned()),
             ("reason", reason.code().to_owned()),

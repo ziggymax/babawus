@@ -1,11 +1,11 @@
 use std::ffi::OsStr;
-use std::io::ErrorKind;
 use std::sync::atomic::AtomicUsize;
 use std::time::{Duration, Instant, SystemTime};
 
 use super::*;
 use crate::config::save;
 use crate::copy::CHUNK_SIZE;
+use crate::error;
 use crate::fs::fake::FakeFs;
 use crate::lock::Holder;
 use crate::log::{Run, read_runs};
@@ -423,7 +423,7 @@ fn a_failed_prune_is_logged_and_does_not_change_the_verdict() {
     let newer = folder.join(older_version(name, "2021-01-01_000000", 1));
     setup.medium.add_file(&oldest, b"old", at(1));
     setup.medium.add_file(&newer, b"old", at(1));
-    setup.medium.fail_path(&oldest, ErrorKind::PermissionDenied);
+    setup.medium.fail_path(&oldest, error::Kind::NoPermission);
 
     let outcome = setup.run();
 
@@ -709,7 +709,7 @@ fn a_lock_that_cannot_be_written_means_the_medium_cannot_be_written() {
     let setup = Setup::new();
     setup
         .medium
-        .fail_path(root().join(LOCK_FILE), ErrorKind::PermissionDenied);
+        .fail_path(root().join(LOCK_FILE), error::Kind::NoPermission);
 
     let outcome = setup.run();
 
@@ -723,7 +723,7 @@ fn a_log_that_cannot_be_written_stops_the_run_before_any_copying() {
     let setup = Setup::new();
     setup
         .medium
-        .fail_path(root().join(LOG_FILE), ErrorKind::PermissionDenied);
+        .fail_path(root().join(LOG_FILE), error::Kind::NoPermission);
 
     let outcome = setup.run();
 
@@ -813,7 +813,7 @@ fn a_medium_that_cannot_be_flushed_means_the_backup_is_not_finished() {
 
     let ended = setup.run_with(&setup.backup(), &mut |progress| {
         if progress == Progress::Finishing {
-            setup.medium.fail_path(root(), ErrorKind::Other);
+            setup.medium.fail_path(root(), error::Kind::Failed);
         }
     });
 
@@ -895,7 +895,7 @@ fn a_computer_that_has_not_been_added_stays_out_of_the_configuration() {
 fn a_hostname_that_cannot_be_saved_does_not_change_the_verdict() {
     let setup = Setup::new();
     let temp = root().join(TEMP_FOLDER).join("replacement");
-    setup.medium.fail_path(temp, ErrorKind::PermissionDenied);
+    setup.medium.fail_path(temp, error::Kind::NoPermission);
 
     let outcome = setup.outcome_of(&renamed(&setup));
 

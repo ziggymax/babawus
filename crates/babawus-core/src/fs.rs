@@ -5,9 +5,10 @@
 //! so that the fake can't drift away from how real file systems behave.
 
 use std::ffi::OsString;
-use std::io::{self, Read};
 use std::path::Path;
 use std::time::SystemTime;
+
+use crate::error::{Kind, Result};
 
 pub mod fake;
 
@@ -32,48 +33,79 @@ pub struct Metadata {
 
 pub trait FileSystem: Send + Sync {
     /// The metadata of `path` itself. Symbolic links are not followed.
-    fn metadata(&self, path: &Path) -> io::Result<Metadata>;
+    fn metadata(&self, path: &Path) -> Result<Metadata>;
 
     /// The names in the folder `path`, sorted by their bytes.
-    fn read_dir(&self, path: &Path) -> io::Result<Vec<OsString>>;
+    fn read_dir(&self, path: &Path) -> Result<Vec<OsString>>;
 
-    fn open(&self, path: &Path) -> io::Result<Box<dyn Read + Send>>;
+    fn open(&self, path: &Path) -> Result<Box<dyn ReadFile>>;
 
     /// Creates a file in a single operation that fails if it already exists.
-    fn create_new(&self, path: &Path) -> io::Result<Box<dyn WriteFile>>;
+    fn create_new(&self, path: &Path) -> Result<Box<dyn WriteFile>>;
 
     /// Opens a file for adding to its end, and creates it if needed.
-    fn open_append(&self, path: &Path) -> io::Result<Box<dyn WriteFile>>;
+    fn open_append(&self, path: &Path) -> Result<Box<dyn WriteFile>>;
 
-    fn create_dir(&self, path: &Path) -> io::Result<()>;
+    fn create_dir(&self, path: &Path) -> Result<()>;
 
     /// Moves `from` to `to`, replacing a file that is already there.
-    fn rename(&self, from: &Path, to: &Path) -> io::Result<()>;
+    fn rename(&self, from: &Path, to: &Path) -> Result<()>;
 
-    fn remove_file(&self, path: &Path) -> io::Result<()>;
+    fn remove_file(&self, path: &Path) -> Result<()>;
 
     /// Sets the mode exactly, whatever the umask. Only for Ext4: exFAT stores no permissions.
-    fn set_mode(&self, path: &Path, mode: u32) -> io::Result<()>;
+    fn set_mode(&self, path: &Path, mode: u32) -> Result<()>;
 
     /// The bytes an ordinary user can still write to the file system that holds `path`.
-    fn free_space(&self, path: &Path) -> io::Result<u64>;
+    fn free_space(&self, path: &Path) -> Result<u64>;
 
     /// Flushes everything on the file system that holds `path`, including renames and folder
     /// changes, which flushing a file does not cover.
-    fn sync_medium(&self, path: &Path) -> io::Result<()>;
+    fn sync_medium(&self, path: &Path) -> Result<()>;
+}
 
-    /// Whether `error`, from this file system, says that its medium has gone, for example
-    /// because it was pulled out.
-    fn is_medium_gone(&self, error: &io::Error) -> bool;
+/// A file that is open for reading.
+pub trait ReadFile: Send {
+    /// Reads into `buf`, and says how many bytes it read: 0 at the end of the file. A read that
+    /// the system interrupted is tried again by the platform, not reported.
+    fn read(&mut self, buf: &mut [u8]) -> Result<usize>;
+
+    /// Reads everything that is left.
+    fn read_to_end(&mut self, data: &mut Vec<u8>) -> Result<usize> {
+        let start = data.len();
+        let mut chunk = [0; 64 * 1024];
+        loop {
+            match self.read(&mut chunk)? {
+                0 => return Ok(data.len() - start),
+                count => data.extend_from_slice(&chunk[..count]),
+            }
+        }
+    }
+}
+
+/// Reads the whole file at `path`.
+pub fn read(fs: &dyn FileSystem, path: &Path) -> Result<Vec<u8>> {
+    let mut data = Vec::new();
+    fs.open(path)?.read_to_end(&mut data)?;
+    Ok(data)
+}
+
+/// Whether `path` is there, telling "not there" apart from not being able to look.
+pub fn exists(fs: &dyn FileSystem, path: &Path) -> Result<bool> {
+    match fs.metadata(path) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == Kind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
 /// A file that is open for writing.
 pub trait WriteFile: Send {
-    fn write_all(&mut self, data: &[u8]) -> io::Result<()>;
+    fn write_all(&mut self, data: &[u8]) -> Result<()>;
 
     /// Sets the modification time. Do this before [`sync`](Self::sync), so that it is flushed too.
-    fn set_modified(&mut self, time: SystemTime) -> io::Result<()>;
+    fn set_modified(&mut self, time: SystemTime) -> Result<()>;
 
     /// Flushes this file's content to the medium.
-    fn sync(&mut self) -> io::Result<()>;
+    fn sync(&mut self) -> Result<()>;
 }

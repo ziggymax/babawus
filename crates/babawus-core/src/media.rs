@@ -4,7 +4,7 @@
 //! only works on what udisks2 has reported, so it can be tested without it.
 //! [`crate::ports::Sticks`] fills in a [`Snapshot`] and reports changes.
 
-use std::io::ErrorKind;
+use crate::error;
 use std::path::PathBuf;
 
 use crate::config::{self, Loaded};
@@ -220,7 +220,7 @@ impl Viewer<'_> {
         let root = &medium.root;
         // A mount stays after its account logs out, and only that account can reach it.
         if let Err(error) = files.metadata(root)
-            && error.kind() == ErrorKind::PermissionDenied
+            && error.kind() == error::Kind::NoPermission
         {
             return Status::OtherAccount;
         }
@@ -229,7 +229,7 @@ impl Viewer<'_> {
             Ok(Loaded::Missing) => return Status::NotBackupMedium,
             Ok(Loaded::Damaged(_) | Loaded::NewerFormat) => return Status::NeedsAttention,
             // Everything on a Babawus medium can be read by everyone.
-            Err(error) if error.kind() == ErrorKind::PermissionDenied => {
+            Err(error) if error.kind() == error::Kind::NoPermission => {
                 return Status::NotBackupMedium;
             }
             Err(_) => return Status::NeedsAttention,

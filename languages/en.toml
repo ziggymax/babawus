@@ -203,7 +203,6 @@ FormatNotPrepared_43 = "The stick was formatted, but Babawus couldn't set it up 
 FormatFailedReason_44 = "Formatting didn't work."
 FormatNothingErased = "Nothing on the stick was changed."
 FormatPartlyErased_45 = "The stick has been erased, but isn't ready for backups. Format it again."
-FormatMessage = "The system said: {message}"
 AddComputer = "Add this computer and your account…"
 AddComputerTooltip = "Set up this stick for you on this computer"
 TryAgain = "Try again"
@@ -353,6 +352,15 @@ RestoreFull_60 = "The disk is full, so the restore stopped."
 RestoreOnStick_61 = "That folder is on the stick, and Babawus never restores to the stick. Choose another folder."
 RestoreCantRead_62 = "The backup on this stick can't be read. Close this window and try again."
 ReminderSwitchFailed_63 = "The reminder at login couldn't be changed: {error}"
+ErrorNotFound = "A file or folder it needs isn't there."
+ErrorAlreadyExists = "Something by that name is already there."
+ErrorNoPermission = "The system doesn't allow it."
+ErrorNoSpace = "There is no space left."
+ErrorReadOnly = "The drive can only be read, not changed."
+ErrorGone = "The stick was removed."
+ErrorBusy = "Another program is using it."
+ErrorNotSupported = "The system can't do this."
+ErrorFailed = "The system reported an error."
 
 Bytes = "{size} bytes"
 Kilobytes = "{size} kB"
@@ -542,7 +550,7 @@ The stick changed after it was chosen, for example because a program opened it. 
 Format it again. If it happens again, use another stick.
 
 #44
-The message below it says what the system reported. Pull the stick out, plug it back in, and try again. If it happens again, use another stick.
+The message below it says why. Pull the stick out, plug it back in, and try again. If it happens again, use another stick.
 
 #45
 If it happens again, use another stick.

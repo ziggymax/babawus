@@ -260,7 +260,7 @@ fn a_drive_that_is_not_attached_is_refused() {
 fn only_a_failed_unmount_leaves_the_data() {
     let failed = |step| FormatError::Failed {
         step,
-        message: String::new(),
+        error: babawus_core::error::Kind::Failed.into(),
     };
     assert!(failed(Step::Unmount).nothing_erased());
     for step in [Step::Partition, Step::Format, Step::Mount, Step::Prepare] {

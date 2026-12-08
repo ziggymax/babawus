@@ -473,7 +473,7 @@ fn an_unreadable_copy_is_reported_and_the_rest_goes_on() {
     let setup = Setup::new(Format::Ext4);
     setup.medium.fail_path(
         PathBuf::from(ROOT).join("Documents/deleted.txt"),
-        ErrorKind::PermissionDenied,
+        error::Kind::NoPermission,
     );
 
     let outcome = setup.restore(

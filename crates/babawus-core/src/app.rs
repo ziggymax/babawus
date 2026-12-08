@@ -15,6 +15,7 @@ use std::sync::mpsc::Receiver;
 
 use crate::autostart;
 use crate::debug::{self, Debug, Topic};
+use crate::error;
 use crate::identity::this_computer_id;
 use crate::language::{Language, Languages};
 use crate::lock::ThisProcess;
@@ -226,7 +227,7 @@ enum Asking {
         gone: bool,
     },
     ReminderFailed {
-        error: String,
+        kind: error::Kind,
     },
 }
 
@@ -284,7 +285,7 @@ impl App {
         debug: Debug,
     ) -> Self {
         let sticks = (ports.connect_sticks)()
-            .inspect_err(|error| eprintln!("Babawus could not list the sticks: {error}"))
+            .inspect_err(|error| eprintln!("Babawus could not list the sticks: {error:?}"))
             .ok();
         let changes = sticks.as_ref().map(|sticks| sticks.changes());
         let computer_id = this_computer_id(&*ports.identity)
@@ -293,7 +294,7 @@ impl App {
             .unwrap_or_default();
         // Without these, no lock on a medium can be checked, and every medium counts as unlocked.
         let this = ThisProcess::read(&*ports.locks, &computer_id).unwrap_or_else(|error| {
-            eprintln!("Babawus could not read details of this process: {error}");
+            eprintln!("Babawus could not read details of this process: {error:?}");
             ThisProcess {
                 computer_id: computer_id.clone(),
                 boot_id: String::new(),
@@ -478,7 +479,7 @@ impl App {
         // The choice is only remembered for next time, so this doesn't get in the user's way.
         if let Err(error) = settings.save(&*self.ports.files, &self.settings_path) {
             eprintln!(
-                "Babawus could not save {}: {error}",
+                "Babawus could not save {}: {error:?}",
                 self.settings_path.display()
             );
         }
@@ -522,7 +523,7 @@ impl App {
     fn read_reminder(&self) -> bool {
         let folder = self.ports.locations.autostart_folder();
         autostart::is_on(&*self.ports.files, &folder).unwrap_or_else(|error| {
-            eprintln!("Babawus could not read the autostart folder: {error}");
+            eprintln!("Babawus could not read the autostart folder: {error:?}");
             false
         })
     }
@@ -537,9 +538,8 @@ impl App {
             autostart::turn_on(&*self.ports.files, &folder)
         };
         if let Err(error) = result {
-            self.ask(Asking::ReminderFailed {
-                error: error.to_string(),
-            });
+            error.report("could not change the reminder at login");
+            self.ask(Asking::ReminderFailed { kind: error.kind() });
         }
         self.reminder = self.read_reminder();
     }
@@ -723,8 +723,8 @@ impl App {
                 None,
                 vec![get(Text::Ok)],
             ),
-            Asking::ReminderFailed { error } => (
-                Text::ReminderSwitchFailed.fill(language, &[("error", error)]),
+            Asking::ReminderFailed { kind } => (
+                Text::ReminderSwitchFailed.fill(language, &[("error", kind.describe(language))]),
                 None,
                 vec![get(Text::Ok)],
             ),

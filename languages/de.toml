@@ -200,7 +200,6 @@ FormatNotPrepared_43 = "Der Stick wurde formatiert, aber Babawus konnte ihn nich
 FormatFailedReason_44 = "Das Formatieren hat nicht geklappt."
 FormatNothingErased = "Auf dem Stick wurde nichts verändert."
 FormatPartlyErased_45 = "Der Stick wurde gelöscht, ist aber nicht für Sicherungen bereit. Formatiere ihn noch einmal."
-FormatMessage = "Meldung des Systems: {message}"
 AddComputer = "Diesen Computer und dein Konto hinzufügen …"
 AddComputerTooltip = "Diesen Stick auf diesem Computer für dich einrichten"
 TryAgain = "Noch einmal versuchen"
@@ -350,6 +349,15 @@ RestoreFull_60 = "Der Datenträger ist voll, darum wurde das Wiederherstellen an
 RestoreOnStick_61 = "Dieser Ordner liegt auf dem Stick, und Babawus stellt nie auf dem Stick wieder her. Wähl einen anderen Ordner."
 RestoreCantRead_62 = "Die Sicherung auf diesem Stick kann nicht gelesen werden. Schließ dieses Fenster und versuch es noch einmal."
 ReminderSwitchFailed_63 = "Die Erinnerung beim Anmelden konnte nicht geändert werden: {error}"
+ErrorNotFound = "Eine Datei oder ein Ordner, der gebraucht wird, fehlt."
+ErrorAlreadyExists = "Unter diesem Namen gibt es schon etwas."
+ErrorNoPermission = "Das System erlaubt es nicht."
+ErrorNoSpace = "Es ist kein Platz mehr frei."
+ErrorReadOnly = "Das Laufwerk kann nur gelesen, nicht geändert werden."
+ErrorGone = "Der Stick wurde abgezogen."
+ErrorBusy = "Ein anderes Programm benutzt es."
+ErrorNotSupported = "Das System kann das nicht."
+ErrorFailed = "Das System hat einen Fehler gemeldet."
 
 Bytes = "{size} Bytes"
 Kilobytes = "{size} kB"
@@ -539,7 +547,7 @@ Der Stick hat sich verändert, nachdem er gewählt wurde, etwa weil ein Programm
 Formatiere ihn noch einmal. Wenn es wieder passiert, nimm einen anderen Stick.
 
 #44
-Die Meldung darunter sagt, was das System gemeldet hat. Zieh den Stick ab, steck ihn wieder ein und versuch es noch einmal. Wenn es wieder passiert, nimm einen anderen Stick.
+Die Meldung darunter sagt, warum. Zieh den Stick ab, steck ihn wieder ein und versuch es noch einmal. Wenn es wieder passiert, nimm einen anderen Stick.
 
 #45
 Wenn es wieder passiert, nimm einen anderen Stick.

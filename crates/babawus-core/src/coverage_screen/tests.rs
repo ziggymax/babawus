@@ -46,7 +46,7 @@ fn system() -> FakeFs {
     system.add_other(home.join("link"));
     system.add_dir_on_device(home.join(".cache"), 1);
     system.add_dir_on_device(home.join("Private"), 1);
-    system.fail_path(home.join("Private"), std::io::ErrorKind::PermissionDenied);
+    system.fail_path(home.join("Private"), error::Kind::NoPermission);
     system
 }
 

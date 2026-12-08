@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+use crate::error;
 use crate::fs::FileSystem;
 use crate::help;
 use crate::medium::read_file;
@@ -203,7 +204,16 @@ fn read(
     path: &Path,
     english: Option<Language>,
 ) -> Result<(LanguageFile, Vec<String>), String> {
-    let data = read_file(fs, path).map_err(|error| format!("it can't be read ({error})"))?;
+    let data = read_file(fs, path).map_err(|error| {
+        error.report(&format!("could not read {}", path.display()));
+        // This can be shown when English can't be read, so there is no translation, and the
+        // system's own text stays on stderr (R-9).
+        match error.kind() {
+            error::Kind::NotFound => "it is missing".to_owned(),
+            error::Kind::NoPermission => "it may not be read".to_owned(),
+            _ => "it can't be read".to_owned(),
+        }
+    })?;
     let text = str::from_utf8(&data).map_err(|_| "it isn't UTF-8 text".to_owned())?;
     let stem = path
         .file_stem()

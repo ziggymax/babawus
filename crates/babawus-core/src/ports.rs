@@ -6,8 +6,8 @@
 //! is [`FileSystem`](crate::fs::FileSystem). `contract` has what each port promises, as tests
 //! that run against the fakes and against each platform's real ports.
 
+use crate::error;
 use std::fmt;
-use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
@@ -37,16 +37,16 @@ pub struct Ports {
 }
 
 /// Connects a platform's Sticks port.
-pub type ConnectSticks = Box<dyn Fn() -> io::Result<Arc<dyn Sticks>> + Send + Sync>;
+pub type ConnectSticks = Box<dyn Fn() -> error::Result<Arc<dyn Sticks>> + Send + Sync>;
 
 /// Who and what this computer and its user are.
 pub trait Identity: Send + Sync {
     /// The machine ID as the system keeps it, unchecked.
     /// [`computer_id`](crate::identity::computer_id) checks it and turns it into the computer ID.
-    fn machine_id(&self) -> io::Result<String>;
+    fn machine_id(&self) -> error::Result<String>;
 
     /// The computer's name, as the user knows it.
-    fn hostname(&self) -> io::Result<String>;
+    fn hostname(&self) -> error::Result<String>;
 
     /// Whether the user is an administrator, who may format a stick.
     fn is_administrator(&self) -> bool;
@@ -96,17 +96,17 @@ impl<T: Randomness + ?Sized> Randomness for &T {
 /// know about running processes. See "One Babawus at a time" in Requirements.md.
 pub trait Locks: Send + Sync {
     /// Tries to take the computer lock for `username`.
-    fn take_computer_lock(&self, username: &str) -> io::Result<Taken>;
+    fn take_computer_lock(&self, username: &str) -> error::Result<Taken>;
 
     /// The ID of the current boot, which changes each time the computer starts.
-    fn boot_id(&self) -> io::Result<String>;
+    fn boot_id(&self) -> error::Result<String>;
 
     /// The name of this process's program.
-    fn own_program(&self) -> io::Result<String>;
+    fn own_program(&self) -> error::Result<String>;
 
     /// The name of the program that the process `process_id` runs. Without one, the process has
     /// ended.
-    fn program_of(&self, process_id: u32) -> io::Result<String>;
+    fn program_of(&self, process_id: u32) -> error::Result<String>;
 }
 
 /// Holds the computer lock until this is dropped, or the process ends.
@@ -184,7 +184,7 @@ pub enum FormatError {
     /// The drive may not be formatted, or has gone. Nothing was changed.
     Refused(Refusal),
     /// A step failed, for example because the system or the administrator said no.
-    Failed { step: Step, message: String },
+    Failed { step: Step, error: error::Error },
 }
 
 impl FormatError {
@@ -203,9 +203,9 @@ pub enum Ejected {
     /// The medium was unmounted and powered off, so it can be pulled out.
     PoweredOff,
     /// The medium was unmounted, but powering it off was not possible, so its light may stay
-    /// on. It can still be pulled out safely. `reason` is for the details, if the system gave
-    /// one.
-    UnmountedOnly { reason: Option<String> },
+    /// on. It can still be pulled out safely. `reason` is why, if the system said, only for
+    /// stderr.
+    UnmountedOnly { reason: Option<error::Error> },
 }
 
 /// Why ejecting failed. The medium is still mounted, at least in part.
@@ -216,5 +216,5 @@ pub enum EjectError {
     /// A program is still using a file system on it, such as an open file or a file manager
     /// window.
     Busy,
-    Failed(String),
+    Failed(error::Error),
 }

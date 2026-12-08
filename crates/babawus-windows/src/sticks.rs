@@ -1,8 +1,8 @@
 //! Sticks on Windows: a placeholder that can't connect, so none of its methods can be called.
 //! See the crate root.
 
+use babawus_core::error;
 use std::convert::Infallible;
-use std::io;
 use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 
@@ -16,7 +16,7 @@ pub struct RealSticks {
 }
 
 impl RealSticks {
-    pub fn connect() -> io::Result<Self> {
+    pub fn connect() -> error::Result<Self> {
         Err(unsupported())
     }
 }

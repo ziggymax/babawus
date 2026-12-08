@@ -2,8 +2,8 @@
 //!
 //! See "What is copied", "Exclusions" and "Names that cannot be stored" in Requirements.md.
 
+use crate::error;
 use std::collections::HashSet;
-use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -145,7 +145,7 @@ impl Scanner<'_> {
         }
         let metadata = match self.source.metadata(&self.source_path(relative)) {
             Ok(metadata) => metadata,
-            Err(error) if error.kind() == ErrorKind::NotFound => {
+            Err(error) if error.kind() == error::Kind::NotFound => {
                 self.skip(relative, Skip::SelectionMissing, 0);
                 return Some(());
             }

@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::error::Kind;
 use crate::lock::ThisProcess;
 use crate::ports::Ports;
 use crate::setup_screen::{
@@ -61,8 +62,8 @@ enum Stage {
     Unreadable,
     NewerFormat,
     NotBabawus,
-    /// The configuration couldn't be read, with what the system said.
-    Failed(String),
+    /// The configuration couldn't be read, for this reason.
+    Failed(Kind),
 }
 
 /// What reading or writing the medium came to.
@@ -141,7 +142,10 @@ impl App {
                     Ok(Opened::Unreadable) => Stage::Unreadable,
                     Ok(Opened::NewerFormat) => Stage::NewerFormat,
                     Ok(Opened::NotBabawus) => Stage::NotBabawus,
-                    Err(error) => Stage::Failed(error.to_string()),
+                    Err(error) => {
+                        error.report("could not read the setup");
+                        Stage::Failed(error.kind())
+                    }
                 })
             })
         };
@@ -196,14 +200,14 @@ impl App {
                     Ok(()) => Notice::Saved,
                     Err(error) => {
                         if let SaveError::Io(error) = &error {
-                            eprintln!("Babawus could not save the setup: {error}");
+                            error.report("could not save the setup");
                         }
                         Notice::Error(save_error_text(&error, language))
                     }
                 });
             }
             None => {
-                setup.stage = Stage::Failed(String::new());
+                setup.stage = Stage::Failed(Kind::Failed);
                 setup.notice = Some(Notice::Error(String::new()));
             }
         }
@@ -238,7 +242,10 @@ impl App {
             };
             Done::Read(match Editor::start_new(&medium) {
                 Ok(editor) => Stage::Editing(editor),
-                Err(error) => Stage::Failed(error.to_string()),
+                Err(error) => {
+                    error.report("could not start a new setup");
+                    Stage::Failed(error.kind())
+                }
             })
         }));
     }
@@ -417,9 +424,9 @@ impl App {
             Stage::Unreadable => message(Text::SetupUnreadable, !busy),
             Stage::NewerFormat => message(Text::SetupNewerFormat, false),
             Stage::NotBabawus => message(Text::SetupNotBabawus, false),
-            Stage::Failed(error) => SetupView::Message {
+            Stage::Failed(kind) => SetupView::Message {
                 label: label.clone(),
-                text: Text::SetupSaveFailed.fill(language, &[("error", error)]),
+                text: Text::SetupSaveFailed.fill(language, &[("error", kind.describe(language))]),
                 start_new: false,
                 notice: None,
             },

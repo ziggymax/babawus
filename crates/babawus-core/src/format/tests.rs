@@ -1,4 +1,3 @@
-use std::io::ErrorKind;
 use std::time::SystemTime;
 
 use super::*;
@@ -262,6 +261,6 @@ fn preparing_reports_a_failure() {
 
     let error = prepare(&medium, &UTC, &root(), Format::Ext4).unwrap_err();
 
-    assert_eq!(error.kind(), ErrorKind::AlreadyExists);
+    assert_eq!(error.kind(), error::Kind::AlreadyExists);
     assert!(medium.metadata(&root().join(CONFIG_FILE)).is_err());
 }

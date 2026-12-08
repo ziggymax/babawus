@@ -85,7 +85,7 @@ impl Setup {
         read_runs(&self.medium, &root()).unwrap()
     }
 
-    fn with_run<T>(&self, format: Format, action: impl FnOnce(RunLog) -> io::Result<T>) -> T {
+    fn with_run<T>(&self, format: Format, action: impl FnOnce(RunLog) -> error::Result<T>) -> T {
         let now = || self.clock.lock().unwrap().clone();
         let root = root();
         let log = RunLog::start(
@@ -811,7 +811,7 @@ fn pulling_the_medium_at_any_step_of_a_run_never_loses_earlier_runs() {
         long_log(10, "userb@mint", 91_000),
         run_lines(0x1000, ACCOUNT, "ALL_GOOD", "NONE"),
     );
-    let run = |setup: &Setup| -> io::Result<()> {
+    let run = |setup: &Setup| -> error::Result<()> {
         let now = || LATER.to_owned();
         let root = root();
         let mut log = RunLog::start(
@@ -863,7 +863,7 @@ fn an_error_while_writing_is_reported() {
     let root = root();
     setup
         .medium
-        .fail_path(log_path(), ErrorKind::PermissionDenied);
+        .fail_path(log_path(), error::Kind::NoPermission);
 
     let result = RunLog::start(
         &setup.medium,

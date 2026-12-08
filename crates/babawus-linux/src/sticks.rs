@@ -25,7 +25,9 @@ use gio::{
     DBusProxy,
 };
 
+use super::errors::domain;
 use super::{RealFs, System};
+use babawus_core::error::{self, Error, Kind};
 use babawus_core::format::{Table, Target, label_is_valid, prepare};
 use babawus_core::media::{Block, Drive, Snapshot, Volume};
 use babawus_core::ports::{Changed, EjectError, Ejected, FormatError, Step, Sticks};
@@ -77,7 +79,7 @@ thread_local! {
 impl RealSticks {
     /// Connects to udisks2. This waits for udisks2's first answer, which is quick, and starts
     /// udisks2 if it isn't running yet.
-    pub fn connect() -> io::Result<Self> {
+    pub fn connect() -> error::Result<Self> {
         let context = glib::MainContext::new();
         let main_loop = glib::MainLoop::new(Some(&context), false);
         let listeners: Arc<Mutex<Vec<Sender<Changed>>>> = Arc::default();
@@ -89,7 +91,8 @@ impl RealSticks {
             let listeners = Arc::clone(&listeners);
             std::thread::Builder::new()
                 .name("babawus-sticks".to_owned())
-                .spawn(move || serve(&context, &main_loop, listeners, &ready, &release))?
+                .spawn(move || serve(&context, &main_loop, listeners, &ready, &release))
+                .map_err(domain)?
         };
         let sticks = Self {
             context: Some(context),
@@ -101,7 +104,7 @@ impl RealSticks {
         match connected.recv() {
             Ok(Ok(())) => Ok(sticks),
             Ok(Err(error)) => Err(error),
-            Err(_) => Err(io::Error::other("udisks2: the connection's thread ended")),
+            Err(_) => Err(Error::failed("udisks2: the connection's thread ended")),
         }
     }
 
@@ -150,7 +153,7 @@ impl RealSticks {
     pub fn unmount_all(&self, mounted: &[String]) -> Result<(), EjectError> {
         let mounted = mounted.to_vec();
         self.run(move |udisks| async move { udisks.unmount_all(&mounted).await })
-            .unwrap_or_else(|| Err(EjectError::Failed(THREAD_ENDED.to_owned())))
+            .unwrap_or_else(|| Err(EjectError::Failed(Error::failed(THREAD_ENDED))))
     }
 }
 
@@ -175,7 +178,7 @@ impl Sticks for RealSticks {
     fn eject(&self, drive_id: &str) -> Result<Ejected, EjectError> {
         let id = drive_id.to_owned();
         self.run(move |udisks| async move { udisks.eject(&id).await })
-            .unwrap_or_else(|| Err(EjectError::Failed(THREAD_ENDED.to_owned())))
+            .unwrap_or_else(|| Err(EjectError::Failed(Error::failed(THREAD_ENDED))))
     }
 }
 
@@ -197,7 +200,7 @@ const THREAD_ENDED: &str = "udisks2: the connection's thread ended";
 fn thread_ended(step: Step) -> FormatError {
     FormatError::Failed {
         step,
-        message: THREAD_ENDED.to_owned(),
+        error: Error::failed(THREAD_ENDED),
     }
 }
 
@@ -213,7 +216,7 @@ fn serve(
     context: &glib::MainContext,
     main_loop: &glib::MainLoop,
     listeners: Arc<Mutex<Vec<Sender<Changed>>>>,
-    ready: &Sender<io::Result<()>>,
+    ready: &Sender<error::Result<()>>,
     release: &Receiver<()>,
 ) {
     let served = context.with_thread_default(|| {
@@ -242,7 +245,7 @@ fn serve(
         let _ = release.recv();
     });
     if let Err(error) = served {
-        let _ = ready.send(Err(io::Error::other(error.to_string())));
+        let _ = ready.send(Err(Error::failed(error)));
     }
 }
 
@@ -257,7 +260,7 @@ struct Udisks {
 impl Udisks {
     /// Connects to udisks2. This waits for udisks2's first answer, which is quick, and starts
     /// udisks2 if it isn't running yet.
-    fn connect() -> io::Result<Self> {
+    fn connect() -> error::Result<Self> {
         let manager = DBusObjectManagerClient::for_bus_sync(
             BusType::System,
             DBusObjectManagerClientFlags::NONE,
@@ -265,7 +268,7 @@ impl Udisks {
             MANAGER_PATH,
             gio::Cancellable::NONE,
         )
-        .map_err(|error| io::Error::other(format!("udisks2: {}", error.message())))?;
+        .map_err(|error| Error::failed(format!("udisks2: {}", error.message())))?;
         Ok(Self { manager })
     }
 
@@ -378,8 +381,31 @@ impl Drop for Listening {
 fn failed(step: Step) -> impl FnOnce(glib::Error) -> FormatError {
     move |error| FormatError::Failed {
         step,
-        message: error.message().to_owned(),
+        error: udisks_error(&error),
     }
+}
+
+const UDISKS_ERROR: &str = "org.freedesktop.UDisks2.Error.";
+
+/// The domain error for an error from udisks2, with its name and message as the detail.
+fn udisks_error(error: &glib::Error) -> Error {
+    let name = gio::DBusError::remote_error(error);
+    let kind = match name
+        .as_deref()
+        .and_then(|name| name.strip_prefix(UDISKS_ERROR))
+    {
+        Some("DeviceBusy") => Kind::Busy,
+        Some("NotAuthorized" | "NotAuthorizedCanObtain" | "NotAuthorizedDismissed") => {
+            Kind::NoPermission
+        }
+        Some("NotSupported") => Kind::NotSupported,
+        _ => Kind::Failed,
+    };
+    let detail = match name {
+        Some(name) => format!("{name}: {}", error.message()),
+        None => error.message().to_owned(),
+    };
+    Error::new(kind, detail)
 }
 
 impl Udisks {
@@ -452,19 +478,19 @@ impl Udisks {
             .map(str::to_owned)
             .ok_or_else(|| FormatError::Failed {
                 step: Step::Partition,
-                message: "udisks2 did not name the new partition".to_owned(),
+                error: Error::failed("udisks2 did not name the new partition"),
             })?;
         self.format_partition(&partition, format, label).await?;
         let root = self.mount(&partition).await?;
         let prepared = if format == Format::Ext4 {
-            set_default_acl(&root)
+            set_default_acl(&root).map_err(domain)
         } else {
             Ok(())
         }
         .and_then(|()| prepare(&RealFs, &System, &root, format));
         prepared.map_err(|error| FormatError::Failed {
             step: Step::Prepare,
-            message: error.to_string(),
+            error,
         })?;
         Ok(root)
     }
@@ -552,8 +578,6 @@ impl Udisks {
 }
 
 /// udisks2's error for a file system that is in use.
-const DEVICE_BUSY: &str = "org.freedesktop.UDisks2.Error.DeviceBusy";
-
 impl Udisks {
     /// Ejects the drive with the udisks2 drive ID `id`, like "Safely remove" in the file
     /// manager: every file system on it is unmounted, and then it is powered off, if possible.
@@ -570,7 +594,7 @@ impl Udisks {
         Ok(match powered_off {
             Ok(_) => Ejected::PoweredOff,
             Err(error) => Ejected::UnmountedOnly {
-                reason: Some(error.message().to_owned()),
+                reason: Some(udisks_error(&error)),
             },
         })
     }
@@ -580,12 +604,9 @@ impl Udisks {
         for file_system in mounted {
             self.call(file_system, FILESYSTEM, "Unmount", &[options(&[])])
                 .await
-                .map_err(|error| {
-                    if gio::DBusError::remote_error(&error).as_deref() == Some(DEVICE_BUSY) {
-                        EjectError::Busy
-                    } else {
-                        EjectError::Failed(error.message().to_owned())
-                    }
+                .map_err(|error| match udisks_error(&error) {
+                    error if error.kind() == Kind::Busy => EjectError::Busy,
+                    error => EjectError::Failed(error),
                 })?;
         }
         Ok(())

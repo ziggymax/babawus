@@ -707,7 +707,7 @@ fn a_medium_with_no_configuration_is_not_a_babawus_medium() {
 fn a_read_error_is_not_taken_for_a_missing_file() {
     let medium = Medium::new();
     let path = root().join(CONFIG_FILE);
-    medium.fake.fail_path(&path, ErrorKind::PermissionDenied);
+    medium.fake.fail_path(&path, error::Kind::NoPermission);
 
     assert!(load(&medium.fake, &root()).is_err());
 }

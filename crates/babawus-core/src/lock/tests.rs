@@ -1,9 +1,9 @@
 use std::ffi::OsString;
-use std::io::Read;
 use std::path::PathBuf;
 use std::time::SystemTime;
 
 use super::*;
+use crate::error;
 use crate::fs::Metadata;
 use crate::fs::WriteFile;
 use crate::fs::fake::FakeFs;
@@ -336,7 +336,7 @@ struct RivalFile {
 }
 
 impl WriteFile for RivalFile {
-    fn write_all(&mut self, data: &[u8]) -> io::Result<()> {
+    fn write_all(&mut self, data: &[u8]) -> error::Result<()> {
         self.file.write_all(data)?;
         self.fake.remove_file(&lock_path())?;
         if let Some(replacement) = &self.replacement {
@@ -346,29 +346,29 @@ impl WriteFile for RivalFile {
         Ok(())
     }
 
-    fn set_modified(&mut self, time: SystemTime) -> io::Result<()> {
+    fn set_modified(&mut self, time: SystemTime) -> error::Result<()> {
         self.file.set_modified(time)
     }
 
-    fn sync(&mut self) -> io::Result<()> {
+    fn sync(&mut self) -> error::Result<()> {
         self.file.sync()
     }
 }
 
 impl FileSystem for Rival {
-    fn metadata(&self, path: &Path) -> io::Result<Metadata> {
+    fn metadata(&self, path: &Path) -> error::Result<Metadata> {
         self.fake.metadata(path)
     }
 
-    fn read_dir(&self, path: &Path) -> io::Result<Vec<OsString>> {
+    fn read_dir(&self, path: &Path) -> error::Result<Vec<OsString>> {
         self.fake.read_dir(path)
     }
 
-    fn open(&self, path: &Path) -> io::Result<Box<dyn Read + Send>> {
+    fn open(&self, path: &Path) -> error::Result<Box<dyn crate::fs::ReadFile>> {
         self.fake.open(path)
     }
 
-    fn create_new(&self, path: &Path) -> io::Result<Box<dyn WriteFile>> {
+    fn create_new(&self, path: &Path) -> error::Result<Box<dyn WriteFile>> {
         Ok(Box::new(RivalFile {
             file: self.fake.create_new(path)?,
             fake: self.fake.clone(),
@@ -376,36 +376,32 @@ impl FileSystem for Rival {
         }))
     }
 
-    fn open_append(&self, path: &Path) -> io::Result<Box<dyn WriteFile>> {
+    fn open_append(&self, path: &Path) -> error::Result<Box<dyn WriteFile>> {
         self.fake.open_append(path)
     }
 
-    fn create_dir(&self, path: &Path) -> io::Result<()> {
+    fn create_dir(&self, path: &Path) -> error::Result<()> {
         self.fake.create_dir(path)
     }
 
-    fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
+    fn rename(&self, from: &Path, to: &Path) -> error::Result<()> {
         self.fake.rename(from, to)
     }
 
-    fn remove_file(&self, path: &Path) -> io::Result<()> {
+    fn remove_file(&self, path: &Path) -> error::Result<()> {
         self.fake.remove_file(path)
     }
 
-    fn set_mode(&self, path: &Path, mode: u32) -> io::Result<()> {
+    fn set_mode(&self, path: &Path, mode: u32) -> error::Result<()> {
         self.fake.set_mode(path, mode)
     }
 
-    fn free_space(&self, path: &Path) -> io::Result<u64> {
+    fn free_space(&self, path: &Path) -> error::Result<u64> {
         self.fake.free_space(path)
     }
 
-    fn sync_medium(&self, path: &Path) -> io::Result<()> {
+    fn sync_medium(&self, path: &Path) -> error::Result<()> {
         self.fake.sync_medium(path)
-    }
-
-    fn is_medium_gone(&self, error: &io::Error) -> bool {
-        self.fake.is_medium_gone(error)
     }
 }
 
@@ -479,7 +475,7 @@ fn a_lock_that_cannot_be_read_is_reported() {
     setup.put_holder(&holder(ENDED_PROCESS));
     setup
         .medium
-        .fail_path(lock_path(), ErrorKind::PermissionDenied);
+        .fail_path(lock_path(), error::Kind::NoPermission);
 
     assert!(matches!(setup.take(), Err(LockError::Io(_))));
 }

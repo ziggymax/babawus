@@ -21,6 +21,7 @@ use std::os::fd::AsRawFd;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
+use babawus_core::error;
 use babawus_core::fs::FileSystem;
 use babawus_core::medium::read_file;
 use babawus_core::ports::{ComputerLock, Taken};
@@ -66,22 +67,14 @@ pub fn flush_file_system(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Whether `error` says that the medium has gone, for example because it was pulled out.
-pub fn is_medium_gone(error: &io::Error) -> bool {
-    matches!(
-        error.raw_os_error(),
-        Some(libc::EIO | libc::ENODEV | libc::ENXIO)
-    )
-}
-
 /// The name of this process's program, read from `system`, the computer's own file system.
-pub fn own_program(system: &dyn FileSystem) -> io::Result<String> {
+pub fn own_program(system: &dyn FileSystem) -> error::Result<String> {
     read_line(system, Path::new(OWN_PROGRAM_FILE))
 }
 
 /// The name of the program that the process `process_id` runs, read from `system`, the
 /// computer's own file system. Without a readable name, the process has ended.
-pub fn program_of(system: &dyn FileSystem, process_id: u32) -> io::Result<String> {
+pub fn program_of(system: &dyn FileSystem, process_id: u32) -> error::Result<String> {
     read_line(system, &program_file(process_id))
 }
 
@@ -91,9 +84,8 @@ pub(crate) fn program_file(process_id: u32) -> PathBuf {
 }
 
 /// A file's contents without the line ending.
-fn read_line(system: &dyn FileSystem, path: &Path) -> io::Result<String> {
-    let contents = String::from_utf8(read_file(system, path)?)
-        .map_err(|error| io::Error::new(ErrorKind::InvalidData, error))?;
+fn read_line(system: &dyn FileSystem, path: &Path) -> error::Result<String> {
+    let contents = String::from_utf8(read_file(system, path)?).map_err(error::Error::failed)?;
     Ok(contents.trim_end().to_owned())
 }
 
@@ -299,17 +291,5 @@ mod tests {
         let path = Path::new("/nonexistent/babawus.lock");
 
         assert!(take_computer_lock(path, "usera").is_err());
-    }
-
-    #[test]
-    fn only_the_errors_of_a_pulled_out_medium_say_it_has_gone() {
-        for code in [libc::EIO, libc::ENODEV, libc::ENXIO] {
-            assert!(
-                is_medium_gone(&io::Error::from_raw_os_error(code)),
-                "{code}"
-            );
-        }
-        assert!(!is_medium_gone(&io::Error::from_raw_os_error(libc::ENOSPC)));
-        assert!(!is_medium_gone(&ErrorKind::NotFound.into()));
     }
 }
