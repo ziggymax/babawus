@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Takes you through the release test on a test VM, one step at a time (T-196, T-209).
+"""Takes you through the release test on a test VM, one step at a time (T-196, T-209, T-212).
 
     vms/checklist.py <vm> <version> --packages <folder>
 
@@ -12,13 +12,15 @@ checklist.py prepares a VM for the release test", and act() the <!-- vm: … -->
 A new run first prepares the VM by itself, and stops with the reason if something isn't as it
 should be. Then it shows the steps
 one at a time, with this VM's own values from the checklist's table filled in where a step says
-{{Key}}, does what a step's hidden <!-- vm: … --> tag names, and says what it did. The answers
+{{Key}}, does what a step's hidden <!-- vm: … --> tag names once the tester presses Enter, and
+says what it did. It can type a step's commands and the test passwords into the VM. The answers
 go to target/checklist/<version>/<vm>.md. A run that is stopped takes up again at the first step
 without an answer, without preparing again; delete that file to start over. Tags:
 
     revert          back to the clean snapshot, with the clock set
     plug A          stick A, <vm>-a.img, pulled out if it is in and plugged in again (B likewise)
     unplug A        stick A pulled out (B likewise)
+    touch big.bin   ~/BabawusTest/Photos/big.bin changed, so that the next backup copies it again
     login ACCOUNT   the desktop logged in as an account in vms/accounts.toml
     newer-package   a package one patch version newer built on the host and copied into Downloads
 """
@@ -26,6 +28,7 @@ without an answer, without preparing again; delete that file to start over. Tags
 import argparse
 import datetime
 import re
+import readline  # gives input() line editing and a history
 import subprocess
 import sys
 import textwrap
@@ -35,20 +38,29 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CHECKLIST = ROOT / "projectmgt" / "ReleaseChecklist.md"
 DRIVER = [sys.executable, str(ROOT / "vms" / "driver.py")]
+IMAGES = Path.home() / ".local/share/libvirt/images"  # as in driver.py
 TAG = re.compile(r"\s*<!--\s*vm:\s*(.*?)\s*-->")
 PLACEHOLDER = re.compile(r"\{\{(.+?)\}\}")
+FIRST_ACCOUNT = "tester"  # logged in when the VM is ready
 SECOND_ACCOUNT = "standard"
-KEYS = "p pass · f fail · n note · s screenshot · r redo · t table · q quit"
+KEYS = "p pass · f fail · n note · s screenshot · c command · w password · b back · r redo · t table · q quit"
 HELP = """\
 How to answer. After each step, type one letter and press Enter:
   p  the step passed: what it says after → is what you saw
-  f  the step failed: something was different (add a note first with n, saying what)
+  f  the step failed: something was different; it then asks what, and offers a screenshot
   n  add a note to this step, such as something odd, even if it passed
   s  save a screenshot of the VM with this step's answer
+  c  list the step's commands and other texts in backticks; c 2 types the second where the VM's
+     focus is, such as in a terminal, without Enter
+  w  type the test password of the account logged in, and Enter, where the VM's focus is, such
+     as in a password pop-up; w standard types standard's
+  b  go back to the step before, to answer it again; nothing the script did is undone or done
+     again
   r  do again what the script did for this step, such as plugging in a stick
   t  show this VM's values, such as how to install a package or where sticks are mounted
   q  stop for now: the next run takes up again at this step
-Lines starting "Done for you:" say what the script did on the VM for that step."""
+Where the script does something on the VM for a step, such as plugging in a stick, it says what
+first, and does it when you press Enter. Lines starting "Done for you:" say what it did."""
 
 TEST_FOLDER = r"""set -e; cd "$HOME"
 if [ -d BabawusTest ]; then chmod -R u+rwx BabawusTest; rm -rf BabawusTest; fi
@@ -62,12 +74,27 @@ head -c 2G /dev/urandom > BabawusTest/Photos/big.bin
 echo 'Not for anyone.' > BabawusTest/secret.txt
 chmod 000 BabawusTest/secret.txt"""
 
+# A folder with one file in the second account's home, so that it has something to back up.
+SECOND_TEST_FOLDER = f"""set -e; home=$(getent passwd {SECOND_ACCOUNT} | cut -d: -f6)
+sudo rm -rf "$home/StandardTest"
+sudo install -d -o {SECOND_ACCOUNT} -g {SECOND_ACCOUNT} "$home/StandardTest"
+echo 'A note of my own.' | sudo -u {SECOND_ACCOUNT} tee "$home/StandardTest/note.txt" > /dev/null"""
+
 SESSION_TYPE = r"""s=$(loginctl list-sessions --no-legend | awk '$3 == "tester" && $4 ~ /seat/ {print $1; exit}')
 loginctl show-session "$s" -p Type --value"""
 
 
 class Stop(Exception):
     """Something the run can't go on without."""
+
+
+def known_tag(action):
+    """Whether this script knows the tag, with its argument."""
+    verb, *rest = action.split()
+    return (verb in ("revert", "newer-package") and not rest
+            or verb in ("plug", "unplug") and len(rest) == 1 and rest[0].upper() in ("A", "B")
+            or verb == "touch" and rest == ["big.bin"]
+            or verb == "login" and len(rest) == 1)
 
 
 def read_checklist(vm, version):
@@ -99,6 +126,9 @@ def read_checklist(vm, version):
     unknown = {key for _, text, _ in steps for key in PLACEHOLDER.findall(text)} - table.keys()
     if unknown:
         sys.exit(f"The checklist uses {{{{…}}}} keys its table hasn't: {', '.join(sorted(unknown))}")
+    unknown = {action for _, _, tags in steps for action in tags if not known_tag(action)}
+    if unknown:
+        sys.exit(f"The checklist has tags this script doesn't know: {', '.join(sorted(unknown))}")
     return table, steps, newer
 
 
@@ -172,25 +202,39 @@ def newer_package():
     return newer
 
 
+def describe(action):
+    """What one tag does, in words."""
+    verb, *rest = action.split()
+    if verb == "revert":
+        return "back to the clean snapshot, with the clock set"
+    if verb in ("plug", "unplug"):
+        return f"stick {rest[0].upper()} " + ("plugged in" if verb == "plug" else "pulled out")
+    if verb == "touch" and rest == ["big.bin"]:
+        return "big.bin is changed (touch ~/BabawusTest/Photos/big.bin)"
+    if verb == "login":
+        return f"the desktop is logged in as {rest[0]}"
+    if verb == "newer-package":
+        return f"the {NEWER} package is built and copied into Downloads"
+    raise Stop(f"unknown tag {action!r}")
+
+
 def act(action):
     """Does what one tag names, and says so."""
     verb, *rest = action.split()
+    done = describe(action)
     if verb == "revert":
         driver("revert", VM, "clean")
         driver("wait-ssh", VM)
         driver("run", VM, f"sudo date -s @{int(time.time())} > /dev/null")
-        done = "back to the clean snapshot, with the clock set"
     elif verb in ("plug", "unplug"):
         plug(rest[0].lower(), verb == "plug")
-        done = f"stick {rest[0].upper()} " + ("plugged in" if verb == "plug" else "pulled out")
+    elif verb == "touch":
+        if not run("touch ~/BabawusTest/Photos/big.bin")[0]:
+            raise Stop("touching big.bin failed")
     elif verb == "login":
         driver("login", VM, rest[0])
-        done = f"the desktop is logged in as {rest[0]}"
     elif verb == "newer-package":
-        newer = newer_package()
-        done = f"the {newer} package is built and copied into Downloads"
-    else:
-        raise Stop(f"unknown tag {action!r}")
+        newer_package()
     print(f"  Done for you: {done}.")
 
 
@@ -237,8 +281,17 @@ def prepare():
     check("Stick A and stick B are seen when plugged in", seen >= 2, f"only {seen} seen")
     for slot in "ab":
         plug(slot, back_in=False)
+        # Blank, so that no name from an earlier run makes the two sticks look alike.
+        image = IMAGES / f"{VM}-{slot}.img"
+        size = image.stat().st_size
+        with open(image, "r+b") as file:
+            file.truncate(0)
+            file.truncate(size)
+    check("Stick A and stick B are emptied", True, "")
     print("  … making ~/BabawusTest, with a 2 GB file", flush=True)
     check("~/BabawusTest is made afresh", run(TEST_FOLDER)[0], "making it failed")
+    check(f"{SECOND_ACCOUNT}'s StandardTest/note.txt is made afresh", run(SECOND_TEST_FOLDER)[0],
+          "making it failed")
     package = Path(ARGS.packages) / package_name()
     check(f"{package.name} is among the packages", package.exists(), f"it isn't in {ARGS.packages}")
     copy_package(package)
@@ -257,28 +310,79 @@ NAME = TABLE.pop("")
 FOLDER = ROOT / "target" / "checklist" / ARGS.version
 FOLDER.mkdir(parents=True, exist_ok=True)
 results = FOLDER / f"{VM}.md"
-answered = [int(n) for n in re.findall(r"^- (\d+) ", results.read_text(), re.M)] \
-    if results.exists() else []
-print(f"{NAME}: the release checklist for Babawus {ARGS.version}, {len(STEPS)} steps. "
-      f"Answers go to {results}.\n")
-print(HELP + "\n")
-try:
-    if answered:
-        print(f"Taking up again at step {max(answered) + 1}. The VM was prepared when this run "
-              f"started; to start over from the beginning, delete {results}.")
-    else:
-        prepare()
-        results.write_text(f"# Release {ARGS.version} checklist on {NAME}\n\n")
-except Stop as error:
-    sys.exit(f"\nStopped: {error}")
 
-for number, (section, text, tags) in enumerate(STEPS, 1):
-    if number in answered:
-        continue
+
+def answered():
+    """The steps with an answer in the results."""
+    return {int(n) for n in re.findall(r"^- (\d+) ", results.read_text(), re.M)} \
+        if results.exists() else set()
+
+
+def forget(number):
+    """Takes a step's answer, and its notes, out of the results."""
+    results.write_text(re.sub(rf"^- {number} .*\n(?:  - .*\n)*", "", results.read_text(),
+                              flags=re.M))
+
+
+def go_back(number):
+    """Forgets the answer of the step before, and gives its number, or None if there is none."""
+    before = [n for n in answered() if n < number]
+    if not before:
+        print("  No step before this one has an answer.")
+        return None
+    forget(max(before))
+    print(f"  Back to step {max(before)}. Nothing the script did is undone or done again; r does "
+          "the step's own part again.")
+    return max(before)
+
+
+def account_at(number):
+    """The account the desktop is logged in as once the step's tags are done."""
+    account = FIRST_ACCOUNT
+    for _, _, tags in STEPS[:number]:
+        for action in tags:
+            verb, *rest = action.split()
+            account = rest[0] if verb == "login" else FIRST_ACCOUNT if verb == "revert" else account
+    return account
+
+
+def screenshot(number, notes):
+    name = f"{number:03d}-{len(notes)}.png"
+    try:
+        driver("screenshot", VM, str(FOLDER / name))
+        notes.append(f"screenshot {name}")
+        print(f"  Saved {FOLDER / name}")
+    except Stop as error:
+        print(f"  Not saved: {error}")
+
+
+def ask(number, again=False):
+    """Shows a step, does its tags when the tester says so, and writes the answer. A step gone
+    back to (again) has its tags done only with r. Gives the number of the step to show next,
+    and whether it is one gone back to."""
+    section, text, tags = STEPS[number - 1]
     print(f"\n── {number}/{len(STEPS)}  {section} ──")
     for paragraph in fill(text).split("\n"):
         print(textwrap.fill(paragraph, 100, subsequent_indent="  "))
-    redo, notes = True, []
+    if tags and again:
+        print(f"  Done for you before: {'; '.join(describe(action) for action in tags)}. "
+              "r does it again.")
+    elif tags:
+        print(f"  On Enter, done for you: {'; '.join(describe(action) for action in tags)}.")
+        while True:
+            key = input("[Enter do it · b back · q quit] > ").strip().lower()
+            if not key:
+                break
+            if key == "b":
+                back = go_back(number)
+                if back:
+                    return back, True
+            elif key == "q":
+                sys.exit(0)
+            else:
+                print("  Press Enter, or type b or q, then Enter.")
+    commands = re.findall(r"`([^`]+)`", fill(text))
+    redo, notes = bool(tags) and not again, []
     while True:
         for action in tags if redo else []:
             try:
@@ -286,19 +390,36 @@ for number, (section, text, tags) in enumerate(STEPS, 1):
             except Stop as error:
                 print(f"  Not done: {action}: {error}")
         redo = False
-        key = input(f"[{KEYS}] > ").strip().lower()
+        key, _, argument = input(f"[{KEYS}] > ").strip().partition(" ")
+        key, argument = key.lower(), argument.strip()
         if key in ("p", "f"):
             break
         if key == "n":
             notes.append(input("  note: ").strip())
         elif key == "s":
-            name = f"{number:03d}-{len(notes)}.png"
+            screenshot(number, notes)
+        elif key == "c" and not argument:
+            print("\n".join(f"  {i}  {command}" for i, command in enumerate(commands, 1))
+                  or "  This step has no texts in backticks.")
+        elif key == "c":
+            if argument.isdigit() and 1 <= int(argument) <= len(commands):
+                try:
+                    driver("type", VM, "--", commands[int(argument) - 1])
+                    print("  Typed. Check it, and press Enter in the VM.")
+                except Stop as error:
+                    print(f"  Not typed: {error}")
+            else:
+                print(f"  c and a number from 1 to {len(commands)}; c alone lists them.")
+        elif key == "w":
             try:
-                driver("screenshot", VM, str(FOLDER / name))
-                notes.append(f"screenshot {name}")
-                print(f"  Saved {FOLDER / name}")
+                print("  " + driver("password", VM, argument.lower() or account_at(number),
+                                    "--enter").strip())
             except Stop as error:
-                print(f"  Not saved: {error}")
+                print(f"  Not typed: {error}")
+        elif key == "b":
+            back = go_back(number)
+            if back:
+                return back, True
         elif key == "r":
             redo = True
         elif key == "t":
@@ -307,10 +428,42 @@ for number, (section, text, tags) in enumerate(STEPS, 1):
             sys.exit(0)
         else:
             print("  Type one of the letters in the brackets, then Enter.")
+    if key == "f":
+        what = input("  What was different? (Enter skips) ").strip()
+        if what:
+            notes.append(what)
+        if input("  Screenshot? [Y/n] ").strip().lower() in ("", "y"):
+            screenshot(number, notes)
     first = fill(text).split("\n")[0]
     with results.open("a") as out:
         out.write(f"- {number} {'PASS' if key == 'p' else 'FAIL'} ({section}) {first[:90]}\n")
         out.writelines(f"  - {note}\n" for note in notes)
+    return number + 1, False
+
+
+def first_unanswered():
+    done = answered()
+    return next((n for n in range(1, len(STEPS) + 1) if n not in done), len(STEPS) + 1)
+
+
+print(f"{NAME}: the release checklist for Babawus {ARGS.version}, {len(STEPS)} steps. "
+      f"Answers go to {results}.\n")
+print(HELP + "\n")
+try:
+    if answered():
+        print(f"Taking up again at step {first_unanswered()}. The VM was prepared when this run "
+              f"started; to start over from the beginning, delete {results}.")
+    else:
+        prepare()
+        results.write_text(f"# Release {ARGS.version} checklist on {NAME}\n\n")
+except Stop as error:
+    sys.exit(f"\nStopped: {error}")
+
+number, again = first_unanswered(), False
+while number <= len(STEPS):
+    number, again = ask(number, again)
+    while number in answered():
+        number += 1
 
 text = results.read_text()
 failed = re.findall(r"^- (\d+) FAIL", text, re.M)
