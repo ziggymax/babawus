@@ -47,4 +47,13 @@ Problems seen once and not since. Each is closed if it can't be made to happen a
 
 An issue gives the question, the options with what speaks for each, and the tasks waiting for it. Its decision is written under it as "**Decided (date):**", and it then moves to history.
 
-Nothing is waiting for a decision.
+### I-203 Can the release test run by itself?
+
+`vms/driver.py` can already click, type and plug sticks; what is missing is judging the screen cheaply. A first try with Claude driving each step cost too many tokens, and the run by hand (I-202) costs hours. Not before 1.3.0. The idea, cheapest check first:
+
+- **Babawus says what it shows:** `--debug=screen` prints the page, its texts and which buttons can be pressed, as `--debug=sticks` does for the list. Exact, free, and something to wait on, but it checks what Babawus means to show, not what is drawn.
+- **Text recognition** (such as `tesseract`) on the screenshot, to find a quoted text, click on it and wait for it. Free and local, but it misreads underscores, grey text, `…` and æøü.
+- **A cheap vision model** for what only an eye can judge (colours, nothing cut off, wording), only as advice: a "no" or "unsure" goes to the tester.
+- **The tester** looks through the flagged screenshots afterwards, not step by step.
+
+Against it: ReleaseChecklist.md would need steps that can be carried out, not prose; waiting and races (Cancel during "Backing up…"), focus on Wayland and the three desktops' own dialogs make runs flaky; and every change of wording, layout or snapshot needs the tests changed. Some steps stay by hand (the stick's light, the reboot). To settle with a pilot: one section, such as Help or Formatting, on all three VMs, counting how often a run fails for reasons outside Babawus.

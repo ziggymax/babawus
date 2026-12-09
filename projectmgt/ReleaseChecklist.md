@@ -17,7 +17,7 @@ On the host, in the Babawus folder:
    - `vms/checklist.py ubuntu-26.04 <version> --packages target/github-packages/<full commit>`
    - `vms/checklist.py fedora-45 <version> --packages target/github-packages/<full commit>`
 
-   Each prepares its VM by itself, then shows one step at a time: do what it says, compare with what it says after **→**, and answer with one letter, as it explains when it starts. Where it says "Done for you:", it has done something on the VM for you, such as plugging in a stick. A run can be stopped with `q` and taken up again later. The answers go to `target/checklist/<version>/<vm>.md`, and the script prints a summary line at the end.
+   Each prepares its VM by itself, then shows one step at a time: do what it says, compare with what it says after **→**, and answer with one letter, as it explains when it starts. Where a step has it do something on the VM for you, such as plugging in a stick, it says what first, and does it when you press Enter; "Done for you:" says it is done. It can also type a step's commands and the test passwords into the VM for you, and go back a step. A run can be stopped with `q` and taken up again later. The answers go to `target/checklist/<version>/<vm>.md`, and the script prints a summary line at the end.
 6. A step that failed gets a task in [Now.md](Now.md), and the release waits for it. Add each VM's summary line to the release's file in `projectmgt/history/`.
 7. Write the release notes: what is new, which distributions are supported, how the files were tested, and that `sha256sum --check SHA256SUMS` checks the download. They are reviewed before the release is made.
 8. Tag the tested commit and make the GitHub release with the same three files, built once and never again: `gh release create v<version> --target <full commit> --title "Babawus <version>" --notes-file <notes> target/github-packages/<full commit>/*`.
@@ -48,8 +48,9 @@ A new run does all of this by itself before the first step, and checks each part
 
 - The VM goes back to its `clean` snapshot, with the clock set, so nothing from an earlier test is left in it, such as the smoke test's polkit rule. The snapshot should be from this release's `vms/update.py`; the script warns if it is more than a week old. It checks that the desktop runs on `{{Session}}`.
 - It checks that the account without administrator rights, `standard`, is there, and that Babawus isn't installed.
-- It plugs in the two stick images, **stick A** (`<vm>-a.img`) and **stick B** (`<vm>-b.img`), checks that both are seen, and pulls them out again. Their contents may be lost.
+- It plugs in the two stick images, **stick A** (`<vm>-a.img`) and **stick B** (`<vm>-b.img`), checks that both are seen, pulls them out again, and empties them, so that each run starts with two blank sticks and no name from an earlier run.
 - It makes `~/BabawusTest` afresh, holding `Letters/anna.txt` and `Letters/old/draft.txt` (small texts), `Letters/notes.tmp`, `meeting: notes.txt` (with a `:`, which Windows can't read), `aux.txt` (a name Windows keeps for a device), `Photos/big.bin` (2 GB, so that a copy takes long enough to pull out a stick), and `secret.txt`, which can't be read.
+- It makes `StandardTest/note.txt` afresh in the home folder of `standard`, so that this account has a file to back up.
 - It copies `{{Package}}` into `~/Downloads`.
 
 When it says "The VM is ready", no stick is plugged in, Babawus isn't installed, and you are logged in as `tester`, with administrator rights; its password is in `vms/accounts.toml`.
@@ -89,21 +90,21 @@ These steps add a made-up French language file by hand, with only one text trans
 
 ## Formatting (Advanced)
 
-- [ ] Start Babawus. Stick A is plugged in for you. → It appears in the list, with a grey stick and its own round Eject button, if it isn't a Babawus medium yet. Select it. → No "Start backup" below it. <!-- vm: plug A -->
+- [ ] Start Babawus. Stick A is plugged in for you, alone. → It appears in the list, with its own round Eject button; with a grey stick, as it is blank. Select it. → No "Start backup" below it. <!-- vm: unplug B; plug A -->
 - [ ] Choose Menu → Advanced. → "Turn on the advanced functions?" asks first, with "Cancel" and "Continue". Press Esc. → Advanced stays off. Choose Menu → Advanced again and press "Continue". → The title bar shows an orange "Advanced" marker, and "Prepare…" and, for a Babawus medium, "Change setup…" appear after the everyday buttons. At the start size of 700 wide they wrap onto a second line, and each line is centred.
-- [ ] With stick A selected, press "Prepare…". → "Prepare a stick" names stick A in a highlighted frame at the top, with its maker, size and what is on it; there is no list of drives to choose from. A name such as "BACKUP-A" is filled in, beside "Name for the stick:", and exFAT is chosen. The warning names the stick and what will be erased. "Erase and format" is greyed out. Nothing on the page needs scrolling.
-- [ ] Type a name with a space in it. → "Use 1 to 11 letters, digits and dashes, with no spaces." shows, and the button stays greyed out. Put the suggested name back.
+- [ ] With stick A selected, press "Prepare…". → "Prepare a stick" names stick A in a highlighted frame at the top, with its maker, size and what is on it; there is no list of drives to choose from. "BACKUP-A" is filled in, beside "Name for the stick:" (keep this name: later steps call stick A "BACKUP-A", and stick B "BACKUP-B"), and exFAT is chosen. The warning names the stick and what will be erased. "Erase and format" is greyed out. Nothing on the page needs scrolling.
+- [ ] Type a name with a space in it. → "Use 1 to 11 letters, digits and dashes, with no spaces." shows, and the button stays greyed out. Put the name back to exactly `BACKUP-A`. → The message goes away.
 - [ ] Tick "I understand that everything on this stick will be erased". → "Erase and format" turns red, and can be pressed.
 - [ ] Press "Erase and format". → "Formatting BACKUP-A…", with no way back and the window can't be closed. After a few seconds: "BACKUP-A is ready", with a green tick.
 - [ ] Press "Back". → The start screen, with stick A selected, showing "Not set up for you" and an amber "!", and a greyed-out green "Start backup" below stick A's row, whose tooltip says why.
-- [ ] Stick B is plugged in for you. Select it, press "Prepare…", keep the suggested name, choose Ext4, tick "I understand…" and press "Erase and format". → "Ext4 asks for your password while formatting." shows below Ext4. It asks for your password, takes longer (about a minute for 16 GB), then "… is ready". <!-- vm: plug B -->
+- [ ] Stick B is plugged in for you: the one with a grey stick and no name, below BACKUP-A. Select it and press "Prepare…". → "BACKUP-B" is filled in as its name, since BACKUP-A is taken. Keep it, choose Ext4, tick "I understand…" and press "Erase and format". → "Ext4 asks for your password while formatting." shows below Ext4. It asks for your password, takes longer (about a minute for 16 GB), then "BACKUP-B is ready". <!-- vm: plug B -->
 - [ ] One Babawus per computer: with Babawus open in your account, switch to the account `standard` without logging out ({{Switch}}; its password is in `vms/accounts.toml`), and start Babawus there ({{Find}}, and click "Backup"). → No second window, but a message with Babawus's logo: "Babawus is already open for <your user name> on this computer." and "Ask them to close it, or switch to their account. #4", with an OK button. Press OK. → It closes. In a terminal, `ls -l /dev/shm/babawus.lock`. → `-rw-rw-rw-`, owned by your account. Switch back to your account `tester` the same way.
-- [ ] Without administrator rights: close Babawus, because only one runs per computer, and log out of `standard` too if it is still logged in. The script logs the desktop in as `standard` for you, with both sticks plugged in. Start Babawus. → Both sticks show "Open for another account", with an amber "!", a grey stick, and only their Eject buttons: no "Start backup" and no buttons in the details, also with Advanced on. <!-- vm: login standard -->
+- [ ] Without administrator rights: the script has ended every desktop session, `tester`'s and `standard`'s, which closed Babawus too, and logged the desktop in as `standard`, with both sticks still plugged in. You need to log out of nothing. Start Babawus. → Both sticks show "Open for another account", with an amber "!", a grey stick, and only their Eject buttons: no "Start backup" and no buttons in the details, also with Advanced on. <!-- vm: login standard -->
 - [ ] Both sticks are pulled out and plugged back in for you. → Both show "Not set up for you". <!-- vm: plug A; plug B -->
 - [ ] Turn Advanced on, select stick A, and press "Prepare…". → Ext4 is greyed out, with "Only an administrator can choose Ext4, …" below it, and "I understand that everything on this stick will be erased" shows without scrolling, with both sticks plugged in.
 - [ ] Format stick A with exFAT. → No password is asked for, and "BACKUP-A is ready".
-- [ ] Select stick B, which your account formatted with Ext4. Press "Change setup…", "Add this computer and your account", and "Choose what to back up…", tick a folder with a file in it, then "Done" and "Save", and "Start backup". → "All good". Note any password that was asked for, and whose.
-- [ ] Close Babawus. The script logs the desktop back in as `tester`, and pulls out both sticks and plugs them back in. Start Babawus. → Both sticks are listed. <!-- vm: login tester; plug A; plug B -->
+- [ ] Select stick B, which your account formatted with Ext4. Press "Change setup…", "Add this computer and your account", and "Choose what to back up…", tick `StandardTest`, which holds `note.txt`, then "Done" and "Save", and "Start backup". → "All good". Note any password that was asked for, and whose.
+- [ ] The script has ended `standard`'s session, which closed Babawus too, logged the desktop back in as `tester`, and pulled out both sticks and plugged them back in. Start Babawus. → Both sticks are listed. <!-- vm: login tester; plug A; plug B -->
 - [ ] Turn Advanced off in the menu. → It asks nothing, and the marker and the advanced buttons go away. Close and start Babawus. → Advanced is off.
 - [ ] Turn Advanced on, press "Prepare…", and turn Advanced off in the menu. → The start page, Advanced off. Turn it on again, press "Change setup…", press the + of "Older versions to keep", and turn Advanced off. → "Leave without saving?" Choose "Keep editing". → The setup is still showing with the change, and Advanced is still ticked in the menu. Turn Advanced off again and choose "Leave without saving". → The start page, Advanced off, and the setup unchanged.
 
@@ -113,7 +114,7 @@ These steps add a made-up French language file by hand, with only one text trans
 - [ ] Press "Add this computer and your account". → Your backup profile shows as set up, the entry is listed with "(this computer)" and "(you)", with "Older versions to keep: 10" and "Remind after days without a backup: 7", and "Save" can be pressed.
 - [ ] Press "Back". → "Leave without saving?" Choose "Keep editing".
 - [ ] Press "Choose what to back up…". → A tree with "Your home folder" open. Hidden folders don't show, except those holding something chosen or left out, such as `.local`, which holds `.local/share/Trash`, left out by default.
-- [ ] Tick `BabawusTest` and open it. → Everything in it is ticked. `notes.tmp` is crossed out, with "Left out by the name pattern *.tmp". The totals count, then show the files and size, with the free space on the stick.
+- [ ] Tick `BabawusTest`, open it, and open `Letters` in it. → Everything in them is ticked, except `Letters/notes.tmp`, which is crossed out, with "Left out by the name pattern *.tmp". The totals count, then show the files and size, with the free space on the stick.
 - [ ] Open `Letters` and untick `old`. → It is crossed out, "Left out", and the totals go down. `Letters` and `BabawusTest` now show partly ticked boxes.
 - [ ] Untick `anna.txt` in `Letters`. → It is crossed out, "Left out", and the totals go down by one file. Tick it again. → Ticked again, and the totals go back up. Untick it once more, so that it stays left out.
 - [ ] Press "Done", then "Save". → "Stick setup saved." The start screen shows stick A as "Ready", "No backup yet".
@@ -186,13 +187,13 @@ Both sticks now hold backups, so every screen can be reached.
 
 ## Cancelling and closing
 
-- [ ] In a terminal, change `big.bin`: `touch ~/BabawusTest/Photos/big.bin`. Start Babawus if it isn't running, start a backup to stick A, and press "Cancel" while it says "Backing up…". → "Stop the backup?" Choose "Keep going". → It carries on.
-- [ ] Press "Cancel" again, and choose "Stop backup". → It stops soon: "Backup not finished", "You stopped the backup."
+- [ ] `big.bin` is changed for you, so that a backup has 2 GB to copy. Start Babawus if it isn't running, start a backup to stick A, and press "Cancel" while it says "Backing up…". → "Stop the backup?" Choose "Keep going". → It carries on. <!-- vm: touch big.bin -->
+- [ ] `big.bin` is changed for you again, as the backup in the step before copied it. Start a backup to stick A, press "Cancel" while it says "Backing up…", and choose "Stop backup" at once: the copy goes on while Babawus asks, and if it finishes first, the question goes away. → It stops soon: "Backup not finished", "You stopped the backup." <!-- vm: touch big.bin -->
 - [ ] Start again, and close the window while it copies. → The same question. Choose "Stop backup". → The window closes once the run has ended. Start Babawus: "Show history" shows the stopped run as "Backup not finished".
 
 ## Pulling out a stick
 
-- [ ] Change `big.bin` again (`touch ~/BabawusTest/Photos/big.bin`), and start a backup to stick A. As soon as it says "Backing up…", pass this step: the next one pulls stick A out. → "Backing up…" with the bar moving.
+- [ ] `big.bin` is changed for you again. Start a backup to stick A. As soon as it says "Backing up…", pass this step: the next one pulls stick A out. → "Backing up…" with the bar moving. <!-- vm: touch big.bin -->
 - [ ] Stick A is pulled out for you, in the middle of the backup. → "Backup not finished", "The stick was removed. #10", and "Run the backup again. If it happens again, look up its number in Help." Files skipped before the pull may be listed, such as `meeting: notes.txt`, but nothing that the pull caused: no "Couldn't be written". Note what was listed. <!-- vm: unplug A -->
 - [ ] Stick A is plugged back in for you. Select it and start a backup. → It finishes, catching up on `big.bin`. The history shows the interrupted run as "Backup not finished", "The backup was interrupted. #11", and this one after it. <!-- vm: plug A -->
 
@@ -216,4 +217,4 @@ There is no step for pulling out a stick during "Finishing…": it lasted less t
 - [ ] Close Babawus. In a terminal, run {{Uninstall}}. → It asks for your password and removes Babawus. Then {{Find}}. → No "Backup" entry.
 - [ ] Run `ls /usr/share/babawus/languages`. → Only `fr.toml`, the file added by hand, is left. Remove it and its folder with `sudo rm -r /usr/share/babawus`.
 - [ ] Run `ls -a {{Mounted}}/BACKUP-A`. → `.babawus` and `backup` are still there: uninstalling changes nothing on a stick.
-- [ ] Run `ls ~/.config/babawus ~/.local/state/babawus`. → `settings.toml` and `last_backup` are still there: uninstalling can't reach into home folders.
+- [ ] Run `ls ~/.config/babawus ~/.local/state/babawus`. → `settings.toml` is still in `~/.config/babawus`, and `last_backup` in `~/.local/state/babawus`: uninstalling can't reach into home folders.
