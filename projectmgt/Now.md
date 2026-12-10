@@ -29,7 +29,9 @@ In the order to do them. State is Pending or In progress. T-202 to T-207 are don
 | ID | Task, and when it is done | State | Links |
 | --- | --- | --- | --- |
 | T-153 | Version 1.3.0, the `rewrite` branch merged, then a smoke test on all three test VMs and the [release checklist](ReleaseChecklist.md) on Linux Mint 22.3, on CI's packages for that commit; done when both pass, or each failure has a task | In progress | |
-| T-154 | The release checklist on Ubuntu 26.04, on the same packages | Pending | |
+| T-213 | Find out why the Ext4 stick B shows "not mounted" and "The stick isn't opened #1" on Ubuntu 26.04 after it is plugged back in (steps 32, 59 and 102 of T-154; it worked on Mint), and fix it; done when those steps pass on Ubuntu | Pending | |
+| T-214 | Find out why `anna.txt` was ticked again in "Choose what to back up" after the damaged setup was mended and saved (step 46 of T-154), though steps 56 and 57 found it left out, and fix it if it is Babawus; done when step 46 passes on Ubuntu | Pending | |
+| T-216 | Find out why a stick the script plugs in was sometimes not there (steps 19 and 101 of T-154, step 100 on Mint), and why `w` didn't type `standard`'s password at the login screen in step 27, and fix `vms/checklist.py` or `vms/driver.py`; done when both work on Ubuntu | Pending | |
 | T-155 | The release checklist on Fedora 45, on the same packages | Pending | |
 | T-156 | Release 1.3.0: tag `v1.3.0` on the tested commit and a GitHub release with the same `.deb`, `.rpm` and `SHA256SUMS`, and notes the user has reviewed ("How to make a release" in [ReleaseChecklist.md](ReleaseChecklist.md)) | Pending | |
 | T-157 | Check the published 1.3.0: the tag, the notes, and the files' sums match the tested ones | Pending | |
