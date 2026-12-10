@@ -136,6 +136,8 @@ pub fn row(medium: &Medium, checked: Option<&Checked>, language: Language) -> Ro
 /// medium's row in the list instead, and each row has its own Eject (issue 134).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Action {
+    /// Mounts a stick whose file systems aren't mounted (I-205).
+    Open,
     ShowHistory,
     WhatsBackedUp,
     /// Opens the Restore window (issue 161).
@@ -146,7 +148,8 @@ pub enum Action {
 
 impl Action {
     /// The order on the screen: the everyday actions, then the advanced ones.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
+        Self::Open,
         Self::ShowHistory,
         Self::WhatsBackedUp,
         Self::Restore,
@@ -161,6 +164,7 @@ impl Action {
 
     pub fn label(self, language: Language) -> &'static str {
         match self {
+            Self::Open => Text::Open,
             Self::ShowHistory => Text::ShowHistory,
             Self::WhatsBackedUp => Text::WhatsBackedUp,
             Self::Restore => Text::RestoreFiles,
@@ -172,6 +176,7 @@ impl Action {
 
     fn tooltip(self) -> Text {
         match self {
+            Self::Open => Text::OpenTooltip,
             Self::ShowHistory => Text::ShowHistoryTooltip,
             Self::WhatsBackedUp => Text::WhatsBackedUpTooltip,
             Self::Restore => Text::RestoreFilesTooltip,
@@ -270,6 +275,8 @@ pub fn details(
         .into_iter()
         .filter(|action| advanced || !action.is_advanced())
         .filter(|action| match action {
+            // A medium in the list is opened already.
+            Action::Open => false,
             Action::ShowHistory => checked.is_some_and(|checked| checked.has_history),
             Action::WhatsBackedUp | Action::Restore => ready,
             // What is on a stick open for another account is unknown, so it isn't offered
@@ -368,8 +375,8 @@ pub fn unprepared_row(stick: &Unprepared, language: Language) -> Row {
     }
 }
 
-/// The details of a stick that can't be used yet: why not, and what to do. The only action is
-/// "Prepare…", while `advanced` is on.
+/// The details of a stick that can't be used yet: why not, and what to do. Its actions are
+/// "Open", for a stick with a file system (I-205), and "Prepare…", while `advanced` is on.
 pub fn unprepared_details(stick: &Unprepared, language: Language, advanced: bool) -> Details {
     let volumes: Vec<&Volume> = stick.volumes.iter().collect();
     let about = [
@@ -381,13 +388,17 @@ pub fn unprepared_details(stick: &Unprepared, language: Language, advanced: bool
     } else {
         Text::StickNotOpenedAdvice
     };
-    let buttons = advanced
-        .then(|| Button {
-            action: Action::Prepare,
-            tooltip: Action::Prepare.tooltip().get(language).to_owned(),
-        })
-        .into_iter()
-        .collect();
+    let buttons = [
+        (!stick.volumes.is_empty()).then_some(Action::Open),
+        advanced.then_some(Action::Prepare),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|action| Button {
+        action,
+        tooltip: action.tooltip().get(language).to_owned(),
+    })
+    .collect();
     Details {
         label: stick.label(language),
         mark: Some(Mark::Unusable),
@@ -403,7 +414,7 @@ pub fn unprepared_details(stick: &Unprepared, language: Language, advanced: bool
 /// A USB stick that is plugged in, but isn't a medium in the list. See issue 121.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unlisted {
-    /// It has a file system that isn't opened, which plugging it back in opens.
+    /// It has a file system that isn't opened, which the file manager can open.
     NotOpened,
     /// It has no file system Babawus can open, so it has to be prepared first.
     CantBeUsed,
@@ -493,7 +504,8 @@ pub fn selection<'a>(
 /// file system, or of the drive of a stick that can't be used yet. `selected` is the row
 /// selected so far. A medium is selected as [`selection`] says. A stick that can't be used yet
 /// stays selected while it is in the list, and is selected when it is all there is in the list,
-/// so that what to do about it shows at once.
+/// so that what to do about it shows at once. When it has been opened, its medium is selected
+/// in its place (I-205).
 pub fn selected_row(
     media: &[(Medium, Option<Checked>)],
     unprepared: &[Unprepared],
@@ -505,6 +517,13 @@ pub fn selected_row(
             .any(|stick| stick.drive.object_path == selected)
     {
         return Some(selected.to_owned());
+    }
+    if let Some(selected) = selected
+        && let Some((medium, _)) = media
+            .iter()
+            .find(|(medium, _)| medium.drive.object_path == selected)
+    {
+        return Some(medium.volume.object_path.clone());
     }
     if let Some(medium) = selection(media, selected) {
         return Some(medium.volume.object_path.clone());

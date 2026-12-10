@@ -1,5 +1,5 @@
 //! The start screen: the media list, each medium's check, the selected stick's details, and
-//! ejecting. See "Start Babawus and see status" in Requirements.md.
+//! ejecting and opening sticks. See "Start Babawus and see status" in Requirements.md.
 
 use std::collections::HashSet;
 
@@ -27,6 +27,7 @@ pub(super) struct Start {
     unlisted: Option<Unlisted>,
     pub(super) notice: Option<Notice>,
     ejecting: Option<Ejecting>,
+    opening: Option<Opening>,
     checking: Option<Job<Vec<(Medium, Checked)>>>,
 }
 
@@ -49,6 +50,14 @@ impl Notice {
 struct Ejecting {
     label: String,
     job: Job<Result<Ejected, EjectError>>,
+}
+
+/// A stick being opened (I-205).
+struct Opening {
+    label: String,
+    /// The drive's object path, which names its row.
+    drive: String,
+    job: Job<crate::error::Result<()>>,
 }
 
 /// The start screen, as the GUI draws it.
@@ -208,6 +217,19 @@ impl App {
                 changed = true;
             }
         }
+        if let Some(opening) = &self.start.opening {
+            let result = match opening.job.poll() {
+                Polled::Running => None,
+                Polled::Done(result) => Some(result),
+                Polled::Lost => Some(Err(crate::error::Error::failed(
+                    "the thread that opened the stick panicked",
+                ))),
+            };
+            if let Some(result) = result {
+                self.opened(result);
+                changed = true;
+            }
+        }
         changed
     }
 
@@ -249,6 +271,7 @@ impl App {
 
     pub(super) fn act(&mut self, action: Action) {
         match action {
+            Action::Open => self.open_stick(),
             Action::ShowHistory => self.open_history(),
             Action::WhatsBackedUp => self.open_coverage(),
             Action::Restore => self.open_restore(),
@@ -316,7 +339,7 @@ impl App {
     /// Ejects the drive with the ID `drive_id`, whose medium is labelled `label`, and says how
     /// it went, on whichever screen is showing.
     pub(super) fn eject(&mut self, drive_id: String, label: String) {
-        if self.start.ejecting.is_some() {
+        if self.start.ejecting.is_some() || self.start.opening.is_some() {
             return;
         }
         let Some(sticks) = self.sticks.clone() else {
@@ -356,6 +379,59 @@ impl App {
         self.start.notice = None;
         // How it went is a message, on whichever screen is showing (issue 128).
         self.ask(Asking::Ejected { text, label, gone });
+    }
+
+    /// Opens the selected stick that can't be used yet, as the file manager does, on a worker
+    /// thread (I-205). Once it is opened, its medium comes into the list, selected in its place.
+    fn open_stick(&mut self) {
+        if self.start.opening.is_some() || self.start.ejecting.is_some() {
+            return;
+        }
+        let Some(sticks) = self.sticks.clone() else {
+            return;
+        };
+        let selected = self.start.selected.as_deref();
+        let Some(stick) = self
+            .start
+            .unprepared
+            .iter()
+            .find(|stick| Some(stick.drive.object_path.as_str()) == selected)
+        else {
+            return;
+        };
+        let (drive_id, drive, label) = (
+            stick.drive.id.clone(),
+            stick.drive.object_path.clone(),
+            stick.label(self.language),
+        );
+        self.start.notice = Some(Notice {
+            text: Text::Opening,
+            label: label.clone(),
+        });
+        self.start.opening = Some(Opening {
+            label,
+            drive,
+            job: Job::start(move |_| sticks.open(&drive_id)),
+        });
+    }
+
+    fn opened(&mut self, result: crate::error::Result<()>) {
+        let Some(Opening { label, drive, .. }) = self.start.opening.take() else {
+            return;
+        };
+        if let Err(error) = &result {
+            error.report(&format!("could not open {label}"));
+        }
+        // The notice shows in the selected stick's details, so only while that is this stick.
+        let still_selected = self.start.selected.as_deref() == Some(drive.as_str());
+        self.start.notice = match result {
+            Err(_) if still_selected => Some(Notice {
+                text: Text::OpenFailed,
+                label,
+            }),
+            _ if still_selected => None,
+            _ => self.start.notice.take(),
+        };
     }
 
     pub(super) fn ejecting(&self) -> bool {

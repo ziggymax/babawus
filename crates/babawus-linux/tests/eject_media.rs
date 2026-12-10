@@ -1,7 +1,8 @@
-//! Ejecting through udisks2, on loop devices that the tests create themselves.
+//! Ejecting and opening through udisks2, on loop devices that the tests create themselves.
 //!
-//! A loop device has no drive, so it can't be powered off: these tests check unmounting with
-//! [`RealSticks::unmount_all`], and powering off is tested by hand.
+//! A loop device has no drive, so it can't be powered off or opened as a drive: these tests
+//! check unmounting with [`RealSticks::unmount_all`] and mounting with
+//! [`RealSticks::mount_all`], and powering off and opening a stick are tested by hand.
 
 #[allow(dead_code)]
 mod support;
@@ -108,6 +109,30 @@ fn a_medium_in_use_is_busy_and_stays_mounted() {
         udisks
             .unmount_all(std::slice::from_ref(&partition))
             .expect("unmounting works once the file is closed");
+    });
+}
+
+#[test]
+#[ignore = "needs sudo, loop devices and udisks2"]
+fn opens_a_medium_that_is_not_mounted() {
+    with_udisks(|udisks| {
+        let (_blank, partition) = mounted_medium(udisks, "TEST-OPEN");
+        wait_until(|| !mount_points(udisks, &partition).is_empty());
+        udisks
+            .unmount_all(std::slice::from_ref(&partition))
+            .expect("unmounting works");
+        wait_until(|| mount_points(udisks, &partition).is_empty());
+
+        udisks
+            .mount_all(std::slice::from_ref(&partition))
+            .expect("mounting works");
+
+        wait_until(|| !mount_points(udisks, &partition).is_empty());
+        let root = mount_points(udisks, &partition).remove(0);
+        assert!(is_mounted(&root));
+        udisks
+            .unmount_all(std::slice::from_ref(&partition))
+            .expect("unmounting works");
     });
 }
 

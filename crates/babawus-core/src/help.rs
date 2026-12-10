@@ -429,7 +429,7 @@ Free some space.",
 
     #[test]
     fn the_numbers_without_an_entry_are_found() {
-        let text: String = (1..=64)
+        let text: String = (1..=65)
             .filter(|number| ![3, 40].contains(number))
             .map(|number| format!("#{number} Something.\n"))
             .collect();

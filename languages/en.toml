@@ -28,7 +28,7 @@ Logo = "Babawus never forgets"
 PlugIn = "Plug in your backup stick"
 ChooseMedium = "Choose a stick in the list"
 StickNotOpened = "The stick isn't opened"
-StickNotOpenedAdvice_1 = "Pull it out and plug it back in."
+StickNotOpenedAdvice_1 = "Press “Open”, or open it in the file manager."
 StickCantBeUsed = "The stick that is plugged in can't be used yet"
 StickCantBeUsedAdvice_2 = "It can be prepared under Advanced, with “Prepare…”."
 AlreadyOpenDetail_4 = "Ask them to close it, or switch to their account."
@@ -67,6 +67,8 @@ ShowHistoryTooltip = "See when backups to this stick ran, and how they went"
 WhatsBackedUp = "What's backed up"
 WhatsBackedUpTooltip = "See which of your files and folders are backed up to this stick"
 EjectTooltip = "Make this stick safe to pull out"
+Open = "Open"
+OpenTooltip = "Open the stick, as the file manager does when you click it"
 Prepare = "Prepare…"
 PrepareTooltip = "Erase this stick and set it up for backups with Babawus"
 ChangeSetup = "Change setup…"
@@ -140,6 +142,8 @@ EjectedUnmountedOnly = "You can pull out {label} safely now, even if its light s
 EjectBusy_33 = "{label} is still in use by a program, for example a terminal or a file being copied. Close it, or wait until it has finished, and try again."
 EjectGone = "{label} has already been removed."
 EjectFailed_34 = "{label} could not be ejected. Close any program that uses it, and try again."
+Opening = "Opening {label}…"
+OpenFailed_65 = "{label} couldn't be opened. Pull it out and plug it back in, or open it in the file manager."
 
 HistoryHeading = "Backups to this stick"
 HistoryEmpty = "No backups to this stick yet."
@@ -424,7 +428,7 @@ Under {MenuAdvanced} in the menu are the functions that set up a stick: "{Prepar
 When something goes wrong, the message ends with a number, such as #14. Search for that number here to see what it means and what to do.
 
 #1
-The system hasn't opened the stick's files. If plugging it in again doesn't help, open the stick in the file manager.
+The system hasn't opened the stick's files. Press "{Open}" below it, or open the stick in the file manager. Ubuntu and Fedora never open a stick prepared with Ext4 by themselves, so such a stick needs this each time it is plugged in.
 
 #2
 The stick has nothing on it that Babawus can read, for example because it is new or was used for something else. Prepare it under {MenuAdvanced}, with "{Prepare}". That erases everything on it.
@@ -614,4 +618,7 @@ Babawus keeps the reminder in the folder .config/autostart in your home folder. 
 
 #64
 Windows keeps the names CON, PRN, AUX, NUL, COM0 to COM9 and LPT0 to LPT9 for devices, also with an extension such as CON.txt. Rename the file, or allow such names on an Ext4 stick, as #25 explains.
+
+#65
+The system refused to open the stick, or its file system is damaged. If the file manager can't open it either, try the stick in another computer.
 """

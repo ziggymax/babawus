@@ -69,7 +69,7 @@ There is a built-in help system that provides general info and specifics on all 
 Babawus allows you to create USB backup media in two different file systems:
 
 - **exFAT** Read- and writeable on almost any platform. Good for cross-platform usage.
-- **Ext4** For Linux use only. Stands up better to a medium pulled out during a run (or other mishaps), and stores any name Linux allows.
+- **Ext4** For Linux use only. Stands up better to a medium pulled out during a run (or other mishaps), and stores any name Linux allows. Ubuntu and Fedora don't open an Ext4 stick by themselves when it is plugged in: press "Open" in Babawus, or open it in the file manager.
 
 ## Supported platforms
 

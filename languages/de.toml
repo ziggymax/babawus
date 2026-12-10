@@ -25,7 +25,7 @@ Logo = "Babawus vergisst nie"
 PlugIn = "Steck deinen Sicherungs-Stick ein"
 ChooseMedium = "Wähle einen Stick in der Liste"
 StickNotOpened = "Der Stick ist nicht geöffnet"
-StickNotOpenedAdvice_1 = "Zieh ihn ab und steck ihn wieder ein."
+StickNotOpenedAdvice_1 = "Drück auf „Öffnen“, oder öffne ihn in der Dateiverwaltung."
 StickCantBeUsed = "Der eingesteckte Stick kann noch nicht benutzt werden"
 StickCantBeUsedAdvice_2 = "Er kann unter „Erweitert“ mit „Vorbereiten …“ vorbereitet werden."
 AlreadyOpenDetail_4 = "Bitte die Person, Babawus zu schließen, oder wechsle zu ihrem Konto."
@@ -64,6 +64,8 @@ ShowHistoryTooltip = "Sehen, wann auf diesen Stick gesichert wurde und wie es li
 WhatsBackedUp = "Was wird gesichert"
 WhatsBackedUpTooltip = "Sehen, welche deiner Dateien und Ordner auf diesen Stick gesichert werden"
 EjectTooltip = "Den Stick so vorbereiten, dass du ihn gefahrlos abziehen kannst"
+Open = "Öffnen"
+OpenTooltip = "Den Stick öffnen, wie es die Dateiverwaltung beim Anklicken tut"
 Prepare = "Vorbereiten …"
 PrepareTooltip = "Diesen Stick löschen und für Sicherungen mit Babawus einrichten"
 ChangeSetup = "Einrichtung ändern …"
@@ -137,6 +139,8 @@ EjectedUnmountedOnly = "Du kannst {label} jetzt gefahrlos abziehen, auch wenn se
 EjectBusy_33 = "{label} wird noch von einem Programm benutzt, zum Beispiel von einem Terminal oder einer Datei, die gerade kopiert wird. Schließ es oder warte, bis es fertig ist, und versuch es dann noch einmal."
 EjectGone = "{label} wurde schon abgezogen."
 EjectFailed_34 = "{label} konnte nicht ausgeworfen werden. Schließ alle Programme, die ihn benutzen, und versuch es noch einmal."
+Opening = "{label} wird geöffnet …"
+OpenFailed_65 = "{label} konnte nicht geöffnet werden. Zieh ihn ab und steck ihn wieder ein, oder öffne ihn in der Dateiverwaltung."
 
 HistoryHeading = "Sicherungen auf diesen Stick"
 HistoryEmpty = "Noch keine Sicherungen auf diesen Stick."
@@ -421,7 +425,7 @@ Mit "{MenuReminder}", im Menü, solange "{MenuAdvanced}" eingeschaltet ist, scha
 Wenn etwas schiefgeht, endet die Meldung mit einer Nummer, etwa #14. Such hier nach dieser Nummer, um zu sehen, was sie bedeutet und was zu tun ist.
 
 #1
-Das System hat die Dateien des Sticks nicht geöffnet. Wenn erneutes Einstecken nicht hilft, öffne den Stick in der Dateiverwaltung.
+Das System hat die Dateien des Sticks nicht geöffnet. Drück darunter auf "{Open}", oder öffne den Stick in der Dateiverwaltung. Ubuntu und Fedora öffnen einen mit Ext4 vorbereiteten Stick nie von selbst, daher braucht er das bei jedem Einstecken.
 
 #2
 Auf dem Stick ist nichts, was Babawus lesen kann, etwa weil er neu ist oder für etwas anderes benutzt wurde. Bereite ihn unter "{MenuAdvanced}" mit "{Prepare}" vor. Dabei wird alles darauf gelöscht.
@@ -611,4 +615,7 @@ Babawus legt die Erinnerung im Ordner .config/autostart in deinem persönlichen 
 
 #64
 Windows verwendet die Namen CON, PRN, AUX, NUL, COM0 bis COM9 und LPT0 bis LPT9 für Geräte, auch mit einer Endung wie CON.txt. Benenne die Datei um, oder erlaube solche Namen auf einem Ext4-Stick, wie #25 erklärt.
+
+#65
+Das System hat das Öffnen abgelehnt, oder das Dateisystem des Sticks ist beschädigt. Wenn auch die Dateiverwaltung ihn nicht öffnen kann, versuch den Stick an einem anderen Computer.
 """

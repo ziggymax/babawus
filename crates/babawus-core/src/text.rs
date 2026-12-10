@@ -85,6 +85,8 @@ texts! {
     WhatsBackedUp,
     WhatsBackedUpTooltip,
     EjectTooltip,
+    Open,
+    OpenTooltip,
     Prepare,
     PrepareTooltip,
     ChangeSetup,
@@ -158,6 +160,8 @@ texts! {
     EjectBusy,
     EjectGone,
     EjectFailed,
+    Opening,
+    OpenFailed,
 
     HistoryHeading,
     HistoryEmpty,
@@ -470,6 +474,7 @@ impl Text {
             Self::RestoreCantRead => 62,
             Self::ReminderSwitchFailed => 63,
             Self::SkipNameReserved => 64,
+            Self::OpenFailed => 65,
             _ => return None,
         })
     }
@@ -605,11 +610,11 @@ mod tests {
     use crate::language::testing::{english, german};
 
     #[test]
-    fn the_numbers_run_from_1_to_64_with_none_twice() {
+    fn the_numbers_run_from_1_to_65_with_none_twice() {
         let mut numbers: Vec<u16> = Text::ALL.iter().filter_map(|text| text.number()).collect();
         numbers.sort_unstable();
 
-        assert_eq!(numbers, (1..=64).collect::<Vec<_>>());
+        assert_eq!(numbers, (1..=65).collect::<Vec<_>>());
     }
 
     #[test]

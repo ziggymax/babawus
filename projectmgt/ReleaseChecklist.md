@@ -133,7 +133,8 @@ Start: `tester` logged in; Babawus closed; no stick in; a terminal open.
 - [ ] Switch back to `tester` the same way: {{Switch}}, choose `tester`, and type its password (`w`). → `tester`'s desktop, with Babawus open as you left it.
 - [ ] Without administrator rights: the script has ended every desktop session, `tester`'s and `standard`'s, which closed Babawus too, and logged the desktop in as `standard`, with both sticks still in. Start Babawus. → Both sticks show "Open for another account", with an amber "!", a grey stick, and only their Eject buttons: no "Start backup", and no buttons in the details. <!-- vm: login standard -->
 - [ ] Turn Advanced on: Menu → Advanced, and "Continue". → Still no "Start backup", and no buttons in the details.
-- [ ] Both sticks have been pulled out and plugged back in for you. → Both show "Not set up for you". <!-- vm: plug A; plug B -->
+- [ ] Both sticks have been pulled out and plugged back in for you. → Stick A shows "Not set up for you", and so does stick B on Mint. On Ubuntu and Fedora, which never open an Ext4 stick by themselves, stick B shows "The stick isn't opened", with "Press “Open”, or open it in the file manager. #1" and an "Open" button. <!-- vm: plug A; plug B -->
+- [ ] **Ubuntu and Fedora only:** select stick B, and press "Open". → Stick B is listed as BACKUP-B, selected, with "Not set up for you".
 - [ ] Select stick A, and press "Prepare…". → Ext4 is greyed out, with "Only an administrator can choose Ext4, …" below it, and "I understand that everything on this stick will be erased" shows without scrolling, with both sticks in.
 - [ ] Keep exFAT and the name `BACKUP-A`, tick "I understand…", and press "Erase and format". → No password is asked for, and "BACKUP-A is ready".
 - [ ] Press "Back", and select stick B, which `tester` formatted with Ext4. → "Not set up for you", with "Change setup…".
@@ -223,7 +224,8 @@ Start: `tester` logged in; Babawus running, Advanced on; stick A and stick B in,
 - [ ] In the main window, with stick B selected, press "Restore files…" again. → The whole window shows again, as the first time, not an empty frame.
 - [ ] While the Restore window is open, press stick B's Eject button in the main window. → The Restore window closes, and "You can pull out BACKUP-B now.", with OK.
 - [ ] Press OK. → Stick B has left the list.
-- [ ] Stick B has been pulled out and plugged back in for you. → It is listed again. <!-- vm: plug B -->
+- [ ] Stick B has been pulled out and plugged back in for you. → It is listed again; on Ubuntu and Fedora as "The stick isn't opened", with an "Open" button. <!-- vm: plug B -->
+- [ ] **Ubuntu and Fedora only:** select stick B, and press "Open". → Stick B is listed as BACKUP-B, selected.
 
 ## Every screen in German and Danish
 
@@ -310,7 +312,7 @@ Start: `tester` logged in; Babawus running, showing the verdict of a backup to s
 - [ ] Press OK. → Stick A stays in the list. (A file manager window showing the stick doesn't keep it in use: it just closes when the stick is ejected.)
 - [ ] In the terminal, leave the stick: `$ cd ~`. Press stick A's Eject button again. → A pop-up: "You can pull out BACKUP-A now."
 - [ ] Press OK. → The start screen, without stick A.
-- [ ] Both sticks have been pulled out and plugged back in for you. Select stick A. → Both are listed, and stick A is selected, with "Start backup" below it. <!-- vm: plug A; plug B -->
+- [ ] Both sticks have been pulled out and plugged back in for you. Select stick A. → Both are listed, and stick A is selected, with "Start backup" below it. On Ubuntu and Fedora, stick B shows as "The stick isn't opened"; it needn't be opened, as it is ejected next. <!-- vm: plug A; plug B -->
 - [ ] Press stick B's Eject button. → A pop-up: "You can pull out BACKUP-B now."
 - [ ] Press OK. → Stick B has left the list, and stick A is still selected, with "Start backup" below it.
 

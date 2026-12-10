@@ -147,6 +147,14 @@ impl RealSticks {
             .unwrap_or_else(|| Err(thread_ended(Step::Unmount)))
     }
 
+    /// Mounts the file systems `unmounted`, given by their object paths, as opening a drive
+    /// does. Only the tests use this directly, on loop devices, which have no drive to open.
+    pub fn mount_all(&self, unmounted: &[String]) -> error::Result<()> {
+        let unmounted = unmounted.to_vec();
+        self.run(move |udisks| async move { udisks.mount_all(&unmounted).await })
+            .unwrap_or_else(|| Err(Error::failed(THREAD_ENDED)))
+    }
+
     /// Unmounts the file systems `mounted`, given by their object paths. Only the tests use
     /// this directly, on loop devices, which have no drive to eject.
     pub fn unmount_all(&self, mounted: &[String]) -> Result<(), EjectError> {
@@ -178,6 +186,12 @@ impl Sticks for RealSticks {
         let id = drive_id.to_owned();
         self.run(move |udisks| async move { udisks.eject(&id).await })
             .unwrap_or_else(|| Err(EjectError::Failed(Error::failed(THREAD_ENDED))))
+    }
+
+    fn open(&self, drive_id: &str) -> error::Result<()> {
+        let id = drive_id.to_owned();
+        self.run(move |udisks| async move { udisks.open(&id).await })
+            .unwrap_or_else(|| Err(Error::failed(THREAD_ENDED)))
     }
 }
 
@@ -596,6 +610,29 @@ impl Udisks {
                 reason: Some(udisks_error(&error)),
             },
         })
+    }
+
+    /// Opens the drive with the udisks2 drive ID `id`, as a file manager does when it is
+    /// clicked: every file system on it that isn't mounted is mounted (I-205). On Ubuntu 26.04
+    /// and Fedora 45, e2fsprogs' `64-ext4.rules` keeps the desktop from mounting an Ext4 stick
+    /// by itself.
+    async fn open(&self, id: &str) -> error::Result<()> {
+        let unopened = self
+            .snapshot()
+            .unopened(id)
+            .ok_or_else(|| Error::of(Kind::Gone))?;
+        self.mount_all(&unopened).await
+    }
+
+    /// Mounts the file systems `unmounted`, given by their object paths.
+    async fn mount_all(&self, unmounted: &[String]) -> error::Result<()> {
+        for file_system in unmounted {
+            self.mount(file_system).await.map_err(|error| match error {
+                FormatError::Failed { error, .. } => error,
+                other => Error::failed(format!("{other:?}")),
+            })?;
+        }
+        Ok(())
     }
 
     /// Unmounts the file systems `mounted`, given by their object paths.
