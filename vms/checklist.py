@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Takes you through the release test on a test VM, one step at a time (T-196, T-209, T-212).
+"""Takes you through the release test on a test VM, one step at a time (T-196, T-209, T-212,
+T-217).
 
     vms/checklist.py <vm> <version> --packages <folder>
 
@@ -12,8 +13,10 @@ checklist.py prepares a VM for the release test", and act() the <!-- vm: … -->
 A new run first prepares the VM by itself, and stops with the reason if something isn't as it
 should be. Then it shows the steps
 one at a time, with this VM's own values from the checklist's table filled in where a step says
-{{Key}}, does what a step's hidden <!-- vm: … --> tag names once the tester presses Enter, and
-says what it did. It can type a step's commands and the test passwords into the VM. The answers
+{{Key}}. Where a step has a hidden <!-- vm: … --> tag, it says what it will do, does it once the
+tester presses Enter, and only then shows the step. Before each step it reads from the VM who is
+logged in, whether Babawus runs and where the sticks are, and prints it on a "Now:" line. It can
+type a step's commands, marked `$ …`, and the test passwords into the VM. The answers
 go to target/checklist/<version>/<vm>.md. A run that is stopped takes up again at the first step
 without an answer, without preparing again; delete that file to start over. Tags:
 
@@ -27,6 +30,7 @@ without an answer, without preparing again; delete that file to start over. Tags
 
 import argparse
 import datetime
+import json
 import re
 import readline  # gives input() line editing and a history
 import subprocess
@@ -40,6 +44,7 @@ CHECKLIST = ROOT / "projectmgt" / "ReleaseChecklist.md"
 DRIVER = [sys.executable, str(ROOT / "vms" / "driver.py")]
 IMAGES = Path.home() / ".local/share/libvirt/images"  # as in driver.py
 TAG = re.compile(r"\s*<!--\s*vm:\s*(.*?)\s*-->")
+COMMAND = re.compile(r"`\$ ([^`]+)`")
 PLACEHOLDER = re.compile(r"\{\{(.+?)\}\}")
 FIRST_ACCOUNT = "tester"  # logged in when the VM is ready
 SECOND_ACCOUNT = "standard"
@@ -50,8 +55,8 @@ How to answer. After each step, type one letter and press Enter:
   f  the step failed: something was different; it then asks what, and offers a screenshot
   n  add a note to this step, such as something odd, even if it passed
   s  save a screenshot of the VM with this step's answer
-  c  list the step's commands and other texts in backticks; c 2 types the second where the VM's
-     focus is, such as in a terminal, without Enter
+  c  list the step's commands, the texts marked `$ …`; c 2 types the second where the VM's
+     focus is, such as in a terminal, without the "$ " and without Enter
   w  type the test password of the account logged in, and Enter, where the VM's focus is, such
      as in a password pop-up; w standard types standard's
   b  go back to the step before, to answer it again; nothing the script did is undone or done
@@ -60,7 +65,9 @@ How to answer. After each step, type one letter and press Enter:
   t  show this VM's values, such as how to install a package or where sticks are mounted
   q  stop for now: the next run takes up again at this step
 Where the script does something on the VM for a step, such as plugging in a stick, it says what
-first, and does it when you press Enter. Lines starting "Done for you:" say what it did."""
+first ("On Enter: …"), does it when you press Enter, and then shows the step. "Done for you:"
+says what it did. "Start:" gives the state a section starts from, and "Now:" what the script
+reads from the VM before each step: who is logged in, whether Babawus runs, and the sticks."""
 
 TEST_FOLDER = r"""set -e; cd "$HOME"
 if [ -d BabawusTest ]; then chmod -R u+rwx BabawusTest; rm -rf BabawusTest; fi
@@ -80,6 +87,11 @@ sudo rm -rf "$home/StandardTest"
 sudo install -d -o {SECOND_ACCOUNT} -g {SECOND_ACCOUNT} "$home/StandardTest"
 echo 'A note of my own.' | sudo -u {SECOND_ACCOUNT} tee "$home/StandardTest/note.txt" > /dev/null"""
 
+STATE = r"""loginctl list-sessions --no-legend | awk '$4 ~ /seat/ {print "account", $3}'
+ps -o user= -C babawus | sort -u | sed 's/^/babawus /'
+lsblk -J -o SERIAL,LABEL,FSTYPE,MOUNTPOINT"""
+FILE_SYSTEMS = {"exfat": "exFAT", "ext4": "Ext4", "vfat": "FAT"}
+
 SESSION_TYPE = r"""s=$(loginctl list-sessions --no-legend | awk '$3 == "tester" && $4 ~ /seat/ {print $1; exit}')
 loginctl show-session "$s" -p Type --value"""
 
@@ -98,7 +110,8 @@ def known_tag(action):
 
 
 def read_checklist(vm, version):
-    """This VM's values from the table, by key, and the steps, as (section, text, tags)."""
+    """This VM's values from the table, by key, the steps, as (section, text, tags), and the
+    "Start:" line of each section that has one."""
     text = CHECKLIST.read_text()
     rows = [[c.strip() for c in line.strip().strip("|").split("|")]
             for line in text.split("## What differs per distribution")[1].split("\n## ")[0].split("\n")
@@ -110,10 +123,13 @@ def read_checklist(vm, version):
     newer = f"{major}.{minor}.{int(patch) + 1}"
     table = {row[0]: row[column].replace("<version>", version).replace("<newer version>", newer)
              for row in rows}
-    steps, section = [], ""
+    steps, section, starts = [], "", {}
     for line in text[text.index("## Installing"):].split("\n"):
         if line.startswith("## "):
             section = line[3:]
+        elif line.startswith("Start: "):
+            starts[section] = line
+            continue
         elif line.startswith("- [ ] "):
             steps.append([section, line[6:], []])
         elif line.startswith("  ") and line.strip() and steps:
@@ -123,13 +139,14 @@ def read_checklist(vm, version):
         if steps:
             steps[-1][2] += [a.strip() for tag in TAG.findall(line) for a in tag.split(";")]
             steps[-1][1] = TAG.sub("", steps[-1][1])
-    unknown = {key for _, text, _ in steps for key in PLACEHOLDER.findall(text)} - table.keys()
+    unknown = {key for text in [step[1] for step in steps] + list(starts.values())
+               for key in PLACEHOLDER.findall(text)} - table.keys()
     if unknown:
         sys.exit(f"The checklist uses {{{{…}}}} keys its table hasn't: {', '.join(sorted(unknown))}")
     unknown = {action for _, _, tags in steps for action in tags if not known_tag(action)}
     if unknown:
         sys.exit(f"The checklist has tags this script doesn't know: {', '.join(sorted(unknown))}")
-    return table, steps, newer
+    return table, steps, newer, starts
 
 
 def fill(text):
@@ -202,20 +219,25 @@ def newer_package():
     return newer
 
 
-def describe(action):
-    """What one tag does, in words."""
+def describe(action, done=True):
+    """What one tag does, in words: as done, or as what will be done."""
     verb, *rest = action.split()
+    will = "" if done else "will be "
     if verb == "revert":
-        return "back to the clean snapshot, with the clock set"
-    if verb in ("plug", "unplug"):
-        return f"stick {rest[0].upper()} " + ("plugged in" if verb == "plug" else "pulled out")
-    if verb == "touch" and rest == ["big.bin"]:
-        return "big.bin is changed (touch ~/BabawusTest/Photos/big.bin)"
-    if verb == "login":
-        return f"the desktop is logged in as {rest[0]}"
-    if verb == "newer-package":
-        return f"the {NEWER} package is built and copied into Downloads"
-    raise Stop(f"unknown tag {action!r}")
+        what = f"the VM {'went' if done else 'will go'} back to its clean snapshot, with the clock set"
+    elif verb in ("plug", "unplug"):
+        what = f"stick {rest[0].upper()} {will}" + ("plugged in" if verb == "plug" else "pulled out")
+    elif verb == "touch" and rest == ["big.bin"]:
+        what = f"big.bin {will}changed (touch ~/BabawusTest/Photos/big.bin)"
+    elif verb == "login":
+        what = (f"every desktop session {'ended' if done else 'will be ended'}, and the desktop "
+                f"{will}logged in as {rest[0]}")
+    elif verb == "newer-package":
+        what = (f"the {NEWER} package {will}built and copied into Downloads"
+                + ("" if done else " (a few minutes)"))
+    else:
+        raise Stop(f"unknown tag {action!r}")
+    return what
 
 
 def act(action):
@@ -228,6 +250,8 @@ def act(action):
         driver("run", VM, f"sudo date -s @{int(time.time())} > /dev/null")
     elif verb in ("plug", "unplug"):
         plug(rest[0].lower(), verb == "plug")
+        if verb == "plug":
+            wait_for_stick(rest[0].lower())
     elif verb == "touch":
         if not run("touch ~/BabawusTest/Photos/big.bin")[0]:
             raise Stop("touching big.bin failed")
@@ -236,6 +260,68 @@ def act(action):
     elif verb == "newer-package":
         newer_package()
     print(f"  Done for you: {done}.")
+
+
+def sticks_seen():
+    """The sticks the VM sees, by slot, each with its file system's label, type and mount point,
+    if it has one; and who is logged in and runs Babawus."""
+    ok, out = run(STATE)
+    if not ok or "{" not in out:
+        raise Stop("the VM's state couldn't be read")
+    head, _, listing = out.partition("{")
+    lines = [line.split() for line in head.splitlines() if len(line.split()) == 2]
+    sticks = {}
+    for device in json.loads("{" + listing)["blockdevices"]:
+        found = re.fullmatch(r"babawus-stick-([ab])", device.get("serial") or "")
+        if found:
+            parts = [device] + device.get("children", [])
+            sticks[found.group(1)] = next((part for part in parts if part.get("fstype")), {})
+    accounts = [name for kind, name in lines if kind == "account"
+                and name in (FIRST_ACCOUNT, SECOND_ACCOUNT)]
+    running = [name for kind, name in lines if kind == "babawus"]
+    return sticks, accounts, running
+
+
+def wait_for_stick(slot):
+    """Waits until the VM sees the stick just plugged in, and has opened it if it has a file
+    system, so that the next "Now:" line shows it."""
+    for _ in range(15):
+        time.sleep(1)
+        stick = sticks_seen()[0].get(slot)
+        if stick is not None and (not stick.get("fstype") or stick.get("mountpoint")):
+            return
+    if stick is None:
+        raise Stop(f"the VM doesn't see stick {slot.upper()}")
+
+
+def plugged_in():
+    """The slots libvirt has a stick in, whether or not the VM sees it."""
+    xml = subprocess.run(["virsh", "-c", "qemu:///session", "dumpxml", f"babawus-{VM}"],
+                         capture_output=True, text=True).stdout
+    return set(re.findall(r"alias name=.ua-stick-([ab]).", xml))
+
+
+def now():
+    """The "Now:" line: who is logged in, whether Babawus runs, and the sticks."""
+    try:
+        sticks, accounts, running = sticks_seen()
+    except Stop as error:
+        return f"Now: not known, as {error}."
+    parts = [f"{' and '.join(accounts) or 'nobody'} logged in",
+             f"Babawus running for {' and '.join(running)}" if running else "Babawus not running"]
+    plugged = plugged_in()
+    for slot in "ab":
+        stick = sticks.get(slot)
+        if stick is None:
+            parts.append(f"stick {slot.upper()} "
+                         + ("plugged in but not seen, as after ejecting" if slot in plugged else "out"))
+        elif not stick.get("fstype"):
+            parts.append(f"stick {slot.upper()} in, blank")
+        else:
+            kind = FILE_SYSTEMS.get(stick["fstype"], stick["fstype"])
+            parts.append(f"stick {slot.upper()} in: {stick.get('label') or 'no name'}, {kind}, "
+                         + ("opened" if stick.get("mountpoint") else "not opened"))
+    return "Now: " + "; ".join(parts) + "."
 
 
 def snapshot_date():
@@ -305,7 +391,7 @@ parser.add_argument("version", help="the version being released, such as 1.3.0")
 parser.add_argument("--packages", required=True, help="the folder with the .deb and the .rpm")
 ARGS = parser.parse_args()
 VM = ARGS.vm
-TABLE, STEPS, NEWER = read_checklist(VM, ARGS.version)
+TABLE, STEPS, NEWER, STARTS = read_checklist(VM, ARGS.version)
 NAME = TABLE.pop("")
 FOLDER = ROOT / "target" / "checklist" / ARGS.version
 FOLDER.mkdir(parents=True, exist_ok=True)
@@ -356,19 +442,28 @@ def screenshot(number, notes):
         print(f"  Not saved: {error}")
 
 
+def do(tags):
+    """Does what a step's tags name, and says so."""
+    for action in tags:
+        try:
+            act(action)
+        except Stop as error:
+            print(f"  Not done: {action}: {error}")
+
+
 def ask(number, again=False):
     """Shows a step, does its tags when the tester says so, and writes the answer. A step gone
     back to (again) has its tags done only with r. Gives the number of the step to show next,
     and whether it is one gone back to."""
     section, text, tags = STEPS[number - 1]
     print(f"\n── {number}/{len(STEPS)}  {section} ──")
-    for paragraph in fill(text).split("\n"):
-        print(textwrap.fill(paragraph, 100, subsequent_indent="  "))
+    if section in STARTS and (number == 1 or STEPS[number - 2][0] != section):
+        print(textwrap.fill(fill(STARTS[section]), 100, subsequent_indent="  "))
     if tags and again:
         print(f"  Done for you before: {'; '.join(describe(action) for action in tags)}. "
               "r does it again.")
     elif tags:
-        print(f"  On Enter, done for you: {'; '.join(describe(action) for action in tags)}.")
+        print(f"  On Enter: {'; '.join(describe(action, done=False) for action in tags)}.")
         while True:
             key = input("[Enter do it · b back · q quit] > ").strip().lower()
             if not key:
@@ -381,15 +476,13 @@ def ask(number, again=False):
                 sys.exit(0)
             else:
                 print("  Press Enter, or type b or q, then Enter.")
-    commands = re.findall(r"`([^`]+)`", fill(text))
-    redo, notes = bool(tags) and not again, []
+        do(tags)
+    print(now())
+    for paragraph in fill(text).split("\n"):
+        print(textwrap.fill(paragraph, 100, subsequent_indent="  "))
+    commands = COMMAND.findall(fill(text))
+    notes = []
     while True:
-        for action in tags if redo else []:
-            try:
-                act(action)
-            except Stop as error:
-                print(f"  Not done: {action}: {error}")
-        redo = False
         key, _, argument = input(f"[{KEYS}] > ").strip().partition(" ")
         key, argument = key.lower(), argument.strip()
         if key in ("p", "f"):
@@ -400,7 +493,7 @@ def ask(number, again=False):
             screenshot(number, notes)
         elif key == "c" and not argument:
             print("\n".join(f"  {i}  {command}" for i, command in enumerate(commands, 1))
-                  or "  This step has no texts in backticks.")
+                  or "  This step has no commands.")
         elif key == "c":
             if argument.isdigit() and 1 <= int(argument) <= len(commands):
                 try:
@@ -421,7 +514,8 @@ def ask(number, again=False):
             if back:
                 return back, True
         elif key == "r":
-            redo = True
+            do(tags)
+            print(now())
         elif key == "t":
             print("\n".join(f"  {row}: {cell}" for row, cell in TABLE.items()))
         elif key == "q":
@@ -451,11 +545,16 @@ print(f"{NAME}: the release checklist for Babawus {ARGS.version}, {len(STEPS)} s
 print(HELP + "\n")
 try:
     if answered():
+        steps = re.search(r"^Steps: (\d+)$", results.read_text(), re.M)
+        if not steps or int(steps.group(1)) != len(STEPS):
+            sys.exit(f"{results} has answers for a checklist with "
+                     f"{steps.group(1) if steps else 'another number of'} steps, and this one has "
+                     f"{len(STEPS)}: rename it to start over")
         print(f"Taking up again at step {first_unanswered()}. The VM was prepared when this run "
               f"started; to start over from the beginning, delete {results}.")
     else:
         prepare()
-        results.write_text(f"# Release {ARGS.version} checklist on {NAME}\n\n")
+        results.write_text(f"# Release {ARGS.version} checklist on {NAME}\n\nSteps: {len(STEPS)}\n\n")
 except Stop as error:
     sys.exit(f"\nStopped: {error}")
 

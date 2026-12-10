@@ -793,6 +793,7 @@ def cmd_plug(conn, args):
           <driver name="qemu" type="raw"/>
           <source file="{path}"/>
           <target dev="sd{'xyz'['abc'.index(args.slot)]}" bus="usb" removable="on"/>
+          <serial>babawus-stick-{args.slot}</serial>
           <alias name="{stick_alias(args.slot)}"/>
         </disk>"""
     dom.attachDeviceFlags(device, libvirt.VIR_DOMAIN_AFFECT_LIVE)

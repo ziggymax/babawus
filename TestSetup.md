@@ -96,7 +96,7 @@ Claude uses the driver to drive the window in every guest, and the smoke test us
 
 ## Sticks
 
-- **Emulated sticks** are image files on the host, formatted there or left blank for Babawus to format, which the driver plugs into a guest as a USB disk. The guest sees a real USB stick arrive and leave, and the same image gives the same result every time. udisks2 in the guest reports them as removable USB sticks, as it does a real one. They are used for the smoke test and for most testing by hand.
+- **Emulated sticks** are image files on the host, formatted there or left blank for Babawus to format, which the driver plugs into a guest as a USB disk. The guest sees a real USB stick arrive and leave, and the same image gives the same result every time. udisks2 in the guest reports them as removable USB sticks, as it does a real one. They are used for the smoke test and for most testing by hand. Each has a serial number by its slot, such as `babawus-stick-a`, so that `vms/checklist.py` can tell stick A from stick B in the guest.
 - **Real sticks** are passed through from the host for the steps that are about hardware, such as speed or pulling a stick out during a backup. The driver finds a stick by its serial number (`vms/driver.py sticks` lists them), so that two identical sticks are told apart wherever they are plugged in. While a VM has it, the stick disappears from the host, and only one VM can have it at a time.
 
 ## Testing
