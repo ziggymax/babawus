@@ -40,6 +40,7 @@ The script puts this VM's value in place of each `{{key}}` in the steps.
 | Find | open the menu in the lower left, and type "Backup" | press the Super key (the one with the Windows logo), and type "Backup" | press the Super key (the one with the Windows logo), and type "Backup" |
 | Switch | open the menu in the lower left, press its "Log out" button, then "Switch User" | open the system menu in the top right, press the power button, then "Switch User…" | open the system menu in the top right, press the power button, then "Switch User…" |
 | Mounted | /media/tester | /run/media/tester | /run/media/tester |
+| Editor | xed | gnome-text-editor | gnome-text-editor |
 | Uninstall | `$ sudo apt remove babawus` | `$ sudo apt remove babawus` | `$ sudo dnf remove babawus` |
 
 ## How checklist.py prepares a VM for the release test
@@ -51,7 +52,7 @@ A new run does all of this by itself before the first step, and checks each part
 - It plugs in the two stick images, **stick A** (`<vm>-a.img`) and **stick B** (`<vm>-b.img`), checks that both are seen, pulls them out again, and empties them, so that each run starts with two blank sticks and no name from an earlier run.
 - It makes `~/BabawusTest` afresh, holding `Letters/anna.txt` and `Letters/old/draft.txt` (small texts), `Letters/notes.tmp`, `meeting: notes.txt` (with a `:`, which Windows can't read), `aux.txt` (a name Windows keeps for a device), `Photos/big.bin` (2 GB, so that a copy takes long enough to pull out a stick), and `secret.txt`, which can't be read.
 - It makes `StandardTest/note.txt` afresh in the home folder of `standard`, so that this account has a file to back up.
-- It copies `{{Package}}` into `~/Downloads`.
+- It copies {{Package}} into `~/Downloads`.
 
 When it says "The VM is ready", no stick is plugged in, Babawus isn't installed, and you are logged in as `tester`, with administrator rights; its password is in `vms/accounts.toml`.
 
@@ -66,7 +67,7 @@ Each step says what to do, then **→** what should be seen. Texts in quotes are
 
 ## Installing
 
-Start: `tester` logged in; Babawus isn't installed; no stick in; `{{Package}}` in `~/Downloads`.
+Start: `tester` logged in; Babawus isn't installed; no stick in; {{Package}} in `~/Downloads`.
 
 - [ ] Install {{Package}}: {{Install}}. → On Mint, Captain shows "Basic Backup With Usb Storage" (it capitalises every word), and on Ubuntu, App Center shows "babawus" and "Basic backup with USB storage"; below it, three short paragraphs about Babawus. (App Center also shows "License: unknown" and a blank icon, as for every package from outside it.) It installs after asking for your password. The dependencies (`udisks2`, `exfatprogs`, `e2fsprogs`, `acl`) are already there or come with it.
 - [ ] Close Captain or App Center, if it is open. Find Babawus: {{Find}}. → An entry "Backup" with the Babawus elephant icon is there, straight away, without logging out first. Right after installing, the search may need a few seconds to find it.
@@ -138,7 +139,7 @@ Start: `tester` logged in; Babawus closed; no stick in; a terminal open.
 - [ ] Select stick A, and press "Prepare…". → Ext4 is greyed out, with "Only an administrator can choose Ext4, …" below it, and "I understand that everything on this stick will be erased" shows without scrolling, with both sticks in.
 - [ ] Keep exFAT and the name `BACKUP-A`, tick "I understand…", and press "Erase and format". → No password is asked for, and "BACKUP-A is ready".
 - [ ] Press "Back", and select stick B, which `tester` formatted with Ext4. → "Not set up for you", with "Change setup…".
-- [ ] Press "Change setup…", and "Add this computer and your account". → Your backup profile shows as set up.
+- [ ] With stick B selected, press "Change setup…", and "Add this computer and your account". → Your backup profile shows as set up.
 - [ ] Press "Choose what to back up…", tick `StandardTest`, which holds `note.txt`, and press "Done". → The setup again, with `StandardTest` chosen.
 - [ ] Press "Save". → "Stick setup saved." The start screen shows stick B as "Ready", "No backup yet".
 - [ ] Press "Start backup". → "All good". Note any password that was asked for, and whose.
@@ -167,7 +168,7 @@ Start: `tester` logged in; Babawus running, Advanced off; stick A (BACKUP-A, exF
 - [ ] With stick A selected, press "Change setup…", press the + of "Older versions to keep", and turn Advanced off in the menu. → "Leave without saving?"
 - [ ] Choose "Keep editing". → The setup is still showing with the change, and Advanced is still ticked in the menu.
 - [ ] Turn Advanced off in the menu again, and choose "Leave without saving". → The start screen, with Advanced off.
-- [ ] Damage the setup by hand: open `{{Mounted}}/BACKUP-A/.babawus/babawus_config` in a text editor, change `older_versions = 10` to `11` in your backup profile, save it, and close the editor. → Nothing to see yet.
+- [ ] Damage the setup by hand: open a terminal and run `$ {{Editor}} {{Mounted}}/BACKUP-A/.babawus/babawus_config`. In the editor, change `older_versions = 10` to `11` in your backup profile, save it, and close the editor and the terminal. → Nothing to see yet.
 - [ ] Stick A has been pulled out and plugged back in for you. Select it. → "Needs attention". <!-- vm: plug A -->
 - [ ] Turn Advanced on, and press "Change setup…". → It warns that the setup "was changed outside Babawus, or is damaged", and shows 11 in your backup profile.
 - [ ] Set it back to 10, press the + of "Remind after days without a backup" once, and press "Save". → "Ready" again.
@@ -285,7 +286,7 @@ Start: `tester` logged in; Babawus closed; stick A and stick B in.
 - [ ] Choose "Keep going". → It carries on. Wait for the verdict: "Some files were skipped".
 - [ ] `big.bin` has been changed for you again, as the backup in the step before copied it. Press "Back" and "Start backup", press "Cancel" while it says "Backing up…", and choose "Stop backup" at once: the copy goes on while Babawus asks, and if it finishes first, the question goes away. → It stops soon: "Backup not finished", "You stopped the backup." <!-- vm: touch big.bin -->
 - [ ] Press "Back" and "Start backup", and close the window while it copies. → The same question: "Stop the backup?"
-- [ ] Choose "Stop backup". → The window closes once the run has ended.
+- [ ] Choose "Stop backup". → Babawus closes once the run has ended.
 - [ ] Start Babawus, select stick A, and press "Show history". → The stopped runs show as "Backup not finished".
 - [ ] Press "Back". → The start screen, with stick A selected.
 
@@ -330,7 +331,7 @@ Start: `tester` logged in; Babawus running; stick A in, stick B ejected; a termi
 
 Start: `tester` logged in; Babawus running; stick A in; a terminal open.
 
-- [ ] Close Babawus. In the terminal, run {{Uninstall}}. → It asks for your password, and removes Babawus.
+- [ ] Close Babawus. In the terminal, run {{Uninstall}}. → It removes Babawus. It may not ask for your password, as `sudo` doesn't ask again for a few minutes after it last did.
 - [ ] {{Find}}. → No "Backup" entry.
 - [ ] Run `$ ls /usr/share/babawus/languages`. → Only `fr.toml`, the file added by hand, is left.
 - [ ] Remove it and its folder: `$ sudo rm -r /usr/share/babawus`. → No output.
