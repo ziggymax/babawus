@@ -179,6 +179,28 @@ fn an_edit_makes_the_file_damaged_but_the_configuration_can_be_checked() {
 }
 
 #[test]
+fn an_edit_keeps_what_is_left_out() {
+    // The release test edits `older_versions` by hand, and expects the files and folders left
+    // out to stay so (T-214).
+    let mut config = config();
+    let tester = account_mut(&mut config);
+    tester.selected = vec!["BabawusTest".to_owned()];
+    tester.exclude_folders = vec!["BabawusTest/Letters/old".to_owned()];
+    tester.exclude_files = vec!["BabawusTest/Letters/anna.txt".to_owned()];
+    let edited = text_of(&config).replace("older_versions = 10", "older_versions = 11");
+
+    let Loaded::Damaged(Some(found)) = parse_text(&edited) else {
+        panic!("the edit went unnoticed");
+    };
+
+    assert_eq!(account(&found).exclude_folders, ["BabawusTest/Letters/old"]);
+    assert_eq!(
+        account(&found).exclude_files,
+        ["BabawusTest/Letters/anna.txt"]
+    );
+}
+
+#[test]
 fn saving_a_checked_configuration_clears_the_damage() {
     let edited = text_of(&config()).replace("mint\"\nhostname", "mint\"\nhostname ");
     let Loaded::Damaged(Some(found)) = parse_text(&edited) else {
