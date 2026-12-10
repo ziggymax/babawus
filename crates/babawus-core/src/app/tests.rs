@@ -74,6 +74,15 @@ fn stick() -> Snapshot {
     }
 }
 
+/// [`stick`], with its file system not mounted, as Ubuntu and Fedora leave an Ext4 stick
+/// (I-205).
+fn unopened_stick() -> Snapshot {
+    let mut snapshot = stick();
+    snapshot.volumes[0].mount_point = None;
+    snapshot.blocks[1].mount_points.clear();
+    snapshot
+}
+
 /// An app with fake ports, and the fakes a test changes.
 struct Test {
     app: App,
@@ -264,6 +273,47 @@ fn ejecting_says_so_and_then_tells_how_it_went() {
     let view = test.intent(Intent::Answer(Some(0)));
     assert_eq!(view.question, None);
     assert!(start_view(&view).rows[0].eject_enabled);
+}
+
+#[test]
+fn opening_a_stick_lists_its_medium_selected() {
+    let mut test = Test::new(Snapshot::default());
+    test.make_babawus_medium();
+    test.sticks.set(unopened_stick());
+    let view = test.wait_for(|view| start_view(view).selected.as_deref() == Some(STICK));
+    let DetailsView::Stick { details, .. } = &start_view(&view).details else {
+        panic!("no details");
+    };
+    assert_eq!(details.buttons[0].action, Action::Open);
+
+    test.app.intent(Intent::Act(Action::Open));
+    let view = test.wait_for(|view| start_view(view).selected.as_deref() == Some(VOLUME));
+
+    let start = start_view(&view);
+    assert_eq!(start.rows.len(), 1);
+    assert!(matches!(
+        &start.details,
+        DetailsView::Stick { notice: None, .. }
+    ));
+}
+
+#[test]
+fn a_stick_that_cant_be_opened_says_so() {
+    let mut test = Test::new(unopened_stick());
+    *test.sticks.opened.lock().unwrap() =
+        Err(crate::error::Error::of(crate::error::Kind::NoPermission));
+    test.wait_for(|view| start_view(view).selected.as_deref() == Some(STICK));
+
+    test.app.intent(Intent::Act(Action::Open));
+    let failed = Text::OpenFailed.fill(en(), &[("label", "BACKUP-A")]);
+    let view = test.wait_for(|view| {
+        matches!(
+            &start_view(view).details,
+            DetailsView::Stick { notice: Some(notice), .. } if *notice == failed
+        )
+    });
+
+    assert_eq!(start_view(&view).selected.as_deref(), Some(STICK));
 }
 
 #[test]

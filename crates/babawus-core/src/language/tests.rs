@@ -253,7 +253,11 @@ fn a_numbered_text_is_named_with_its_number_and_the_help_writes_its_message() {
     let help = Text::Help.get(english());
 
     assert!(help.contains("\n#14 The stick is full.\n"), "{help}");
-    assert!(help.contains("\n#1 The stick isn't opened. Pull it out and plug it back in.\n"));
+    assert!(
+        help.contains(
+            "\n#1 The stick isn't opened. Press “Open”, or open it in the file manager.\n"
+        )
+    );
     assert!(help.contains("\n#34 … could not be ejected."));
 }
 

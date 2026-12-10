@@ -413,7 +413,7 @@ fn a_stick_that_isnt_opened_is_listed_by_its_name() {
     );
     assert_eq!(
         details.explanation.as_deref(),
-        Some("Pull it out and plug it back in. #1")
+        Some("Press “Open”, or open it in the file manager. #1")
     );
     assert_eq!(details.start_backup, None);
 }
@@ -441,14 +441,46 @@ fn a_stick_without_a_file_system_is_listed_by_its_size() {
 }
 
 #[test]
-fn a_stick_that_cant_be_used_only_offers_prepare_and_only_under_advanced() {
+fn a_stick_that_isnt_opened_offers_open_always_and_prepare_under_advanced() {
     let sticks = unprepared(&stick_snapshot(false));
+
+    assert_eq!(
+        actions(&unprepared_details(&sticks[0], en(), false)),
+        [Action::Open]
+    );
+    assert_eq!(
+        actions(&unprepared_details(&sticks[0], en(), true)),
+        [Action::Open, Action::Prepare]
+    );
+}
+
+#[test]
+fn a_stick_without_a_file_system_only_offers_prepare_and_only_under_advanced() {
+    let mut snapshot = stick_snapshot(false);
+    snapshot.volumes.clear();
+    let sticks = unprepared(&snapshot);
 
     assert_eq!(actions(&unprepared_details(&sticks[0], en(), false)), []);
     assert_eq!(
         actions(&unprepared_details(&sticks[0], en(), true)),
         [Action::Prepare]
     );
+}
+
+#[test]
+fn a_stick_that_has_been_opened_is_selected_as_its_medium() {
+    let closed = stick_snapshot(false);
+    let stick = unprepared(&closed).remove(0);
+    let opened = stick_snapshot(true);
+    let media: Vec<_> = opened
+        .media()
+        .into_iter()
+        .map(|medium| (medium, None))
+        .collect();
+
+    let selected = selected_row(&media, &[], Some(&stick.drive.object_path));
+
+    assert_eq!(selected, Some(media[0].0.volume.object_path.clone()));
 }
 
 #[test]

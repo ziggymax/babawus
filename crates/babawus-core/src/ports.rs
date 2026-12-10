@@ -138,8 +138,8 @@ pub enum Taken {
     AlreadyOpen(String),
 }
 
-/// The USB sticks attached to this computer. Every call blocks until it is done, so formatting
-/// and ejecting belong on a worker thread. See "Formatting a medium" and "Offer to eject" in
+/// The USB sticks attached to this computer. Every call blocks until it is done, so formatting,
+/// ejecting and opening belong on a worker thread. See "Formatting a medium" and "Offer to eject" in
 /// Requirements.md.
 pub trait Sticks: Send + Sync {
     /// What the system reports about the sticks right now.
@@ -159,6 +159,11 @@ pub trait Sticks: Send + Sync {
     /// Ejects the drive with the ID `drive_id`, like "Safely remove" in a file manager: every
     /// file system on it is unmounted, and then it is powered off, if possible.
     fn eject(&self, drive_id: &str) -> Result<Ejected, EjectError>;
+
+    /// Opens the drive with the ID `drive_id`, as a file manager does when it is clicked: every
+    /// file system on it that isn't mounted is mounted. A drive that has gone, or isn't a USB
+    /// medium, gives an error of the kind [`Gone`](error::Kind::Gone) (I-205).
+    fn open(&self, drive_id: &str) -> error::Result<()>;
 }
 
 /// Something about the sticks may have changed. Read [`Sticks::snapshot`] again to see what.

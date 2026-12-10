@@ -167,6 +167,23 @@ impl Snapshot {
             mounted,
         })
     }
+
+    /// The object paths of the file systems on the drive with the udisks2 drive ID `id` that
+    /// aren't mounted, which opening it mounts, or nothing if it has gone or isn't a USB medium
+    /// (I-205).
+    pub fn unopened(&self, id: &str) -> Option<Vec<String>> {
+        let drive = self
+            .drives
+            .iter()
+            .find(|drive| !id.is_empty() && drive.id == id && drive.is_usb_medium())?;
+        Some(
+            self.volumes
+                .iter()
+                .filter(|volume| volume.drive == drive.object_path && volume.mount_point.is_none())
+                .map(|volume| volume.object_path.clone())
+                .collect(),
+        )
+    }
 }
 
 /// What a medium in the list is ready for.

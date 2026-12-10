@@ -202,6 +202,10 @@ pub fn sticks<T>(sticks: &dyn Sticks, change: impl FnOnce() -> T) -> T {
             ("a_drive_that_is_not_there_is_not_ejected", |sticks| {
                 assert_eq!(sticks.eject(NO_DRIVE), Err(EjectError::Gone));
             }),
+            ("a_drive_that_is_not_there_is_not_opened", |sticks| {
+                let error = sticks.open(NO_DRIVE).unwrap_err();
+                assert_eq!(error.kind(), crate::error::Kind::Gone, "{error:?}");
+            }),
         ],
     );
     eprintln!("case: a_change_gives_a_notice");

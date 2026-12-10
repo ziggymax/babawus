@@ -26,7 +26,7 @@ Logo = "Babawus glemmer aldrig"
 PlugIn = "Sæt dit backup-stik i"
 ChooseMedium = "Vælg et USB-stik på listen"
 StickNotOpened = "USB-stikket er ikke åbnet"
-StickNotOpenedAdvice_1 = "Tag det ud, og sæt det i igen."
+StickNotOpenedAdvice_1 = "Tryk på »Åbn«, eller åbn det i filhåndteringen."
 StickCantBeUsed = "Det USB-stik, der er sat i, kan ikke bruges endnu"
 StickCantBeUsedAdvice_2 = "Det kan forberedes under »Avanceret« med »Forbered…«."
 AlreadyOpenDetail_4 = "Bed personen om at lukke det, eller skift til vedkommendes konto."
@@ -65,6 +65,8 @@ ShowHistoryTooltip = "Se, hvornår der blev taget backup til dette USB-stik, og 
 WhatsBackedUp = "Hvad der tages backup af"
 WhatsBackedUpTooltip = "Se, hvilke af dine filer og mapper der der bliver taget backup af til dette USB-stik"
 EjectTooltip = "Gør dette USB-stik klar til at blive taget ud"
+Open = "Åbn"
+OpenTooltip = "Åbn USB-stikket, som filhåndteringen gør, når du klikker på det"
 Prepare = "Forbered…"
 PrepareTooltip = "Slet alt på dette USB-stik, og sæt det op til backup med Babawus"
 ChangeSetup = "Ændr opsætning…"
@@ -138,6 +140,8 @@ EjectedUnmountedOnly = "Du kan roligt tage {label} ud nu, også selvom lampen bl
 EjectBusy_33 = "{label} bruges stadig af et andet program, for eksempel en terminal eller en fil, der bliver kopieret. Luk det, eller vent, til det er færdigt, og prøv igen."
 EjectGone = "{label} er allerede taget ud."
 EjectFailed_34 = "{label} kunne ikke skubbes ud. Luk de programmer, der bruger det, og prøv igen."
+Opening = "Åbner {label}…"
+OpenFailed_65 = "{label} kunne ikke åbnes. Tag det ud, og sæt det i igen, eller åbn det i filhåndteringen."
 
 HistoryHeading = "backups til dette USB-stik"
 HistoryEmpty = "Der er ikke taget backup til dette USB-stik endnu."
@@ -422,7 +426,7 @@ Med "{MenuReminder}", i menuen, mens "{MenuAdvanced}" er slået til, ser Babawus
 Når noget går galt, slutter meddelelsen med et nummer, for eksempel #14. Søg efter nummeret her for at se, hvad det betyder, og hvad du skal gøre.
 
 #1
-Systemet har ikke åbnet USB-stikket. Hvis det ikke hjælper at sætte det i igen, så åbn USB-stikket i filhåndteringen.
+Systemet har ikke åbnet USB-stikket. Tryk på "{Open}" under det, eller åbn USB-stikket i filhåndteringen. Ubuntu og Fedora åbner aldrig selv et USB-stik, der er forberedt med Ext4, så det skal gøres, hver gang det sættes i.
 
 #2
 Der er intet på USB-stikket, som Babawus kan læse, for eksempel fordi det er nyt eller har været brugt til noget andet. Forbered det under "{MenuAdvanced}" med "{Prepare}". Det sletter alt på det.
@@ -612,4 +616,7 @@ Babawus gemmer påmindelsen i mappen .config/autostart i din hjemmemappe. Tjek, 
 
 #64
 Windows bruger navnene CON, PRN, AUX, NUL, COM0 til COM9 og LPT0 til LPT9 til enheder, også med en endelse som CON.txt. Omdøb filen, eller tillad sådanne navne på et Ext4-USB-stik, som #25 forklarer.
+
+#65
+Systemet afviste at åbne USB-stikket, eller dets filsystem er beskadiget. Hvis filhåndteringen heller ikke kan åbne det, så prøv USB-stikket i en anden computer.
 """

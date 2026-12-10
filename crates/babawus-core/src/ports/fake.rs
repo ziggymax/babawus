@@ -225,14 +225,15 @@ impl Drop for HeldComputerLock {
     }
 }
 
-/// Sticks that a test sets up as a [`Snapshot`], and whose formatting and ejecting give the
-/// results the test sets.
+/// Sticks that a test sets up as a [`Snapshot`], and whose formatting, ejecting and opening give
+/// the results the test sets.
 #[derive(Debug)]
 pub struct FakeSticks {
     snapshot: Mutex<Snapshot>,
     listeners: Mutex<Vec<Sender<Changed>>>,
     pub formatted: Mutex<Result<PathBuf, error::Error>>,
     pub ejected: Mutex<Result<Ejected, EjectError>>,
+    pub opened: Mutex<error::Result<()>>,
 }
 
 impl Default for FakeSticks {
@@ -242,6 +243,7 @@ impl Default for FakeSticks {
             listeners: Mutex::default(),
             formatted: Mutex::new(Ok(PathBuf::from("/media/usera/BACKUP"))),
             ejected: Mutex::new(Ok(Ejected::PoweredOff)),
+            opened: Mutex::new(Ok(())),
         }
     }
 }
@@ -288,6 +290,31 @@ impl Sticks for FakeSticks {
             .eject_plan(drive_id)
             .ok_or(EjectError::Gone)?;
         lock(&self.ejected).clone()
+    }
+
+    /// Gives what [`opened`](Self::opened) holds, for a drive that may be opened. If that is
+    /// success, the drive's file systems are mounted below `/media/usera`, with a notice.
+    fn open(&self, drive_id: &str) -> error::Result<()> {
+        let mut snapshot = self.snapshot();
+        let unopened = snapshot
+            .unopened(drive_id)
+            .ok_or_else(|| error::Error::of(error::Kind::Gone))?;
+        let opened = lock(&self.opened).clone();
+        if opened.is_ok() {
+            for volume in &mut snapshot.volumes {
+                if unopened.contains(&volume.object_path) {
+                    let point = PathBuf::from("/media/usera").join(&volume.label);
+                    volume.mount_point = Some(point.clone());
+                    for block in &mut snapshot.blocks {
+                        if block.object_path == volume.object_path {
+                            block.mount_points = vec![point.clone()];
+                        }
+                    }
+                }
+            }
+            self.set(snapshot);
+        }
+        opened
     }
 }
 

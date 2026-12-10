@@ -17,6 +17,7 @@ What is new, for the release notes:
 - Names Windows can't read are no longer copied, on any stick: names that aren't valid Unicode, that have `" * : < > ? \ |` in them, that end with a dot or a space, or that Windows keeps for a device, such as `CON`. An Ext4 stick used only on Linux can allow them in its setup. A stick saved by 1.3 needs 1.3 on every computer that uses it (T-206).
 - The log window shows underscores on Ubuntu (T-148), can be read on a dark theme (T-163), and scrolls to the highlighted run (T-164).
 - Only one Babawus per computer works on Fedora too: the lock moved to `/dev/shm` (T-150).
+- A stick that isn't opened can be opened with "Open" in its details, as Ubuntu 26.04 and Fedora 45 never open an Ext4 stick by themselves (T-213).
 - "Prepare a stick" fits the screen: the stick is chosen on the start screen, which also lists the sticks that can't be used yet (T-151).
 - Babawus opens dark on Ubuntu when the dark style is on (T-165, T-178).
 - Help begins with a notice on the messages' numbers (T-162).
@@ -29,7 +30,6 @@ In the order to do them. State is Pending or In progress. T-202 to T-207 are don
 | ID | Task, and when it is done | State | Links |
 | --- | --- | --- | --- |
 | T-153 | Version 1.3.0, the `rewrite` branch merged, then a smoke test on all three test VMs and the [release checklist](ReleaseChecklist.md) on Linux Mint 22.3, on CI's packages for that commit; done when both pass, or each failure has a task | In progress | |
-| T-213 | Find out why a stick the script plugs back in is sometimes not mounted by the desktop, so that Babawus shows "not mounted" and "The stick isn't opened #1": mostly the Ext4 stick B (steps 32, 59 and 102 of T-154 on Ubuntu 26.04; steps 49 and 52 of T-155 on Fedora 45), once a stick on Fedora (step 179), which opening it in the file manager mounted; it worked on Mint; and fix it; done when those steps pass on Ubuntu and Fedora | Pending | |
 | T-214 | Find out why `anna.txt` was ticked again in "Choose what to back up" after the damaged setup was mended and saved (step 46 of T-154), though steps 56 and 57 found it left out, and fix it if it is Babawus; done when step 46 passes on Ubuntu | Pending | |
 | T-216 | Find out why a stick the script plugs in was sometimes not there (steps 19 and 101 of T-154, step 100 on Mint), and why `w` didn't type `standard`'s password at the login screen in step 27, and fix `vms/checklist.py` or `vms/driver.py`; done when both work on Ubuntu | Pending | |
 | T-218 | Correct the release test where the Fedora run of T-155 found it unclear: the Installing "Start:" line shows the package in double backticks; step 53 doesn't name stick B; step 77's path has to be typed, so it becomes a `$` command that opens the editor; step 164 should say Babawus closes; step 187 should say `sudo` may not ask again so soon; and `vms/checklist.py` names screenshots by step only, so one VM's overwrites another's; done when a dry run shows them right | Pending | |

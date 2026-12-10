@@ -42,4 +42,8 @@ impl Sticks for RealSticks {
     fn eject(&self, _drive_id: &str) -> Result<Ejected, EjectError> {
         match self.never {}
     }
+
+    fn open(&self, _drive_id: &str) -> error::Result<()> {
+        match self.never {}
+    }
 }
