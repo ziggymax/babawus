@@ -433,7 +433,7 @@ def account_at(number):
 
 
 def screenshot(number, notes):
-    name = f"{number:03d}-{len(notes)}.png"
+    name = f"{VM}-{number:03d}-{len(notes)}.png"
     try:
         driver("screenshot", VM, str(FOLDER / name))
         notes.append(f"screenshot {name}")
