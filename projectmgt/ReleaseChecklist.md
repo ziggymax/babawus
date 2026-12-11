@@ -196,8 +196,8 @@ Start: `tester` logged in; Babawus running, Advanced on; stick A (BACKUP-A, set 
 - [ ] Press "Back". Look for the left-out files on the stick: `$ find {{Mounted}}/BACKUP-A/backup -name anna.txt -o -name notes.tmp`. → No output: neither is on the stick.
 - [ ] Turn Advanced on, select stick A, and press "Change setup…". → No "Allow names Windows can't read" anywhere, as stick A is exFAT.
 - [ ] Press "Back", select stick B, and press "Change setup…". → Below the stick's details, "Allow names Windows can't read", not ticked, with "Only for an Ext4 stick that is used on Linux alone. …" below it.
-- [ ] Tick "Allow names Windows can't read", and press "Add this computer and your account". → Your backup profile shows as set up.
-- [ ] Press "Choose what to back up…", tick `BabawusTest`, and press "Done". → The setup again, with `BabawusTest` chosen.
+- [ ] Tick "Allow names Windows can't read", and press "Add “tester”": this computer is on stick B already, from `standard`. → Your backup profile shows as set up.
+- [ ] Press "Choose what to back up…", tick `BabawusTest`, and press "Done". → The setup again, with "tester (you) · 1 file or folder chosen".
 - [ ] Press "Save". → "Stick setup saved." The start screen shows stick B as "Ready", "No backup yet".
 - [ ] Press "Start backup", and wait for the verdict. → "Some files were skipped", with only `secret.txt`, "Couldn't be read: 1 file #19": `meeting: notes.txt` and `aux.txt` are backed up there.
 - [ ] Run `$ cat {{Mounted}}/BACKUP-B/.babawus/babawus_config`. → `allow_any_names = true` under `[medium]`.
@@ -251,7 +251,7 @@ Start: `tester` logged in; Babawus running, in English, Advanced off; stick A an
 - [ ] Press ↑. → It goes round to the last match.
 - [ ] Press ↓. → Back to "1 of …".
 - [ ] Type `zzqx` in place of the search. → "Not found", and ↑ and ↓ are greyed out.
-- [ ] Type `#14` in place of the search. → "1 of 3": the entry is the third match.
+- [ ] Type `#14` in place of the search. → "3 of 3": the entry is the third match.
 - [ ] With the Help open, choose Menu → Language → Dansk in the main window. → The Help window's title becomes "Hjælp", its text is Danish, and the search is kept: "#14 USB-stikket er fuldt." shows, with "3 af 3", as the entry is the third match.
 - [ ] Choose Menu → Language → English in the main window. → The Help is English again, on "#14 The stick is full.".
 - [ ] Close Babawus. → The Help window closes with it.
