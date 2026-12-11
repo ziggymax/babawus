@@ -26,7 +26,7 @@ Everything below is what `vms/checklist.py` does and shows.
 
 ## What differs per distribution
 
-The script puts this VM's value in place of each `{{key}}` in the steps.
+The script puts this VM's value in place of each `{{key}}` in the steps. It also reads "Opens Ext4" itself: after plugging in an Ext4 stick, it waits for the stick to be opened only where the desktop does that by itself.
 
 | | Linux Mint 22.3 | Ubuntu 26.04 | Fedora 45 |
 | --- | --- | --- | --- |
@@ -39,6 +39,7 @@ The script puts this VM's value in place of each `{{key}}` in the steps.
 | Update | open the file manager, go to Downloads and double-click `babawus_<newer version>-1_amd64.deb`: Captain opens. Press "Install Package" | in the terminal, run `$ cd ~/Downloads && sudo apt install ./babawus_<newer version>-1_amd64.deb` (App Center only shows "Installed" for a package that is installed already) | in the terminal, run `$ cd ~/Downloads && sudo dnf install ./babawus-<newer version>-1.x86_64.rpm` |
 | Find | open the menu in the lower left, and type "Backup" | press the Super key (the one with the Windows logo), and type "Backup" | press the Super key (the one with the Windows logo), and type "Backup" |
 | Switch | open the menu in the lower left, press its "Log out" button, then "Switch User" | open the system menu in the top right, press the power button, then "Switch User…" | open the system menu in the top right, press the power button, then "Switch User…" |
+| Opens Ext4 | yes | no | no |
 | Mounted | /media/tester | /run/media/tester | /run/media/tester |
 | Editor | xed | gnome-text-editor | gnome-text-editor |
 | Uninstall | `$ sudo apt remove babawus` | `$ sudo apt remove babawus` | `$ sudo dnf remove babawus` |
