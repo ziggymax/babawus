@@ -4,33 +4,13 @@ Where Babawus stands, and the only list of open work and open questions. Only th
 
 ## Where things stand
 
-- **Latest release:** 1.2.0 (tag `v1.2.0`), for Linux Mint 22.3, Ubuntu 26.04 and Fedora 45.
-- **Next release:** 1.3.0. 1.2.1 is not released on its own: its changes go out in 1.3.0 (I-200).
-- **The rewrite:** the code is being restructured to follow the [design baseline](../design_and_architecture/design_architecture.md), on one long-lived branch, `rewrite`, which is merged when it is done (I-200).
+- **Latest release:** 1.3.0 (tag `v1.3.0`, on `8270729`, 2026-12-11), for Linux Mint 22.3, Ubuntu 26.04 and Fedora 45. What it holds is in [history/1.3.0.md](history/1.3.0.md).
+- **Next release:** not chosen yet; [Roadmap.md](Roadmap.md) lists what could come next.
 - **The project scaffold** was reset in December 2026 (I-198): this file, the roadmap, a history file per release and a short CLAUDE.md.
-
-## Release 1.3.0
-
-What is new, for the release notes:
-
-- Babawus is restructured into layers, ready for other platforms. It behaves as before, apart from the names below (I-200).
-- Names Windows can't read are no longer copied, on any stick: names that aren't valid Unicode, that have `" * : < > ? \ |` in them, that end with a dot or a space, or that Windows keeps for a device, such as `CON`. An Ext4 stick used only on Linux can allow them in its setup. A stick saved by 1.3 needs 1.3 on every computer that uses it (T-206).
-- The log window shows underscores on Ubuntu (T-148), can be read on a dark theme (T-163), and scrolls to the highlighted run (T-164).
-- Only one Babawus per computer works on Fedora too: the lock moved to `/dev/shm` (T-150).
-- A stick that isn't opened can be opened with "Open" in its details, as Ubuntu 26.04 and Fedora 45 never open an Ext4 stick by themselves (T-213).
-- "Prepare a stick" fits the screen: the stick is chosen on the start screen, which also lists the sticks that can't be used yet (T-151).
-- Babawus opens dark on Ubuntu when the dark style is on (T-165, T-178).
-- Help begins with a notice on the messages' numbers (T-162).
-- The user guide says Babawus may only show up in the menu after the next login (T-161), and explains how older versions of a file are kept (T-176).
 
 ## Tasks
 
-In the order to do them. State is Pending or In progress. T-202 to T-207 are done on the `rewrite` branch, each as one or more commits naming the task; the existing tests keep passing throughout.
-
-| ID | Task, and when it is done | State | Links |
-| --- | --- | --- | --- |
-| T-156 | Release 1.3.0: tag `v1.3.0` on the tested commit and a GitHub release with the same `.deb`, `.rpm` and `SHA256SUMS`, and notes the user has reviewed ("How to make a release" in [ReleaseChecklist.md](ReleaseChecklist.md)) | Pending | |
-| T-157 | Check the published 1.3.0: the tag, the notes, and the files' sums match the tested ones | Pending | |
+None until the next release is chosen.
 
 ### Waiting
 
