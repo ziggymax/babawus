@@ -5,7 +5,7 @@ Where Babawus stands, and the only list of open work and open questions. Only th
 ## Where things stand
 
 - **Latest release:** 1.3.0 (tag `v1.3.0`, on `8270729`, 2026-12-11), for Linux Mint 22.3, Ubuntu 26.04 and Fedora 45. What it holds is in [history/1.3.0.md](history/1.3.0.md).
-- **Next release:** not chosen yet; [Roadmap.md](Roadmap.md) lists what could come next.
+- **Next release:** not chosen yet; [Roadmap.md](Roadmap.md) lists what could come next. What is done for it so far is in [history/1.3.1.md](history/1.3.1.md), renamed once the version is chosen.
 - **The project scaffold** was reset in December 2026 (I-198): this file, the roadmap, a history file per release and a short CLAUDE.md.
 
 ## Tasks

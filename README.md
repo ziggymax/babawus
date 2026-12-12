@@ -16,6 +16,8 @@
 - [Installing and uninstalling](#installing-and-uninstalling)
 - [For developers](#for-developers)
 - [Document map](#document-map)
+- [The motivation behind Babawus](#the-motivation-behind-babawus)
+- [Use of AI](#use-of-ai)
 - [Licence](#licence)
 
 Babawus is an application designed to make it easy to maintain backups of important files on detachable USB media (USB sticks). Think of it as the backup solution you might set up for your Gramps. Once it has been set up, all Gramps has to do is (and the order of the first two steps does not matter, should Gramps get confused):
@@ -29,7 +31,7 @@ That's it. The green elephant logo? Because it's cute and elephants never forget
 
 ![The Babawus main window](assets/screenshot-main.png)
 
-For the thinking behind Babawus, who it is for and why it works the way it does, see [Concept.md](projectmgt/Concept.md).
+For the thinking behind Babawus, who it is for and why it works the way it does, see [Concept.md](projectmgt/Concept.md); for how it came about, see [The motivation behind Babawus](#the-motivation-behind-babawus).
 
 ## General concept
 
@@ -112,7 +114,7 @@ Every document in the project, and who it is for, sorted by who it is for.
 
 | Document | For | What it holds |
 | --- | --- | --- |
-| [README.md](README.md) | Everyone | This page: what Babawus is, what it protects against, and where to read on |
+| [README.md](README.md) | Everyone | This page: what Babawus is, what it protects against, how it came about, and where to read on |
 | [Concept.md](projectmgt/Concept.md) | Everyone | What Babawus is and why: its purpose and limits, who it is for, and its everyday and advanced functions |
 | [LICENSE](LICENSE) | Everyone | Babawus's licence, MIT |
 | [UserGuide.md](UserGuide.md) | Users | The practical details: starting Babawus on each desktop, setting up the reminder at login, how the files are kept on the stick, where to find a stick's log, and what is left behind after uninstalling |
@@ -125,6 +127,24 @@ Every document in the project, and who it is for, sorted by who it is for.
 | [Now.md](projectmgt/Now.md) | Developers | Where Babawus stands: the next release, its tasks and the open issues |
 | [Roadmap.md](projectmgt/Roadmap.md) | Developers | Later releases and ideas, highest priority first |
 | [history/](projectmgt/history/) | Developers | Per release, the tasks done and the issues resolved for it, with their decisions |
+
+## The motivation behind Babawus
+
+In 2026 I helped a relative with moving their laptop from Windows 10 to Linux Mint. The reason was that Microsoft insisted on wanting to replace Windows 10 with Windows 11 while at the same time saying that the laptop (an otherwise very nice and large HP ZBook with plenty of RAM, a large SSD disk and good graphics) was unfit for Windows 11 (probably its CPU or TPM). The transition from Windows 10 to Linux Mint worked very well for my relative, but during the migration process it became clear that some sort of systematic backup setup was needed. My relative kept a lot of important files on a very dispersed set of SD cards, USB sticks, micro SD cards, etc. The laptop had plenty of room on the SSD, so step 1 was to copy all these loose media into folders on the laptop and use the laptop to aggregate files henceforth. Step 2 would then be to have a *very simple* (my relative is not computer savvy in any way or form) way of doing periodic backups of the laptop SSD. Some kind of cloud backup was not viable for various reasons. So something along the lines of plugging in a USB stick and clicking a single button seemed the way to go.
+
+Well, I thought, a single simple shell script could easily be used for copying some fixed set of folders and files to an attached USB stick. But some sort of intelligent differential/incremental backup would be needed to back up only new or changed files to avoid (re-)copying several GB every time, which added a bit of complexity. Well, a good little Python program could certainly do that. On top of that I became a little ambitious and decided that changed files should not simply be overwritten, it would be better to keep a history of older versions. I of course looked around for some existing application but couldn't find any that seemed to have juuuust the right combo of simplicity and features. So I ended up deciding to have a go at rolling my own solution.
+
+Okay then, what language to write such an application in? Next to coming up with a clever acronymic name for the project, the choice of programming language was the hardest initial decision. I have written tons of C and C++ and quite a bit of Java and C#, so it could be any of these. I have also dabbled a bit in Rust and on a whim I decided I would write this project in Rust to try the language out on a real little project and use an AI to help speed the whole process up.
+
+So my estimate for this project went up from a day or two to write a smallish script to "unknown". At the outset I thought it might be a week or so, but that turned out to be several weeks even with help from Claude.
+
+## Use of AI
+
+If you look around in the project you can immediately see that this project has been made with AI assistance. But as a person who has been programming and fiddling about with computers for 50 years, and making a living from it for 40+ years, I don't think it is fair to say this project is an example of "vibe coding". It took me around 3 full weeks with 5-6 hours spent per day to reach the first useful version from an initial concept description. Without using Claude it would probably have taken 5-6 times longer (i.e. 15–18 weeks), mostly to do research, improving my Rust and getting up to speed on the Rust universe at large.
+
+All major and most minor design decisions are mine — reviewed and discussed with valuable input from Claude but still mine. Claude has written all the Rust code, I have looked at the code in selected places, but to be honest my Rust skills have not been improved much by this project.
+
+How the work is done with Claude is written down in [CLAUDE.md](CLAUDE.md), and the decisions, issues and per-release history are in [projectmgt/](projectmgt/).
 
 ## Licence
 
