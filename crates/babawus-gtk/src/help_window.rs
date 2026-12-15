@@ -72,6 +72,9 @@ impl HelpWindow {
         // Arrows that go to the match before and the next, as in GNOME's own search bars.
         let previous = Button::from_icon_name("go-up-symbolic");
         let next = Button::from_icon_name("go-down-symbolic");
+        // A click leaves the focus where it is, or Enter would press the arrow again (T-223).
+        previous.set_focus_on_click(false);
+        next.set_focus_on_click(false);
         let arrows = GtkBox::new(Orientation::Horizontal, 0);
         arrows.add_css_class("linked");
         arrows.append(&previous);
@@ -143,21 +146,10 @@ impl HelpWindow {
                 help_window.step(false);
             }
         });
-        // Shift+Enter goes back, which the search field doesn't do by itself.
-        let keys = EventControllerKey::new();
-        let weak = Rc::downgrade(self);
-        keys.connect_key_pressed(move |_, key, _, modifiers| {
-            let enter = matches!(key, gdk::Key::Return | gdk::Key::KP_Enter);
-            if enter
-                && modifiers.contains(gdk::ModifierType::SHIFT_MASK)
-                && let Some(help_window) = weak.upgrade()
-            {
-                help_window.step(false);
-                return glib::Propagation::Stop;
-            }
-            glib::Propagation::Proceed
-        });
-        self.search.add_controller(keys);
+        // Shift+Enter goes back, which the search field doesn't do by itself. A click in the text
+        // moves the focus there, so that it can be copied, and the keys work there too (T-223).
+        self.search.add_controller(self.step_keys());
+        self.view.add_controller(self.step_keys());
         for (button, forward) in [(&self.previous, false), (&self.next, true)] {
             let weak = Rc::downgrade(self);
             button.connect_clicked(move |_| {
@@ -166,6 +158,22 @@ impl HelpWindow {
                 }
             });
         }
+    }
+
+    /// Enter, which goes to the next match, and Shift+Enter, which goes to the one before.
+    fn step_keys(self: &Rc<Self>) -> EventControllerKey {
+        let keys = EventControllerKey::new();
+        let weak = Rc::downgrade(self);
+        keys.connect_key_pressed(move |_, key, _, modifiers| {
+            if matches!(key, gdk::Key::Return | gdk::Key::KP_Enter)
+                && let Some(help_window) = weak.upgrade()
+            {
+                help_window.step(!modifiers.contains(gdk::ModifierType::SHIFT_MASK));
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        keys
     }
 
     /// Sets the window's texts and the Help itself, and searches again.

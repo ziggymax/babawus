@@ -14,7 +14,6 @@ For 1.3.1:
 
 | ID | Task | State | Links |
 | --- | --- | --- | --- |
-| T-223 | In Help, Enter and Shift+Enter go to the next match and the one before also after a click in the Help's text. Cause: the click, such as one to come back from another window, moves the focus from the search field to the text, and only the field handles the two keys; coming back by the title bar or the field itself works. The text must still be selectable, to copy from. Checked on all three VMs, Mint too | Pending | |
 | T-222 | Times shown have seconds: the last backup's, and the suggested name of a folder to restore into, which otherwise repeats within the same minute | Pending | |
 | T-221 | One order for the log, oldest first, everywhere: the history without Advanced too, opening scrolled to the newest at the bottom | Pending | |
 | T-225 | Concept.md says why Babawus writes in flushed chunks (`fsync`) and how well it works, and README.md says it in a sentence or two, with the figures from "Speed on a real stick" in [DevEnvSetup.md](../DevEnvSetup.md): no measurable cost for large files, but flushing each file does slow down many small ones | Pending | |

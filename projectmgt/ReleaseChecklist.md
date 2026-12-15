@@ -247,6 +247,7 @@ Start: `tester` logged in; Babawus running, in English, Advanced off; stick A an
 - [ ] Clear the field, and type `stick`. → Every "stick" is yellow, the first is orange, and it says "1 of" the number found.
 - [ ] Clear the field, and type `STICK`. → The same matches and the same number: case is ignored.
 - [ ] Press Enter, then Shift+Enter. → "2 of …", then "1 of …" again, the orange match moving with it.
+- [ ] Click somewhere in the Help's text, and press Enter, then Shift+Enter. → Again "2 of …", then "1 of …".
 - [ ] Hover over the ↓ button next to the counter, then over ↑. → "Next match (Enter)", then "Previous match (Shift+Enter)".
 - [ ] Press ↑. → It goes round to the last match.
 - [ ] Press ↓. → Back to "1 of …".
