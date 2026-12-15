@@ -46,7 +46,7 @@ CI runs on every pull request and every push to main, with the same scripts as t
 - **check (ubuntu-26.04, fedora-45):** `containers/check.sh` for each of these. The Fedora job also builds the `.rpm` and installs it in a clean Fedora.
 - **package (deb):** builds the `.deb` in the Ubuntu 24.04 container and installs it on Ubuntu 24.04 and 26.04.
 - **packages:** keeps the `.deb` and the `.rpm` that the jobs above built, with a `SHA256SUMS` file, as the run's artifact `packages`. A pull request keeps only its newest: the job deletes the packages of its older runs, and its two hand-offs, so that a pull request's packages can be tried on a VM without old ones piling up. Main keeps the packages of every commit until GitHub drops them, after 90 days, so that a commit's packages can be tested on the VMs for as long as that takes. `vms/fetch-packages.sh [commit]` downloads them and checks the sums.
-The Ubuntu containers set apt up with `containers/apt-setup.sh`: a short timeout and retries, and in CI the runner's own mirror (`UBUNTU_MIRROR`) in place of Ubuntu's, which on a slow day took a job past its 30 minutes.
+The Ubuntu containers set apt up with `containers/apt-setup.sh`: a short timeout and retries, and in CI the runner's own mirror (`UBUNTU_MIRROR`) in place of Ubuntu's, which on a slow day took a job past its 30 minutes. They install with `apt-retry`, which gives each try at most 5 minutes, and goes over to Ubuntu's own servers after the first one that fails.
 
 ## Packages
 
