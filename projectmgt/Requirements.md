@@ -719,7 +719,7 @@ Babawus is delivered as a `.deb` package, built with `cargo-deb` in the Ubuntu 2
 
 ### Supported platform
 
-The supported platform is Linux Mint 22.x with the Cinnamon desktop on X11. Everything else (the MATE and Xfce editions of Mint, Wayland, other Linux distributions) is best effort: Babawus should work there, but this is not tested or guaranteed. The target is reviewed when a new major version of Mint comes out.
+The supported platforms are Linux Mint 22.x with the Cinnamon desktop on X11, and Ubuntu 24.04 LTS, Ubuntu 26.04 LTS and Fedora 45 with GNOME on Wayland. Everything else (the MATE and Xfce editions of Mint, other desktops, other Linux distributions) is best effort: Babawus should work there, but this is not tested or guaranteed. The list is reviewed when a new version of one of these distributions comes out.
 
 ### Not in Babawus yet
 
