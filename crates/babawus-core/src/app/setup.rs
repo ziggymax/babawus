@@ -418,7 +418,7 @@ impl App {
     pub(super) fn setup_screen(&self, setup: &SetupState) -> Screen {
         let language = self.language;
         if let Some(choosing) = &setup.choosing {
-            return Screen::Choose(choosing.view(&self.username, language));
+            return Screen::Choose(Box::new(choosing.view(&self.username, language)));
         }
         let here = here(&self.ports, &self.this, &self.username, &setup.hostname);
         let label = setup.label.clone();

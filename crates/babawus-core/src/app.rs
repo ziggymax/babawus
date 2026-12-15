@@ -177,7 +177,7 @@ pub enum Screen {
     Format(FormatView),
     Setup(SetupView),
     /// "Choose what to back up…", over the setup.
-    Choose(ChooseView),
+    Choose(Box<ChooseView>),
 }
 
 /// A question, or a message with only OK.
