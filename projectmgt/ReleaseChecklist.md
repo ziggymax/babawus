@@ -184,7 +184,7 @@ Start: `tester` logged in; Babawus running, Advanced on; stick A (BACKUP-A, set 
 - [ ] Run `$ cat {{Mounted}}/BACKUP-A/.babawus/babawus_log.txt`. → The run's start entry, with `account`, `version` and `hostname`; an `ERROR` entry for each skipped file, with the codes `NAME_INVALID_CHARS`, `NAME_RESERVED` and `UNREADABLE`; and the end entry with `verdict=SKIPPED`.
 - [ ] Press "Back", then "Start backup" again. → "Some files were skipped" again, for the same three files, and it is quick, because nothing else changed.
 - [ ] Press "Back", and turn Advanced off in the menu. → The start screen, with Advanced off.
-- [ ] With stick A selected, press "Show history". → Both runs, newest first, each with the time, the verdict, the reason, what was copied, how many were skipped, and whose run it was.
+- [ ] With stick A selected, press "Show history". → Both runs, the newest at the bottom, each with the time, the verdict, the reason, what was copied, how many were skipped, and whose run it was.
 - [ ] Right-click the older run. → Nothing happens.
 - [ ] Turn Advanced on (Menu → Advanced, and "Continue"), and right-click the older run again. → A menu with "Show in the log".
 - [ ] Choose "Show in the log". → A window "Log of BACKUP-A" shows the log in a fixed-width font, one row per line, with the older run's lines highlighted and its `ERROR` lines in red. Every underscore shows, as in `NAME_INVALID_CHARS`, on shaded and highlighted lines too.

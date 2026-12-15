@@ -8,7 +8,7 @@ use babawus_core::history_screen::HistoryRow;
 use babawus_core::language::Language;
 use babawus_core::start_screen::Mark;
 use babawus_core::text::Text;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gtk4::gdk::BUTTON_SECONDARY;
@@ -31,6 +31,8 @@ pub struct InfoPage {
     log_runs: Rc<RefCell<Vec<String>>>,
     /// "Show in the log", in the current language.
     log_label: Rc<RefCell<String>>,
+    /// Keeps the end of the page in view, for the history, until the user scrolls away from it.
+    at_end: Rc<Cell<bool>>,
     title: Label,
     heading: Label,
     loading: Box,
@@ -111,7 +113,8 @@ impl InfoPage {
         let left_out = label(None);
         left_out.set_margin_start(SPACING);
 
-        let page = Box::builder()
+        // The headings stay in view while the rest scrolls, as the history opens at its end.
+        let top = Box::builder()
             .orientation(Orientation::Vertical)
             .spacing(SPACING)
             .margin_top(MARGIN)
@@ -119,8 +122,15 @@ impl InfoPage {
             .margin_start(MARGIN)
             .margin_end(MARGIN)
             .build();
-        page.append(&title);
-        page.append(&heading);
+        top.append(&title);
+        top.append(&heading);
+        let page = Box::builder()
+            .orientation(Orientation::Vertical)
+            .spacing(SPACING)
+            .margin_bottom(SPACING)
+            .margin_start(MARGIN)
+            .margin_end(MARGIN)
+            .build();
         page.append(&loading);
         page.append(&intro);
         page.append(&list);
@@ -135,6 +145,7 @@ impl InfoPage {
             .vexpand(true)
             .child(&page)
             .build();
+        let at_end = crate::scroll::keep_at_end(&scroll);
 
         let back = Button::new();
         back.set_halign(Align::Start);
@@ -149,6 +160,7 @@ impl InfoPage {
         bottom.append(&Separator::new(Orientation::Horizontal));
         bottom.append(&back);
         let root = Box::new(Orientation::Vertical, 0);
+        root.append(&top);
         root.append(&scroll);
         root.append(&bottom);
 
@@ -156,6 +168,7 @@ impl InfoPage {
             root,
             log_runs,
             log_label,
+            at_end,
             title,
             heading,
             loading,
@@ -176,6 +189,7 @@ impl InfoPage {
         self.back
             .set_tooltip_text(Some(Text::BackTooltip.get(language)));
         self.loading.set_visible(false);
+        self.at_end.set(false);
         self.log_runs.borrow_mut().clear();
         self.list.remove_all();
         self.list.set_visible(false);
@@ -192,7 +206,8 @@ impl InfoPage {
     }
 
     /// Shows the history. `rows` is `None` if the log could not be read. With `log_menu`,
-    /// right-clicking a run offers to show it in the log (issue 135).
+    /// right-clicking a run offers to show it in the log (issue 135). The newest run is last, so
+    /// the history opens at its end, and keeps its place when it is drawn again (T-221).
     pub fn show_history(
         &self,
         medium: &str,
@@ -200,7 +215,9 @@ impl InfoPage {
         log_menu: bool,
         language: Language,
     ) {
+        let at_end = self.loading.get_visible() || self.at_end.get();
         self.start(medium, Text::HistoryHeading, language);
+        self.at_end.set(at_end);
         let rows = match rows {
             None => return set_optional(&self.intro, Some(Text::HistoryUnreadable.get(language))),
             Some([]) => return set_optional(&self.intro, Some(Text::HistoryEmpty.get(language))),
