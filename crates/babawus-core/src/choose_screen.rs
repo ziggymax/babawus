@@ -8,10 +8,11 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::backup_screen::number;
-use crate::config::Account;
+use crate::config::{Account, relative as plain};
 use crate::exclude::Exclusions;
 use crate::fs::{FileKind, FileSystem};
 use crate::language::Language;
+use crate::scan::Selection;
 use crate::text::{Text, size};
 
 /// What an account backs up, while it is being chosen. Paths are relative to the home folder,
@@ -66,14 +67,6 @@ pub struct Totals {
     pub bytes: u64,
 }
 
-/// A path from the configuration, without `.` parts, so that paths can be compared.
-fn plain(path: &str) -> PathBuf {
-    Path::new(path)
-        .components()
-        .filter(|part| !matches!(part, Component::CurDir))
-        .collect()
-}
-
 /// A path as the configuration stores it. The home folder is `.`.
 fn stored(relative: &Path) -> Option<String> {
     let text = relative.to_str()?;
@@ -117,6 +110,15 @@ impl Choice {
                 .map(|folder| plain(folder))
                 .collect(),
             files: self.exclude_files.iter().map(|file| plain(file)).collect(),
+        }
+    }
+
+    /// What a backup of this choice from the home folder `home` would look through.
+    pub fn selection(&self, home: &Path) -> Selection {
+        Selection {
+            home: home.to_owned(),
+            selected: self.selected.iter().map(|path| plain(path)).collect(),
+            exclusions: self.exclusions(),
         }
     }
 

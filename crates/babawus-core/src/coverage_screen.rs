@@ -74,18 +74,18 @@ impl Viewer<'_> {
             .selected
             .iter()
             .map(|path| {
-                let relative = Path::new(path);
-                let kind = if relative.components().all(|part| part == Component::CurDir) {
+                let relative = config::relative(path);
+                let kind = if relative.as_os_str().is_empty() {
                     Kind::Home
                 } else if !relative
                     .components()
-                    .all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
+                    .all(|part| matches!(part, Component::Normal(_)))
                 {
                     Kind::OutsideHome
-                } else if exclusions.excludes(relative) {
+                } else if exclusions.excludes(&relative) {
                     Kind::Excluded
                 } else {
-                    match self.system.metadata(&home.join(relative)) {
+                    match self.system.metadata(&home.join(&relative)) {
                         Ok(metadata) => match metadata.kind {
                             FileKind::Dir => Kind::Folder,
                             FileKind::File => Kind::File,

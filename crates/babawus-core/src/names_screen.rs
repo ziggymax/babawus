@@ -1,4 +1,5 @@
-//! How names that can't be stored on a medium are shown before a backup. See "Names that cannot
+//! How names that can't be stored on a medium are shown, before a backup and while choosing what
+//! to back up. See "Names that cannot
 //! be stored" in Requirements.md. The UI only puts these texts on the screen.
 
 use std::path::Path;
@@ -34,15 +35,33 @@ pub struct NameShown {
     pub reason: String,
 }
 
-/// What to show for `names`, which are files and folders in the home folder `home`.
+/// What to show before a backup for `names`, which are files and folders in the home folder
+/// `home`.
 pub fn names_screen(names: &[Skipped], home: &Path, language: Language) -> NamesShown {
+    let details = [Text::NamesDetailOne, Text::NamesDetail];
+    names_shown(names, details, home, language)
+}
+
+/// What to show for `names` in "Choose what to back up…", if there are any.
+pub fn chosen_names(names: &[Skipped], home: &Path, language: Language) -> Option<NamesShown> {
+    let details = [Text::ChooseNamesDetailOne, Text::ChooseNamesDetail];
+    (!names.is_empty()).then(|| names_shown(names, details, home, language))
+}
+
+/// `details` says what to do about one name, and about more.
+fn names_shown(
+    names: &[Skipped],
+    [detail_one, detail]: [Text; 2],
+    home: &Path,
+    language: Language,
+) -> NamesShown {
     let (title, detail) = if names.len() == 1 {
         let title = Text::NamesTitleOne.get(language).to_owned();
-        (title, Text::NamesDetailOne)
+        (title, detail_one)
     } else {
         let count = number(names.len() as u64, language);
         let title = Text::NamesTitle.fill(language, &[("names", &count)]);
-        (title, Text::NamesDetail)
+        (title, detail)
     };
     let left = names.len().saturating_sub(MOST_NAMES);
     NamesShown {
@@ -159,6 +178,23 @@ mod tests {
         assert_eq!(twelve.names.len(), 10);
         assert_eq!(twelve.names[9].path, "“/home/usera/9?”");
         assert_eq!(twelve.more.as_deref(), Some("…and 2 more"));
+    }
+
+    #[test]
+    fn while_choosing_the_advice_is_to_rename_or_untick() {
+        let language = crate::language::testing::english();
+        let home = Path::new("/home/usera");
+        let names = [
+            name("a?", Skip::NameInvalidChars),
+            name("b?", Skip::NameInvalidChars),
+        ];
+        let detail = |names| chosen_names(names, home, language).map(|shown| shown.detail);
+
+        assert_eq!(detail(&[]), None);
+        let one = detail(&names[..1]).unwrap();
+        assert!(one.contains("untick it"), "{one}");
+        let two = detail(&names).unwrap();
+        assert!(two.contains("untick them"), "{two}");
     }
 
     #[test]

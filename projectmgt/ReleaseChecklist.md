@@ -159,7 +159,10 @@ Start: `tester` logged in; Babawus running, Advanced off; stick A (BACKUP-A, exF
 - [ ] Press "Back". → "Leave without saving?"
 - [ ] Choose "Keep editing". → The setup, still with your profile.
 - [ ] Press "Choose what to back up…". → A tree with "Your home folder" open. Hidden folders don't show, except those holding something chosen or left out, such as `.local`, which holds `.local/share/Trash`, left out by default.
-- [ ] Tick `BabawusTest`, open it, and open `Letters` in it. → Everything in them is ticked, except `Letters/notes.tmp`, which is crossed out, with "Left out by the name pattern *.tmp". The totals count, then show the files and size, with the free space on the stick.
+- [ ] Tick `BabawusTest`, open it, and open `Letters` in it. → Everything in them is ticked, except `Letters/notes.tmp`, which is crossed out, with "Left out by the name pattern *.tmp". The totals count, then show the files and size, with the free space on the stick. Below them, an amber "!" and "2 files and folders have names this stick can't store".
+- [ ] Click that line. → It opens, with what to do about them, and the full paths of `meeting: notes.txt` and `aux.txt`, each with its reason and number (#25 and #64). The window stays the same size, and "Done" and "Cancel" stay in view.
+- [ ] Untick `aux.txt` in the tree. → After a moment the line says "1 file or folder has a name this stick can't store", and only `meeting: notes.txt` is listed.
+- [ ] Tick `aux.txt` again, and click the line. → Two names again, and the list is closed.
 - [ ] Untick `old` in `Letters`. → It is crossed out, "Left out", and the totals go down. `Letters` and `BabawusTest` now show partly ticked boxes.
 - [ ] Untick `anna.txt` in `Letters`. → It is crossed out, "Left out", and the totals go down by one file.
 - [ ] Tick `anna.txt` again. → Ticked again, and the totals go back up.
@@ -198,7 +201,8 @@ Start: `tester` logged in; Babawus running, Advanced on; stick A (BACKUP-A, set 
 - [ ] Turn Advanced on, select stick A, and press "Change setup…". → No "Allow names Windows can't read" anywhere, as stick A is exFAT.
 - [ ] Press "Back", select stick B, and press "Change setup…". → Below the stick's details, "Allow names Windows can't read", not ticked, with "Only for an Ext4 stick that is used on Linux alone. …" below it.
 - [ ] Tick "Allow names Windows can't read", and press "Add “tester”": this computer is on stick B already, from `standard`. → Your backup profile shows as set up.
-- [ ] Press "Choose what to back up…", tick `BabawusTest`, and press "Done". → The setup again, with "tester (you) · 1 file or folder chosen".
+- [ ] Press "Choose what to back up…", and tick `BabawusTest`. → The totals, with no line about names below them, as this stick can store them.
+- [ ] Press "Done". → The setup again, with "tester (you) · 1 file or folder chosen".
 - [ ] Press "Save". → "Stick setup saved." The start screen shows stick B as "Ready", "No backup yet".
 - [ ] Press "Start backup", and wait for the verdict. → No list of names first, as stick B can store them. "Some files were skipped", with only `secret.txt`, "Couldn't be read: 1 file #19": `meeting: notes.txt` and `aux.txt` are backed up there.
 - [ ] Run `$ cat {{Mounted}}/BACKUP-B/.babawus/babawus_config`. → `allow_any_names = true` under `[medium]`.

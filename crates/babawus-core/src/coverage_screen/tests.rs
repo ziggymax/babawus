@@ -80,6 +80,8 @@ fn each_selection_is_looked_up_on_this_computer() {
         "../bert",
         "link",
         "Private",
+        "./Documents",
+        "./.cache",
     ];
 
     let gathered = gather(&medium(&selected), "anna");
@@ -95,6 +97,8 @@ fn each_selection_is_looked_up_on_this_computer() {
             Kind::OutsideHome,
             Kind::Link,
             Kind::Unreadable,
+            Kind::Folder,
+            Kind::Excluded,
         ]
     );
 }

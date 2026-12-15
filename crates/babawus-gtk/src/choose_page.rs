@@ -22,15 +22,18 @@ use gtk4::{
 };
 
 use crate::icons;
+use crate::names_list::NamesList;
 
 const MARGIN: i32 = 32;
 const SPACING: i32 = 12;
-/// The tree's least height. It grows to fill whatever height the window has, and is the only
-/// part of the page that scrolls (`ui-review/UiReview.md` T01 at ccbfb96).
-const TREE_HEIGHT: i32 = 120;
-/// How tall the name patterns grow before they scroll, so that opening them never makes the
-/// window taller.
-const PATTERNS_HEIGHT: i32 = 160;
+/// The tree's least height. It grows to fill whatever height the window has
+/// (`ui-review/UiReview.md` T01 at ccbfb96).
+const TREE_HEIGHT: i32 = 72;
+/// The height the tree keeps while a section below it is open, if there is room for it.
+const TREE_WANTED_HEIGHT: i32 = 120;
+/// How tall the name patterns, and the names that can't be stored, grow before they scroll, so
+/// that opening them never makes the window taller. Only one of the two is open at a time.
+const SECTION_HEIGHT: i32 = 160;
 
 /// What the page asks of the window: the tree's rows, as GTK shows them, and where what the
 /// user does goes.
@@ -132,6 +135,12 @@ pub struct ChoosePage {
     totals: Label,
     warning: Label,
     warning_row: Box,
+    /// The names that can't be stored, if there are any.
+    names_row: Box,
+    names_section: Expander,
+    names_title: Label,
+    names_detail: Label,
+    names_list: NamesList,
     pub done: Button,
     pub cancel: Button,
     shared: Rc<Shared>,
@@ -166,6 +175,8 @@ impl ChoosePage {
         let tree_scroll = ScrolledWindow::builder()
             .hscrollbar_policy(PolicyType::Never)
             .min_content_height(TREE_HEIGHT)
+            .max_content_height(TREE_WANTED_HEIGHT)
+            .propagate_natural_height(true)
             .vexpand(true)
             .build();
         tree_scroll.add_css_class("frame");
@@ -183,6 +194,42 @@ impl ChoosePage {
         warning_row.append(&warning_mark);
         warning_row.append(&warning);
 
+        let names_title = label(None);
+        let names_detail = label(Some("dim-label"));
+        let names_list = NamesList::new();
+        // What to do about them scrolls with the names, which leaves more room for both.
+        let names_box = column();
+        names_box.append(&names_detail);
+        names_box.append(&names_list.root);
+        let names_scroll = ScrolledWindow::builder()
+            .hscrollbar_policy(PolicyType::Never)
+            .propagate_natural_height(true)
+            .max_content_height(SECTION_HEIGHT)
+            .child(&names_box)
+            .build();
+        // Framed like the tree, because on GNOME nothing else tells that there is more to scroll to.
+        names_scroll.add_css_class("frame");
+        names_scroll.set_margin_top(4);
+        for set_margin in [
+            WidgetExt::set_margin_top,
+            WidgetExt::set_margin_bottom,
+            WidgetExt::set_margin_start,
+            WidgetExt::set_margin_end,
+        ] {
+            set_margin(&names_box, 8);
+        }
+        // Closed at first, like the name patterns: the title alone says that there are some.
+        let names_section = Expander::builder()
+            .label_widget(&names_title)
+            .child(&names_scroll)
+            .hexpand(true)
+            .build();
+        let names_mark = icons::image(&icons::mark(Mark::Attention), 20);
+        names_mark.set_valign(Align::Start);
+        let names_row = Box::new(Orientation::Horizontal, 8);
+        names_row.append(&names_mark);
+        names_row.append(&names_section);
+
         let patterns_heading = label(Some("babawus-next-step"));
         let patterns_detail = label(Some("dim-label"));
         let patterns = Box::new(Orientation::Vertical, 4);
@@ -195,7 +242,7 @@ impl ChoosePage {
         let patterns_scroll = ScrolledWindow::builder()
             .hscrollbar_policy(PolicyType::Never)
             .propagate_natural_height(true)
-            .max_content_height(PATTERNS_HEIGHT)
+            .max_content_height(SECTION_HEIGHT)
             .child(&patterns)
             .build();
         let patterns_box = column();
@@ -210,8 +257,10 @@ impl ChoosePage {
             .label_widget(&patterns_heading)
             .child(&patterns_box)
             .build();
+        close_when_opened(&names_section, &patterns_section);
+        close_when_opened(&patterns_section, &names_section);
 
-        // Only the tree scrolls, so the page itself doesn't.
+        // The tree and the two sections scroll, so the page itself doesn't.
         let page = column();
         page.set_vexpand(true);
         page.set_margin_top(MARGIN);
@@ -224,6 +273,7 @@ impl ChoosePage {
         page.append(&tree_scroll);
         page.append(&totals_row);
         page.append(&warning_row);
+        page.append(&names_row);
         page.append(&Separator::new(Orientation::Horizontal));
         page.append(&patterns_section);
 
@@ -262,6 +312,11 @@ impl ChoosePage {
             totals,
             warning,
             warning_row,
+            names_row,
+            names_section,
+            names_title,
+            names_detail,
+            names_list,
             done,
             cancel,
             shared: Rc::new(Shared {
@@ -317,6 +372,7 @@ impl ChoosePage {
         let was = self.drawn.replace(Some(drawn.clone()));
         if was.is_none() {
             self.patterns_section.set_expanded(false);
+            self.names_section.set_expanded(false);
         }
         self.title.set_label(&view.heading);
         self.intro.set_label(view.intro);
@@ -341,6 +397,12 @@ impl ChoosePage {
         self.warning
             .set_label(view.too_big.as_deref().unwrap_or_default());
         self.warning_row.set_visible(view.too_big.is_some());
+        self.names_row.set_visible(view.names.is_some());
+        if let Some(names) = &view.names {
+            self.names_title.set_label(&names.title);
+            self.names_detail.set_label(&names.detail);
+            self.names_list.show(names);
+        }
 
         let was = was.as_ref();
         if was.is_none_or(|was| was.home != drawn.home || was.show_hidden != drawn.show_hidden) {
@@ -519,6 +581,18 @@ impl ChoosePage {
             self.patterns.append(&row);
         }
     }
+}
+
+/// Closes `other` whenever `section` is opened.
+fn close_when_opened(section: &Expander, other: &Expander) {
+    let other = other.downgrade();
+    section.connect_expanded_notify(move |section| {
+        if section.is_expanded()
+            && let Some(other) = other.upgrade()
+        {
+            other.set_expanded(false);
+        }
+    });
 }
 
 /// The path, relative to the home folder, of the entry in `row`.

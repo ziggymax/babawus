@@ -1056,3 +1056,21 @@ fn an_excluded_file_is_left_out_of_the_selection() {
     assert!(exclusions.excludes(Path::new("Documents/secret.txt")));
     assert!(!exclusions.excludes(Path::new("Documents/other.txt")));
 }
+
+#[test]
+fn a_ticked_home_folder_is_selected_as_the_home_folder_itself() {
+    let account = Account {
+        selected: vec![".".to_owned(), "./Documents".to_owned()],
+        ..Account::new("anna")
+    };
+
+    let selection = account.selection(Path::new("/home/anna"));
+
+    // Compared as text, because a path is equal to the same path with a slash after it.
+    let selected: Vec<&OsStr> = selection
+        .selected
+        .iter()
+        .map(|path| path.as_os_str())
+        .collect();
+    assert_eq!(selected, ["", "Documents"]);
+}

@@ -1,5 +1,5 @@
 //! "Choose what to back up…": the choice as it is being made, the name patterns, and the
-//! totals, counted on a worker thread. See issues 82 and 86-89. The tree's rows are asked
+//! totals and the names that can't be stored, found on a worker thread. See issues 82 and 86-89. The tree's rows are asked
 //! for as the window shows them, with [`App::choose_children`] and [`App::choose_row`].
 
 use std::path::PathBuf;
@@ -10,8 +10,12 @@ use crate::choose_screen::{
     totals_text,
 };
 use crate::language::Language;
+use crate::names::NameRules;
+use crate::names_screen::{NamesShown, chosen_names};
 use crate::ports::Ports;
+use crate::scan::{Destination, Skipped, scan};
 use crate::text::Text;
+use crate::versions::Format;
 use crate::work::{Job, Polled};
 
 use super::App;
@@ -47,14 +51,27 @@ pub struct ChooseView {
     pub pattern: String,
     pub add: &'static str,
     pub pattern_problem: Option<&'static str>,
+    /// The totals are being counted, or the names looked through.
     pub counting: bool,
     pub totals: String,
     /// The choice is more than the free space on the medium.
     pub too_big: Option<String>,
+    /// The chosen files and folders whose names the medium can't store, if there are any.
+    pub names: Option<NamesShown>,
     pub done: &'static str,
     pub done_tooltip: &'static str,
     pub cancel: &'static str,
     pub cancel_tooltip: &'static str,
+}
+
+/// The medium that is being set up.
+pub(super) struct Target {
+    pub root: PathBuf,
+    /// The folder for this account, relative to the root.
+    pub account: PathBuf,
+    pub format: Format,
+    /// The rules as they are in the setup, also if they aren't saved yet.
+    pub names: NameRules,
 }
 
 /// The choice being made, from opening the screen until Done or Cancel.
@@ -64,29 +81,38 @@ pub(super) struct ChooseModel {
     /// The choice when it opened, to tell whether it changed.
     original: Choice,
     choice: Choice,
+    target: Arc<Target>,
     free: Option<u64>,
     show_hidden: bool,
     pattern: String,
     pattern_problem: Option<PatternProblem>,
     counting: Option<Job<Option<Totals>>>,
     totals: Option<Totals>,
+    /// Looking for names that can't be stored, which starts once the totals are counted.
+    checking: Option<Job<Option<Vec<Skipped>>>>,
+    /// The names found last. They stay while a new choice is looked through, so that the list
+    /// doesn't come and go at each click.
+    names: Vec<Skipped>,
     revision: u64,
 }
 
 impl ChooseModel {
-    pub(super) fn new(ports: Arc<Ports>, choice: Choice, free: Option<u64>) -> Self {
+    pub(super) fn new(ports: Arc<Ports>, choice: Choice, target: Target) -> Self {
         let mut model = Self {
             home: ports.locations.home_folder(),
-            ports,
             original: choice.clone(),
             choice,
-            free,
+            free: ports.files.free_space(&target.root).ok(),
+            target: Arc::new(target),
             show_hidden: false,
             pattern: String::new(),
             pattern_problem: None,
             counting: None,
             totals: None,
+            checking: None,
+            names: Vec::new(),
             revision: 0,
+            ports,
         };
         model.recount();
         model
@@ -136,7 +162,7 @@ impl ChooseModel {
         self.recount();
     }
 
-    /// Counts the totals again, stopping a count that is going on.
+    /// Counts the totals and looks for names again, stopping what is going on.
     fn recount(&mut self) {
         self.stop();
         self.totals = None;
@@ -148,15 +174,47 @@ impl ChooseModel {
         }));
     }
 
-    /// Stops counting, when the screen is left.
+    /// Looks for names that can't be stored, by the same search as a backup's.
+    fn check_names(&mut self) {
+        let selection = self.choice.selection(&self.home);
+        let target = Arc::clone(&self.target);
+        let ports = Arc::clone(&self.ports);
+        self.checking = Some(Job::start(move |cancel| {
+            let destination = Destination {
+                medium: None,
+                root: target.root.clone(),
+                account: target.account.clone(),
+                format: target.format,
+                names: target.names,
+            };
+            let found = scan(&*ports.files, &selection, &destination, cancel)?;
+            Some(found.names())
+        }));
+    }
+
+    /// Stops counting and looking for names, when the choice changes or the screen is left.
     pub(super) fn stop(&mut self) {
+        if let Some(checking) = self.checking.take() {
+            checking.cancel();
+        }
         if let Some(counting) = self.counting.take() {
             counting.cancel();
         }
     }
 
-    /// Takes the totals once they are counted. Says whether they were.
+    /// Takes the totals once they are counted, and then the names once they are found. Says
+    /// whether anything came.
     pub(super) fn poll(&mut self) -> bool {
+        if let Some(checking) = &self.checking {
+            let names = match checking.poll() {
+                Polled::Running => return false,
+                Polled::Done(names) => names,
+                Polled::Lost => None,
+            };
+            self.checking = None;
+            self.names = names.unwrap_or_default();
+            return true;
+        }
         let Some(counting) = &self.counting else {
             return false;
         };
@@ -168,6 +226,7 @@ impl ChooseModel {
         };
         self.counting = None;
         self.totals = totals;
+        self.check_names();
         true
     }
 
@@ -206,9 +265,10 @@ impl ChooseModel {
             pattern_problem: self
                 .pattern_problem
                 .map(|problem| pattern_problem_text(problem, language)),
-            counting: self.totals.is_none(),
+            counting: self.totals.is_none() || self.checking.is_some(),
             totals,
             too_big,
+            names: chosen_names(&self.names, &self.home, language),
             done: Text::ChooseDone.get(language),
             done_tooltip: Text::ChooseDoneTooltip.get(language),
             cancel: Text::Cancel.get(language),

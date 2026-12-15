@@ -327,6 +327,8 @@ texts! {
     ChooseTotals,
     ChooseTotalsNoFree,
     ChooseTooBig,
+    ChooseNamesDetailOne,
+    ChooseNamesDetail,
     ChooseDone,
     ChooseDoneTooltip,
     ChooseCancelTooltip,

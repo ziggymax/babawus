@@ -5,16 +5,12 @@ Where Babawus stands, and the only list of open work and open questions. Only th
 ## Where things stand
 
 - **Latest release:** 1.3.0 (tag `v1.3.0`, on `8270729`, 2026-12-11), for Linux Mint 22.3, Ubuntu 26.04 and Fedora 45. What it holds is in [history/1.3.0.md](history/1.3.0.md).
-- **Next release:** 1.3.1, with the known issue of 1.3.0, small improvements and clearer documents; its tasks are below. What is done for it so far is in [history/1.3.1.md](history/1.3.1.md).
+- **Next release:** 1.3.1, with the known issue of 1.3.0, a fix for ticking the whole home folder (T-232), small improvements and clearer documents. All its tasks are done, and are in [history/1.3.1.md](history/1.3.1.md).
 - **The project scaffold** was reset in December 2026 (I-198): this file, the roadmap, a history file per release and a short CLAUDE.md.
 
 ## Tasks
 
-For 1.3.1:
-
-| ID | Task | State | Links |
-| --- | --- | --- | --- |
-| T-228 | Choosing files and folders for a backup profile shows the same, by the rules of the stick being set up, and follows each change of the choice | Pending | [I-206](history/1.3.1.md) |
+For 1.3.1: all done.
 
 ### Waiting
 

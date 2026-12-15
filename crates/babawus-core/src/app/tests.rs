@@ -4,9 +4,10 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 use super::*;
+use crate::choose_screen::Entry;
 use crate::config::{Config, Loaded, load, save};
-use crate::fs::FileSystem;
 use crate::fs::fake::FakeFs;
+use crate::fs::{FileKind, FileSystem};
 use crate::identity::computer_id;
 use crate::language::testing;
 use crate::media::{Block, Drive, Snapshot, Volume};
@@ -410,6 +411,12 @@ fn a_backup_shows_its_progress_and_then_its_verdict() {
 /// A stick that is ready, with a file to back up whose name it can't store.
 fn with_a_bad_name() -> Test {
     let test = Test::ready();
+    add_a_bad_name(&test);
+    test
+}
+
+/// Adds a file whose name can't be stored to the documents, and chooses those.
+fn add_a_bad_name(test: &Test) {
     let odd = "/home/usera/Documents/a: b.txt";
     test.files.add_file(odd, b"Odd", SystemTime::UNIX_EPOCH);
     let Ok(Loaded::Ready(mut config)) = load(&*test.files, Path::new(ROOT)) else {
@@ -417,7 +424,6 @@ fn with_a_bad_name() -> Test {
     };
     config.computers[0].accounts[0].selected = vec!["Documents".to_owned()];
     save(&*test.files, &UTC, Path::new(ROOT), Format::ExFat, &config).unwrap();
-    test
 }
 
 /// A backup that waits at a name that can't be stored.
@@ -1109,6 +1115,70 @@ fn a_name_pattern_is_checked_and_the_field_emptied_once_added() {
         "*.bak".to_owned(),
     )));
     assert!(!choose_view(&view).patterns.contains(&"*.bak".to_owned()));
+}
+
+#[test]
+fn chosen_names_the_stick_cannot_store_follow_the_choice() {
+    let mut test = with_a_bad_name();
+    let view = open_choose(&mut test);
+    let names = choose_view(&view).names.clone().expect("a name");
+    assert_eq!(names.title, Text::NamesTitleOne.get(en()));
+    assert_eq!(names.names[0].path, "“/home/usera/Documents/a: b.txt”");
+    let odd = Entry {
+        name: "a: b.txt".to_owned(),
+        relative: "Documents/a: b.txt".into(),
+        kind: FileKind::File,
+        text: true,
+    };
+
+    let view = test.intent(Intent::Choose(ChooseEvent::Toggle(odd.clone())));
+    let choose = choose_view(&view);
+    assert!(choose.counting);
+    assert!(
+        choose.names.is_some(),
+        "it stays until the new ones are known"
+    );
+    let view = test.wait_for(|view| !choose_view(view).counting);
+    assert_eq!(choose_view(&view).names, None);
+
+    test.app.intent(Intent::Choose(ChooseEvent::Toggle(odd)));
+    let view = test.wait_for(|view| !choose_view(view).counting);
+    assert!(choose_view(&view).names.is_some());
+}
+
+#[test]
+fn chosen_names_go_by_the_setup_also_before_it_is_saved() {
+    let mut ext4 = stick();
+    ext4.volumes[0].file_system = "ext4".to_owned();
+    let mut test = Test::new(Snapshot::default());
+    test.make_babawus_medium();
+    add_a_bad_name(&test);
+    test.sticks.set(ext4);
+    test.wait_for(|view| start_view(view).selected.is_some());
+    let view = open_choose(&mut test);
+    assert!(choose_view(&view).names.is_some());
+
+    test.app.intent(Intent::CloseChoose(false));
+    test.app
+        .intent(Intent::Setup(SetupEvent::AllowAnyNames(true)));
+    test.app.intent(Intent::OpenChoose);
+    let view = test.wait_for(|view| !choose_view(view).counting);
+
+    assert_eq!(choose_view(&view).names, None);
+}
+
+#[test]
+fn a_whole_home_folder_has_only_the_names_in_it_listed() {
+    let mut test = with_a_bad_name();
+    let view = open_choose(&mut test);
+    let home = choose_view(&view).home.clone();
+    test.app.intent(Intent::Choose(ChooseEvent::Toggle(home)));
+
+    let view = test.wait_for(|view| !choose_view(view).counting);
+
+    let names = choose_view(&view).names.clone().expect("a name");
+    assert_eq!(names.names.len(), 1);
+    assert_eq!(names.names[0].path, "“/home/usera/Documents/a: b.txt”");
 }
 
 #[test]

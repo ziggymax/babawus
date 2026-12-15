@@ -24,7 +24,9 @@ pub struct Selection {
 
 /// Where the backup goes.
 pub struct Destination<'a> {
-    pub medium: &'a dyn FileSystem,
+    /// What is there already, to find what has changed. Without it every file needs a copy,
+    /// which is enough to find the names that can't be stored.
+    pub medium: Option<&'a dyn FileSystem>,
     /// The root folder of the medium.
     pub root: PathBuf,
     /// The folder for this account, relative to the root. See [`account_folder`].
@@ -74,6 +76,14 @@ pub struct Scan {
     pub files_scanned: u64,
     pub files_to_copy: u64,
     pub bytes_to_copy: u64,
+}
+
+impl Scan {
+    /// The files and folders whose names can't be stored on the medium.
+    pub fn names(&self) -> Vec<Skipped> {
+        let names = self.skipped.iter().filter(|each| each.reason.is_name());
+        names.cloned().collect()
+    }
 }
 
 /// Scans the selection. Returns `None` if `cancel` was set.
@@ -136,9 +146,40 @@ impl Scanner<'_> {
     }
 
     /// Skips a file or folder whose name can't be stored, with the number of files in it.
-    fn skip_name(&mut self, relative: &Path, reason: Skip, metadata: &Metadata, device: u64) {
-        let files = self.count_files(relative, metadata, device);
+    /// Returns `None` if the scan was cancelled.
+    fn skip_name(
+        &mut self,
+        relative: &Path,
+        reason: Skip,
+        metadata: &Metadata,
+        device: u64,
+    ) -> Option<()> {
+        let files = self.count_files(relative, metadata, device)?;
         self.skip(relative, reason, files, metadata.kind == FileKind::Dir);
+        Some(())
+    }
+
+    /// Whether `relative` is in a folder that was skipped for its name, and so is counted with
+    /// that folder. What is on another drive, or behind a link, isn't.
+    fn in_skipped_folder(&self, relative: &Path) -> bool {
+        let metadata = |path: &Path| self.source.metadata(&self.source_path(path)).ok();
+        self.result.skipped.iter().any(|skipped| {
+            skipped.folder
+                && skipped.reason.is_name()
+                && relative.starts_with(&skipped.relative)
+                && metadata(&skipped.relative).is_some_and(|folder| {
+                    relative
+                        .ancestors()
+                        .take_while(|path| *path != skipped.relative)
+                        .all(|path| {
+                            metadata(path).is_some_and(|below| match below.kind {
+                                FileKind::File => true,
+                                FileKind::Dir => below.device == folder.device,
+                                FileKind::Other => false,
+                            })
+                        })
+                })
+        })
     }
 
     /// Handles one selected file or folder. Returns `None` if the scan was cancelled.
@@ -170,8 +211,11 @@ impl Scanner<'_> {
         }
         let names = self.destination.names;
         if let Some(reason) = relative.iter().find_map(|part| name_problem(part, names)) {
-            self.skip_name(relative, reason, &metadata, metadata.device);
-            return Some(());
+            // A folder above it that is selected too may have reported it already.
+            if !self.seen.insert(relative.to_owned()) || self.in_skipped_folder(relative) {
+                return Some(());
+            }
+            return self.skip_name(relative, reason, &metadata, metadata.device);
         }
         // A selected folder may be on any file system. Only what is below it has to match.
         self.visit(relative, &metadata, metadata.device)
@@ -185,12 +229,10 @@ impl Scanner<'_> {
         if self.destination.format == Format::ExFat
             && !self.claimed.insert(fold(&relative.to_string_lossy()))
         {
-            self.skip_name(relative, Skip::CaseClash, metadata, device);
-            return Some(());
+            return self.skip_name(relative, Skip::CaseClash, metadata, device);
         }
         if self.medium_path(relative).as_os_str().len() > MAX_PATH {
-            self.skip_name(relative, Skip::PathTooLong, metadata, device);
-            return Some(());
+            return self.skip_name(relative, Skip::PathTooLong, metadata, device);
         }
         match metadata.kind {
             FileKind::File => self.file(relative, metadata),
@@ -204,11 +246,8 @@ impl Scanner<'_> {
         let copy = self
             .destination
             .medium
-            .metadata(&self.medium_path(relative));
-        let needs_copy = match copy {
-            Ok(copy) => differs(metadata, &copy, self.destination.format),
-            Err(_) => true,
-        };
+            .and_then(|medium| medium.metadata(&self.medium_path(relative)).ok());
+        let needs_copy = copy.is_none_or(|copy| differs(metadata, &copy, self.destination.format));
         self.result.files_scanned += 1;
         if needs_copy {
             self.result.files_to_copy += 1;
@@ -250,7 +289,9 @@ impl Scanner<'_> {
                 continue;
             }
             if let Some(reason) = name_problem(&name, self.destination.names) {
-                self.skip_name(&child, reason, &metadata, device);
+                if self.seen.insert(child.clone()) {
+                    self.skip_name(&child, reason, &metadata, device)?;
+                }
                 continue;
             }
             self.visit(&child, &metadata, device)?;
@@ -258,28 +299,31 @@ impl Scanner<'_> {
         Some(())
     }
 
-    /// The number of files in a skipped folder, or 1 for a skipped file.
-    fn count_files(&self, relative: &Path, metadata: &Metadata, device: u64) -> u64 {
+    /// The number of files in a skipped folder, or 1 for a skipped file. Returns `None` if the
+    /// scan was cancelled.
+    fn count_files(&self, relative: &Path, metadata: &Metadata, device: u64) -> Option<u64> {
         match metadata.kind {
-            FileKind::File => 1,
-            FileKind::Other => 0,
-            FileKind::Dir => {
-                let names = self.source.read_dir(&self.source_path(relative));
-                let children = names
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|name| relative.join(name));
-                children
-                    .filter(|child| !self.selection.exclusions.excludes(child))
-                    .filter_map(|child| {
-                        let metadata = self.source.metadata(&self.source_path(&child)).ok()?;
-                        let other_device =
-                            metadata.kind == FileKind::Dir && metadata.device != device;
-                        (!other_device).then(|| self.count_files(&child, &metadata, device))
-                    })
-                    .sum()
+            FileKind::File => return Some(1),
+            FileKind::Other => return Some(0),
+            FileKind::Dir => {}
+        }
+        let names = self.source.read_dir(&self.source_path(relative));
+        let mut files = 0;
+        for name in names.unwrap_or_default() {
+            self.cancelled()?;
+            let child = relative.join(name);
+            if self.selection.exclusions.excludes(&child) {
+                continue;
+            }
+            let Ok(metadata) = self.source.metadata(&self.source_path(&child)) else {
+                continue;
+            };
+            let other_device = metadata.kind == FileKind::Dir && metadata.device != device;
+            if !other_device {
+                files += self.count_files(&child, &metadata, device)?;
             }
         }
+        Some(files)
     }
 }
 
