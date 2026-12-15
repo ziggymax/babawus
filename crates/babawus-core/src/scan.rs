@@ -62,6 +62,8 @@ pub struct Skipped {
     pub relative: PathBuf,
     pub reason: Skip,
     pub files: u64,
+    /// It is known to be a folder.
+    pub folder: bool,
 }
 
 /// What a scan found.
@@ -124,12 +126,19 @@ impl Scanner<'_> {
         (!self.cancel.load(Ordering::Relaxed)).then_some(())
     }
 
-    fn skip(&mut self, relative: &Path, reason: Skip, files: u64) {
+    fn skip(&mut self, relative: &Path, reason: Skip, files: u64, folder: bool) {
         self.result.skipped.push(Skipped {
             relative: relative.to_owned(),
             reason,
             files,
+            folder,
         });
+    }
+
+    /// Skips a file or folder whose name can't be stored, with the number of files in it.
+    fn skip_name(&mut self, relative: &Path, reason: Skip, metadata: &Metadata, device: u64) {
+        let files = self.count_files(relative, metadata, device);
+        self.skip(relative, reason, files, metadata.kind == FileKind::Dir);
     }
 
     /// Handles one selected file or folder. Returns `None` if the scan was cancelled.
@@ -139,7 +148,7 @@ impl Scanner<'_> {
             .components()
             .all(|part| matches!(part, Component::Normal(_) | Component::CurDir));
         if !inside_home {
-            self.skip(relative, Skip::OutsideHome, 0);
+            self.skip(relative, Skip::OutsideHome, 0, false);
             return Some(());
         }
         if self.selection.exclusions.excludes(relative) {
@@ -148,11 +157,11 @@ impl Scanner<'_> {
         let metadata = match self.source.metadata(&self.source_path(relative)) {
             Ok(metadata) => metadata,
             Err(error) if error.kind() == error::Kind::NotFound => {
-                self.skip(relative, Skip::SelectionMissing, 0);
+                self.skip(relative, Skip::SelectionMissing, 0, false);
                 return Some(());
             }
             Err(_) => {
-                self.skip(relative, Skip::Unreadable, 0);
+                self.skip(relative, Skip::Unreadable, 0, false);
                 return Some(());
             }
         };
@@ -161,8 +170,7 @@ impl Scanner<'_> {
         }
         let names = self.destination.names;
         if let Some(reason) = relative.iter().find_map(|part| name_problem(part, names)) {
-            let files = self.count_files(relative, &metadata, metadata.device);
-            self.skip(relative, reason, files);
+            self.skip_name(relative, reason, &metadata, metadata.device);
             return Some(());
         }
         // A selected folder may be on any file system. Only what is below it has to match.
@@ -177,13 +185,11 @@ impl Scanner<'_> {
         if self.destination.format == Format::ExFat
             && !self.claimed.insert(fold(&relative.to_string_lossy()))
         {
-            let files = self.count_files(relative, metadata, device);
-            self.skip(relative, Skip::CaseClash, files);
+            self.skip_name(relative, Skip::CaseClash, metadata, device);
             return Some(());
         }
         if self.medium_path(relative).as_os_str().len() > MAX_PATH {
-            let files = self.count_files(relative, metadata, device);
-            self.skip(relative, Skip::PathTooLong, files);
+            self.skip_name(relative, Skip::PathTooLong, metadata, device);
             return Some(());
         }
         match metadata.kind {
@@ -219,7 +225,7 @@ impl Scanner<'_> {
         let names = match self.source.read_dir(&self.source_path(relative)) {
             Ok(names) => names,
             Err(error) => {
-                self.skip(relative, source_skip(&error), 0);
+                self.skip(relative, source_skip(&error), 0, true);
                 return Some(());
             }
         };
@@ -235,7 +241,7 @@ impl Scanner<'_> {
             let metadata = match self.source.metadata(&self.source_path(&child)) {
                 Ok(metadata) => metadata,
                 Err(error) => {
-                    self.skip(&child, source_skip(&error), 0);
+                    self.skip(&child, source_skip(&error), 0, false);
                     continue;
                 }
             };
@@ -244,8 +250,7 @@ impl Scanner<'_> {
                 continue;
             }
             if let Some(reason) = name_problem(&name, self.destination.names) {
-                let files = self.count_files(&child, &metadata, device);
-                self.skip(&child, reason, files);
+                self.skip_name(&child, reason, &metadata, device);
                 continue;
             }
             self.visit(&child, &metadata, device)?;

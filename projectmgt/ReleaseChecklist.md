@@ -179,17 +179,18 @@ Start: `tester` logged in; Babawus running, Advanced off; stick A (BACKUP-A, exF
 
 Start: `tester` logged in; Babawus running, Advanced on; stick A (BACKUP-A, set up for `tester`, no backup yet) and stick B (BACKUP-B) in.
 
-- [ ] Select stick A, and press "Start backup". → The backup screen fills the window: "Finding the files to back up…", then "Backing up…" with counters and a bar, then "Finishing… Don't pull out the stick yet."
+- [ ] Select stick A, and press "Start backup". → The backup screen fills the window: "Finding the files to back up…", and then "2 files and folders have names this stick can't store", with the full paths of `meeting: notes.txt` and `aux.txt`, each with its reason and number (#25 and #64), and "Back up the rest" and "Cancel". `secret.txt` isn't listed.
+- [ ] Press "Back up the rest". → "Backing up…" with counters and a bar, then "Finishing… Don't pull out the stick yet."
 - [ ] Wait for the verdict. → "Some files were skipped", amber "!", with the skipped files grouped by reason ("Name has characters this stick can't store: 1 file #25" for `meeting: notes.txt`, "Name is one Windows keeps for a device, such as CON or LPT1: 1 file #64" for `aux.txt`, and "Couldn't be read: 1 file #19" for `secret.txt`), "Look up its number in Help to see what to do.", what was copied, and "Last backup: today at" the time it finished.
 - [ ] Run `$ cat {{Mounted}}/BACKUP-A/.babawus/babawus_log.txt`. → The run's start entry, with `account`, `version` and `hostname`; an `ERROR` entry for each skipped file, with the codes `NAME_INVALID_CHARS`, `NAME_RESERVED` and `UNREADABLE`; and the end entry with `verdict=SKIPPED`.
-- [ ] Press "Back", then "Start backup" again. → "Some files were skipped" again, for the same three files, and it is quick, because nothing else changed.
+- [ ] Press "Back", then "Start backup" again, and "Back up the rest". → "Some files were skipped" again, for the same three files, and it is quick, because nothing else changed.
 - [ ] Press "Back", and turn Advanced off in the menu. → The start screen, with Advanced off.
 - [ ] With stick A selected, press "Show history". → Both runs, the newest at the bottom, each with the time, the verdict, the reason, what was copied, how many were skipped, and whose run it was.
 - [ ] Right-click the older run. → Nothing happens.
 - [ ] Turn Advanced on (Menu → Advanced, and "Continue"), and right-click the older run again. → A menu with "Show in the log".
 - [ ] Choose "Show in the log". → A window "Log of BACKUP-A" shows the log in a fixed-width font, one row per line, with the older run's lines highlighted and its `ERROR` lines in red. Every underscore shows, as in `NAME_INVALID_CHARS`, on shaded and highlighted lines too.
 - [ ] In the main window, right-click the newer run, and choose "Show in the log". → The same window comes to the front, with the newer run highlighted instead.
-- [ ] Leave the log window open. In the main window, press "Back" and "Start backup". → When it has finished, the log window shows the new run's lines too, and the highlight hasn't moved.
+- [ ] Leave the log window open. In the main window, press "Back", "Start backup" and "Back up the rest". → When it has finished, the log window shows the new run's lines too, and the highlight hasn't moved.
 - [ ] Close Babawus. → The log window closes with it.
 - [ ] Start Babawus again. → Advanced is off.
 - [ ] Select stick A, and press "What's backed up". → `BabawusTest`, then under "Left out:" the left-out folders, `BabawusTest/Letters/anna.txt`, and the name patterns.
@@ -199,7 +200,7 @@ Start: `tester` logged in; Babawus running, Advanced on; stick A (BACKUP-A, set 
 - [ ] Tick "Allow names Windows can't read", and press "Add “tester”": this computer is on stick B already, from `standard`. → Your backup profile shows as set up.
 - [ ] Press "Choose what to back up…", tick `BabawusTest`, and press "Done". → The setup again, with "tester (you) · 1 file or folder chosen".
 - [ ] Press "Save". → "Stick setup saved." The start screen shows stick B as "Ready", "No backup yet".
-- [ ] Press "Start backup", and wait for the verdict. → "Some files were skipped", with only `secret.txt`, "Couldn't be read: 1 file #19": `meeting: notes.txt` and `aux.txt` are backed up there.
+- [ ] Press "Start backup", and wait for the verdict. → No list of names first, as stick B can store them. "Some files were skipped", with only `secret.txt`, "Couldn't be read: 1 file #19": `meeting: notes.txt` and `aux.txt` are backed up there.
 - [ ] Run `$ cat {{Mounted}}/BACKUP-B/.babawus/babawus_config`. → `allow_any_names = true` under `[medium]`.
 - [ ] Press "Back". → The start screen, with stick B selected.
 
@@ -267,7 +268,7 @@ Start: `tester` logged in; Babawus closed; stick A and stick B in; a terminal op
 - [ ] Run `$ babawus --checklastbackup`. → A small window with the elephant: "Your last backup was 9 days ago.", "Do you want to back up now?", "Not now" and "Back up now".
 - [ ] Press "Not now". → Babawus closes, and the terminal's prompt is back.
 - [ ] Run `$ babawus --checklastbackup` again, and press "Back up now". → The normal window opens.
-- [ ] Select stick A, press "Start backup", and wait for the verdict. → "Some files were skipped", as before.
+- [ ] Select stick A, press "Start backup" and "Back up the rest", and wait for the verdict. → "Some files were skipped", as before.
 - [ ] Close Babawus, and run `$ cat ~/.local/state/babawus/last_backup`. → Today's time again, and `run_check_days = 8`, from stick A's setup.
 - [ ] Start Babawus ({{Find}}, and click "Backup"), and open the menu. → No "Remind me at login".
 - [ ] Turn on Advanced, and open the menu again. → "Remind me at login" is in the menu, between Advanced and Help, not ticked.
@@ -283,11 +284,12 @@ Start: `tester` logged in; Babawus closed; stick A and stick B in; a terminal op
 
 Start: `tester` logged in; Babawus closed; stick A and stick B in.
 
-- [ ] `big.bin` has been changed for you, so that a backup has 2 GB to copy. Start Babawus, select stick A, and press "Start backup". → "Backing up…", with the bar moving. <!-- vm: touch big.bin -->
+- [ ] `big.bin` has been changed for you, so that a backup has 2 GB to copy. Start Babawus, select stick A, and press "Start backup", and then "Cancel" below the list of names. → The start screen again, at once or after "Stopping at a safe point…", without a question or a verdict. <!-- vm: touch big.bin -->
+- [ ] Press "Start backup" and "Back up the rest". → "Backing up…", with the bar moving.
 - [ ] Press "Cancel" while it says "Backing up…". → "Stop the backup?"
 - [ ] Choose "Keep going". → It carries on. Wait for the verdict: "Some files were skipped".
-- [ ] `big.bin` has been changed for you again, as the backup in the step before copied it. Press "Back" and "Start backup", press "Cancel" while it says "Backing up…", and choose "Stop backup" at once: the copy goes on while Babawus asks, and if it finishes first, the question goes away. → It stops soon: "Backup not finished", "You stopped the backup." <!-- vm: touch big.bin -->
-- [ ] Press "Back" and "Start backup", and close the window while it copies. → The same question: "Stop the backup?"
+- [ ] `big.bin` has been changed for you again, as the backup in the step before copied it. Press "Back", "Start backup" and "Back up the rest", press "Cancel" while it says "Backing up…", and choose "Stop backup" at once: the copy goes on while Babawus asks, and if it finishes first, the question goes away. → It stops soon: "Backup not finished", "You stopped the backup." <!-- vm: touch big.bin -->
+- [ ] Press "Back", "Start backup" and "Back up the rest", and close the window while it copies. → The same question: "Stop the backup?"
 - [ ] Choose "Stop backup". → Babawus closes once the run has ended.
 - [ ] Start Babawus, select stick A, and press "Show history". → The stopped runs show as "Backup not finished".
 - [ ] Press "Back". → The start screen, with stick A selected.
@@ -296,11 +298,11 @@ Start: `tester` logged in; Babawus closed; stick A and stick B in.
 
 Start: `tester` logged in; Babawus running, on the start screen, Advanced off; stick A selected; stick A and stick B in.
 
-- [ ] `big.bin` has been changed for you again. Start a backup to stick A. As soon as it says "Backing up…", pass this step: the next one pulls stick A out when you press Enter. → "Backing up…", with the bar moving. <!-- vm: touch big.bin -->
+- [ ] `big.bin` has been changed for you again. Start a backup to stick A, and press "Back up the rest". As soon as it says "Backing up…", pass this step: the next one pulls stick A out when you press Enter. → "Backing up…", with the bar moving. <!-- vm: touch big.bin -->
 - [ ] Stick A has been pulled out for you, in the middle of the backup. → "Backup not finished", "The stick was removed. #10", and "Run the backup again. If it happens again, look up its number in Help." Files skipped before the pull may be listed, such as `meeting: notes.txt`, but nothing that the pull caused: no "Couldn't be written". Note what was listed. <!-- vm: unplug A -->
-- [ ] Stick A has been plugged back in for you. Press "Back", select stick A, and start a backup. → It finishes, catching up on `big.bin`, and "Copied:" ends with "about" and a speed in MB/s. <!-- vm: plug A -->
+- [ ] Stick A has been plugged back in for you. Press "Back", select stick A, start a backup, and press "Back up the rest". → It finishes, catching up on `big.bin`, and "Copied:" ends with "about" and a speed in MB/s. <!-- vm: plug A -->
 - [ ] Press "Back", and "Show history". → The interrupted run shows as "Backup not finished", "The backup was interrupted. #11", and the run that caught up after it.
-- [ ] Press "Back", and start a backup to stick A again. → "Some files were skipped", quickly.
+- [ ] Press "Back", start a backup to stick A again, and press "Back up the rest". → "Some files were skipped", quickly.
 
 There is no step for pulling out a stick during "Finishing…": it lasted less than a third of a second, too short to hit by hand. The automated tests cover it.
 

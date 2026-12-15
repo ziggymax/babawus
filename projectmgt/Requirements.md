@@ -112,6 +112,8 @@ As a user I want Babawus to continuously provide me with information showing me 
 
 While a backup runs, the backup screen fills the window, so that nothing else can be started or ejected meanwhile. It shows the medium's label, what is going on ("Finding the files to back up…", "Backing up…", "Stopping at a safe point…" after Cancel, or "Finishing… Don't pull out the stick yet."), the overview, the counters, and a bar that shows how far the copying has got by bytes.
 
+If any names can't be stored on the medium (see "Names that cannot be stored"), the backup stops after its search, before anything is copied, every time there are any. The backup screen then shows "3 files and folders have names this stick can't store", what to do about it, and the first 10 in the order they were found: the full path in quotes, so that a space at its end shows, and the reason with its number in Help. A folder is one entry, with the number of files in it ("“/home/anna/Music/Live.” (folder, 12 files)"), and what isn't shown is counted: "…and 12 more". A character that can't be shown, such as a line break, is shown as "�". "Back up the rest" goes on with the backup, and "Cancel" goes straight back to the start screen, without a question or a verdict, because nothing has been copied; closing the window closes Babawus the same way. If Babawus is just asking whether to stop, that question gives way to the list. The run is still in the log and the history, as "Backup not finished". Files skipped for any other reason, such as one that can't be read, don't stop the backup, and are only in the verdict. While Babawus waits, the medium stays in use by this run, so another account's backup to it is told so, and if the medium is pulled out, the run ends with that verdict.
+
 I also want a Cancel button, in case I regret starting a long backup. Babawus asks me to confirm. If it is still copying a file to the temporary folder, it stops right away and discards the temporary file, so that a very large file does not delay the cancel. Otherwise it first finishes the steps for the file it is working on (so it never stops between moving the old copy and renaming the new one, see "Handling of file versioning"). It then ends with the verdict "Backup not finished". Cancel can't be pressed while the run is finishing, because by then it is quicker to let it end. If the run ends while Babawus is asking, the question goes away. Closing the window during a backup asks the same question. If I agree to stop, the window closes once the run has ended properly, with its end entry in the log; otherwise the backup goes on.
 
 ### Offer to "eject" media after a successful backup operation
@@ -491,7 +493,7 @@ Before a file or folder is copied, Babawus checks whether its name can be stored
 | `CASE_CLASH` | The name differs only in case from one that comes first (see "What is copied"). This is exFAT's own rule, and doesn't change with the setting | exFAT sticks |
 | `VERSION_FOLDER_FORM` | The name has the form of a version folder (see "Handling of file versioning") | Every stick |
 
-Any other error that the file system reports while writing is also caught, and the file is skipped with a general code. If a *folder* is skipped, everything in it is skipped too, and it is reported as one entry with the number of files in it. In the verdict, skipped files are grouped by reason in plain words.
+Any other error that the file system reports while writing is also caught, and the file is skipped with a general code. If a *folder* is skipped, everything in it is skipped too, and it is reported as one entry with the number of files in it. Names that can't be stored are shown before anything is copied (see "Provide feedback during a backup operation"). In the verdict, skipped files are grouped by reason in plain words.
 
 ### Changes in the source
 
@@ -699,7 +701,7 @@ How Babawus is built, with everything that depends on the operating system kept 
 
 The user interface must never freeze.
 
-- A backup, and a count of files and bytes in the configuration editor, run on a worker thread, and send progress messages to the UI. Cancel is a flag that the worker checks between files and between the chunks of a file.
+- A backup, and a count of files and bytes in the configuration editor, run on a worker thread, and send progress messages to the UI. Cancel is a flag that the worker checks between files and between the chunks of a file. At names that can't be stored, the worker waits for an answer instead, which Cancel gives too.
 - Formatting runs in the background and shows "Formatting…". The D-Bus call has no short timeout, because formatting can take much longer than the 25-second default.
 - A backup scans the source once. That single pass finds what needs copying and gives the totals for the overview, and the copying works from that list.
 - Live totals in the configuration editor show "Counting…" until they are done. A change to the selection cancels the running count and starts a new one.

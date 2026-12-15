@@ -89,6 +89,16 @@ StopQuestion = "Stop the backup?"
 StopDetail = "The files copied so far stay on the stick, but the backup won't be finished."
 KeepGoing = "Keep going"
 StopBackup = "Stop backup"
+NamesTitleOne = "1 file or folder has a name this stick can't store"
+NamesTitle = "{names} files and folders have names this stick can't store"
+NamesDetailOne = "It won't be backed up. To include it, press “Cancel”, rename it, and start the backup again."
+NamesDetail = "They won't be backed up. To include them, press “Cancel”, rename them, and start the backup again."
+NamesFile = "“{path}”"
+NamesFolder = "“{path}” (folder, {files})"
+NamesMore = "…and {names} more"
+BackUpTheRest = "Back up the rest"
+BackUpTheRestTooltip = "Go on with the backup, without these files and folders"
+NamesCancelTooltip = "Go back without backing anything up"
 Back = "Back"
 BackTooltip = "Go back to the list of sticks"
 VerdictBusy_18 = "Another backup to this stick is just starting"
@@ -409,6 +419,7 @@ It only copies what has changed since the last backup. When a file has changed, 
 - Plug in your backup stick.
 - Choose it in the list, if it isn't chosen already.
 - Press "{StartBackup}", and wait for the verdict.
+- If Babawus shows names the stick can't store, press "{BackUpTheRest}" to go on without those files, or "{Cancel}" to go back and rename them. Nothing is copied until you choose.
 - When it says "{VerdictAllGood}", press "Eject", and pull out the stick.
 
 Keep the stick away from the computer between backups, so that whatever happens to the computer doesn't happen to the stick too. Two sticks, used in turn, are safer than one.

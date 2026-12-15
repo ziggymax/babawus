@@ -369,6 +369,7 @@ impl Window {
             });
         };
         clicked(&self.backup_page.cancel, Intent::StopBackup);
+        clicked(&self.backup_page.back_up_the_rest, Intent::BackUpTheRest);
         clicked(&self.backup_page.eject, Intent::EjectBackedUp);
         clicked(&self.backup_page.back, Intent::Back);
         clicked(&self.info_page.back, Intent::Back);
@@ -780,6 +781,9 @@ impl Window {
         match backup {
             BackupView::Progress { label, shown } => {
                 self.backup_page.show_progress(label, shown, language);
+            }
+            BackupView::Names { label, shown } => {
+                self.backup_page.show_names(label, shown, language);
             }
             BackupView::Verdict {
                 label,
