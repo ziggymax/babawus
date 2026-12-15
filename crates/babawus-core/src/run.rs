@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use crate::config::{Config, DEFAULT_OLDER_VERSIONS, Loaded, load, save};
 use crate::copy::{FileCopier, Pruned, Skip, Visit, stop_for};
@@ -50,6 +50,10 @@ pub struct Outcome {
     pub finished: Option<SystemTime>,
     /// Files whose older versions could not all be removed. These don't change the verdict.
     pub prune_failures: Vec<PathBuf>,
+    /// How long it took to copy the files that were copied, and to flush the medium afterwards.
+    /// The search for files, files that didn't need copying and files that couldn't be copied
+    /// don't count. Zero if nothing was copied, or not all of it is known to be on the medium.
+    pub copying: Duration,
 }
 
 impl Outcome {
@@ -65,6 +69,7 @@ impl Outcome {
             skipped: Vec::new(),
             finished: None,
             prune_failures: Vec::new(),
+            copying: Duration::ZERO,
         }
     }
 }
@@ -224,6 +229,7 @@ impl Backup {
             stats: Stats::default(),
             skipped: Vec::new(),
             prune_failures: Vec::new(),
+            copying: Duration::ZERO,
             files_left: 0,
             bytes_left: 0,
         };
@@ -288,6 +294,7 @@ struct Pass<'a> {
     stats: Stats,
     skipped: Vec<Skipped>,
     prune_failures: Vec<PathBuf>,
+    copying: Duration,
     files_left: u64,
     bytes_left: u64,
 }
@@ -353,6 +360,7 @@ impl Pass<'_> {
         let mut flushed = 0;
         let (files_left, bytes_left) = (self.files_left, self.bytes_left);
         let progress = &mut self.progress;
+        let started = Instant::now();
         let visit = copier.visit(
             &self.home.join(relative),
             &folder.join(relative),
@@ -367,6 +375,7 @@ impl Pass<'_> {
         match visit {
             Visit::Unchanged(pruned) => self.pruned(relative, pruned),
             Visit::Copied(pruned) => {
+                self.copying += started.elapsed();
                 self.stats.copied_files += 1;
                 self.stats.copied_bytes += flushed;
                 self.pruned(relative, pruned);
@@ -415,7 +424,14 @@ impl Pass<'_> {
         (self.progress)(Progress::Finishing);
         let skipped = (!self.skipped.is_empty()).then_some(Reason::FilesSkipped);
         let mut reason = worst(stop.into_iter().chain(skipped));
-        if backup.medium.sync_medium(&backup.root).is_err() {
+        let started = Instant::now();
+        let flushed = backup.medium.sync_medium(&backup.root);
+        let copying = if flushed.is_ok() && self.stats.copied_files > 0 {
+            self.copying + started.elapsed()
+        } else {
+            Duration::ZERO
+        };
+        if flushed.is_err() {
             reason = worst([reason, Reason::FlushFailed]);
         }
         self.stats.free_bytes = backup.medium.free_space(&backup.root).unwrap_or(0);
@@ -430,6 +446,7 @@ impl Pass<'_> {
             skipped: self.skipped,
             finished: ended.ok().and_then(|time| parse_log_timestamp(&time)),
             prune_failures: self.prune_failures,
+            copying,
         }
     }
 }

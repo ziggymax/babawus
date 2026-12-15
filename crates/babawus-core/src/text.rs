@@ -5,6 +5,8 @@
 //! A text may hold placeholders such as `{label}`, which [`Text::fill`] replaces. Every
 //! translation of a text has the same placeholders as the English one.
 
+use std::time::Duration;
+
 use crate::language::Language;
 
 macro_rules! texts {
@@ -116,6 +118,7 @@ texts! {
     NextLookUp,
     NothingToCopy,
     Copied,
+    CopiedSpeed,
     OneFile,
     Files,
     SkippedGroup,
@@ -358,8 +361,10 @@ texts! {
     RestoreKeepBoth,
     RestoreSkip,
     RestoreDone,
+    RestoreDoneSpeed,
     RestoreNone,
     RestoreSome,
+    RestoreSomeSpeed,
     RestoreSkipped,
     RestoreStopped,
     RestoreNotRestored,
@@ -392,6 +397,7 @@ texts! {
     Megabytes,
     Gigabytes,
     Terabytes,
+    PerSecond,
 
     MenuHelp,
     HelpTitle,
@@ -541,6 +547,11 @@ impl Text {
 /// A size in bytes, as on the packaging of a USB stick: in powers of 1000, with one decimal, for
 /// example "15.5 GB".
 pub fn size(bytes: u64, language: Language) -> String {
+    size_rounded(bytes, false, language)
+}
+
+/// A size as [`size`] gives it, or, if `roughly`, without the decimal from 100 up.
+fn size_rounded(bytes: u64, roughly: bool, language: Language) -> String {
     const UNITS: [Text; 4] = [
         Text::Kilobytes,
         Text::Megabytes,
@@ -552,13 +563,26 @@ pub fn size(bytes: u64, language: Language) -> String {
     }
     let mut value = bytes as f64 / 1000.0;
     let mut unit = 0;
-    // Rounding to one decimal can reach 1000, which then reads better in the next unit.
-    while value >= 999.95 && unit + 1 < UNITS.len() {
+    // Rounding can reach 1000, which then reads better in the next unit.
+    let next_unit = if roughly { 999.5 } else { 999.95 };
+    while value >= next_unit && unit + 1 < UNITS.len() {
         value /= 1000.0;
         unit += 1;
     }
-    let number = format!("{value:.1}").replace('.', language.decimal());
+    let decimals = if roughly && value >= 99.95 { 0 } else { 1 };
+    let number = format!("{value:.decimals$}").replace('.', language.decimal());
     UNITS[unit].fill(language, &[("size", &number)])
+}
+
+/// The average speed of copying `bytes` in `copying`, roughly, for example "2.1 MB/s" or
+/// "177 kB/s". Nothing unless it took more than a second and was more than 1 MB: for less, most of
+/// the time goes to other things than copying, and the speed would mislead (T-226).
+pub fn speed(bytes: u64, copying: Duration, language: Language) -> Option<String> {
+    (bytes > 1_000_000 && copying > Duration::from_secs(1)).then(|| {
+        let each_second = (bytes as f64 / copying.as_secs_f64()).round() as u64;
+        let size = size_rounded(each_second, true, language);
+        Text::PerSecond.fill(language, &[("size", &size)])
+    })
 }
 
 /// The name's long form in parts, each marked whether it is one of the letters that spell
@@ -687,6 +711,27 @@ mod tests {
     #[test]
     fn markup_characters_are_escaped() {
         assert_eq!(escape_markup("a < b & c > d"), "a &lt; b &amp; c &gt; d");
+    }
+
+    #[test]
+    fn a_speed_is_rough() {
+        let after = |bytes, seconds| speed(bytes, Duration::from_secs(seconds), english());
+        assert_eq!(after(4_200_000, 2).as_deref(), Some("2.1 MB/s"));
+        assert_eq!(after(1_770_000, 10).as_deref(), Some("177 kB/s"));
+        assert_eq!(after(199_800_000, 2).as_deref(), Some("99.9 MB/s"));
+        assert_eq!(after(199_980_000, 2).as_deref(), Some("100 MB/s"));
+        assert_eq!(after(1_998_800, 2).as_deref(), Some("999 kB/s"));
+        assert_eq!(after(1_999_000, 2).as_deref(), Some("1.0 MB/s"));
+        assert_eq!(after(1_200_000, 2400).as_deref(), Some("500 bytes/s"));
+    }
+
+    #[test]
+    fn a_speed_needs_more_than_a_second_and_more_than_1_mb() {
+        let millis = Duration::from_millis;
+        assert_eq!(speed(1_000_001, millis(1000), english()), None);
+        assert_eq!(speed(1_000_000, millis(1001), english()), None);
+        assert!(speed(1_000_001, millis(1001), english()).is_some());
+        assert_eq!(speed(0, Duration::ZERO, english()), None);
     }
 
     #[test]

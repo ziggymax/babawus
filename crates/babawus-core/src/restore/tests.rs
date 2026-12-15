@@ -841,3 +841,27 @@ fn a_restore_on_a_worker_thread_reports_its_progress_and_ends() {
     system.open(&path).unwrap().read_to_end(&mut data).unwrap();
     assert_eq!(data, b"newest");
 }
+
+#[test]
+fn only_the_time_of_restored_files_counts() {
+    let setup = Setup::new(Format::Ext4);
+    let plan = setup.plan(&ticked(&["notes.txt"]));
+    let restore = |cancelling: bool| {
+        let cancel = AtomicBool::new(false);
+        let mut report = |_| {
+            std::thread::sleep(Duration::from_millis(20));
+            cancel.store(cancelling, Ordering::Relaxed);
+        };
+        setup
+            .backup()
+            .restore(&plan, Resolution::Replace, &clock, &mut report, &cancel)
+    };
+
+    let stopped = restore(true);
+    assert_eq!(stopped.restored, 0);
+    assert_eq!(stopped.copying, Duration::ZERO);
+
+    let restored = restore(false);
+    assert_eq!(restored.restored, 1);
+    assert!(restored.copying >= Duration::from_millis(20));
+}

@@ -14,7 +14,6 @@ For 1.3.1:
 
 | ID | Task | State | Links |
 | --- | --- | --- | --- |
-| T-226 | The verdict of a backup shows its average write speed, and the result of a restore its average read speed, roughly, such as "2.1 MB/s" or "177 KB/s", next to the files and size; nothing when no file was copied. The time counts from the first file until all is written, without the search for files | Pending | |
 | T-227 | Before a backup copies anything, it shows how many files and folders have names that can't be stored, with the full path and reason of up to 10 | Waiting for I-206 | I-206 |
 | T-228 | Choosing files and folders for a backup profile shows the same, by the rules of the stick being set up, and follows each change of the choice | Waiting for I-206 | I-206 |
 

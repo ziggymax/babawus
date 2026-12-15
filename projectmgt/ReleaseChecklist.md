@@ -210,11 +210,11 @@ Start: `tester` logged in; Babawus running, Advanced on; stick A and stick B in,
 - [ ] Select stick B, and press "Restore files…". → A window "Restore from BACKUP-B", headed "Restore files for" you, with "Your home folder" open, `BabawusTest` in it, "Versions" on the right with "Select a file to see its versions.", and "Put them back in the folders they came from" chosen. "Restore" is greyed out, and its tooltip says to tick first.
 - [ ] Open `BabawusTest` and `Photos`, and select `big.bin`. → Its versions on the right: "Newest copy, changed" with a date and "2.1 GB", and older versions, if any, each "Replaced" with a date.
 - [ ] Tick `Letters`, and untick `anna.txt` in it. → `anna.txt` is crossed out, "Left out", and `Letters`, `BabawusTest` and "Your home folder" show partly ticked boxes.
-- [ ] Choose "Put them in another folder:", which shows a new folder such as `Restored from BACKUP-B` with the date and time, and press "Restore". → "1 file restored." and "Open folder". The ticks are cleared, the folders stay open, and another folder is suggested.
+- [ ] Choose "Put them in another folder:", which shows a new folder such as `Restored from BACKUP-B` with the date and time, and press "Restore". → "1 file restored (", its size and ")." and "Open folder". The ticks are cleared, the folders stay open, and another folder is suggested.
 - [ ] Press "Open folder". → The file manager shows the folder, with `BabawusTest/Letters/old/draft.txt` in it, with its old modification date.
 - [ ] Close the file manager, and delete the folder: `$ rm -r ~/"Restored from BACKUP-B"*`. → No output.
 - [ ] In the Restore window, tick `meeting: notes.txt`, choose "Put them back in the folders they came from", and press "Restore". → "One of the files is already there", with "Replace them", "Keep both", "Skip them" and "Cancel".
-- [ ] Press "Keep both". → "1 file restored." `BabawusTest` now also has `meeting: notes (` with a date and time `).txt`.
+- [ ] Press "Keep both". → "1 file restored (", its size and ")." `BabawusTest` now also has `meeting: notes (` with a date and time `).txt`.
 - [ ] Delete that copy: `$ rm ~/BabawusTest/meeting:\ notes\ \(*`. → No output.
 - [ ] Empty the computer's file cache, or the 2 GB are read from it in a few seconds, too fast to press "Cancel": `$ sync; echo 3 | sudo tee /proc/sys/vm/drop_caches`. → It prints `3`.
 - [ ] Tick `big.bin`, choose "Put them in another folder:", press "Restore", and while it shows "Restoring… 0 of 1 files" and the bar, press "Cancel". → "The restore was stopped. Nothing was restored."
@@ -298,7 +298,7 @@ Start: `tester` logged in; Babawus running, on the start screen, Advanced off; s
 
 - [ ] `big.bin` has been changed for you again. Start a backup to stick A. As soon as it says "Backing up…", pass this step: the next one pulls stick A out when you press Enter. → "Backing up…", with the bar moving. <!-- vm: touch big.bin -->
 - [ ] Stick A has been pulled out for you, in the middle of the backup. → "Backup not finished", "The stick was removed. #10", and "Run the backup again. If it happens again, look up its number in Help." Files skipped before the pull may be listed, such as `meeting: notes.txt`, but nothing that the pull caused: no "Couldn't be written". Note what was listed. <!-- vm: unplug A -->
-- [ ] Stick A has been plugged back in for you. Press "Back", select stick A, and start a backup. → It finishes, catching up on `big.bin`. <!-- vm: plug A -->
+- [ ] Stick A has been plugged back in for you. Press "Back", select stick A, and start a backup. → It finishes, catching up on `big.bin`, and "Copied:" ends with "about" and a speed in MB/s. <!-- vm: plug A -->
 - [ ] Press "Back", and "Show history". → The interrupted run shows as "Backup not finished", "The backup was interrupted. #11", and the run that caught up after it.
 - [ ] Press "Back", and start a backup to stick A again. → "Some files were skipped", quickly.
 

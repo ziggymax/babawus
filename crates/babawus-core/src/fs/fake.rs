@@ -18,7 +18,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use super::{FileKind, FileSystem, Metadata, ReadFile, WriteFile};
 use crate::error::{Error, Kind, Result};
@@ -86,6 +86,7 @@ struct State {
     failures: HashMap<PathBuf, Kind>,
     ignore_case: bool,
     raise_on_sync: Option<Arc<AtomicBool>>,
+    medium_sync_takes: Duration,
 }
 
 /// The error the fake gives once its medium has been pulled out.
@@ -287,6 +288,11 @@ impl FakeFs {
         self.state().raise_on_sync = Some(flag);
     }
 
+    /// Makes flushing the whole medium take at least `time`, as on a slow stick.
+    pub fn slow_medium_sync(&self, time: Duration) {
+        self.state().medium_sync_takes = time;
+    }
+
     /// Makes every operation on exactly `path` fail with `kind`, for example to test a file that
     /// can't be read.
     pub fn fail_path(&self, path: impl AsRef<Path>, kind: Kind) {
@@ -483,6 +489,7 @@ impl FileSystem for FakeFs {
 
     fn sync_medium(&self, path: &Path) -> Result<()> {
         let mut state = self.state();
+        std::thread::sleep(state.medium_sync_takes);
         let path = &state.resolve(path);
         state.change(path)?;
         state.node(path)?;

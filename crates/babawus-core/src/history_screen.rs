@@ -67,7 +67,7 @@ pub fn history(
             let verdict = run.verdict();
             let reason = run.end.map_or(Reason::Interrupted, |end| end.reason);
             let stats = run.end.and_then(|end| end.stats);
-            let copied = stats.and_then(|stats| copied_text(&stats, verdict, language));
+            let copied = stats.and_then(|stats| copied_text(&stats, None, verdict, language));
             let skipped = stats.filter(|stats| stats.skipped_files > 0).map(|stats| {
                 let files = files_text(stats.skipped_files, language);
                 Text::HistorySkipped.fill(language, &[("files", &files)])

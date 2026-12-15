@@ -44,6 +44,7 @@ fn outcome(reason: Reason) -> Outcome {
         skipped: Vec::new(),
         finished: None,
         prune_failures: Vec::new(),
+        copying: Duration::ZERO,
     }
 }
 
@@ -70,6 +71,22 @@ fn all_good_needs_nothing_more() {
     // This run is the last backup now.
     assert_eq!(shown.last_backup, "Last backup: today at 12:00:00");
     assert!(shown.offer_eject);
+}
+
+#[test]
+fn the_speed_comes_after_the_size_when_it_means_something() {
+    let copied = |seconds, bytes| {
+        let mut outcome = outcome(Reason::None);
+        outcome.copying = Duration::from_secs(seconds);
+        outcome.stats.copied_bytes = bytes;
+        shown(outcome, None).copied.unwrap()
+    };
+    assert_eq!(
+        copied(2, 3_400_000),
+        "Copied: 12 files (3.4 MB), about 1.7 MB/s"
+    );
+    assert_eq!(copied(1, 3_400_000), "Copied: 12 files (3.4 MB)");
+    assert_eq!(copied(2, 40_000), "Copied: 12 files (40.0 kB)");
 }
 
 #[test]

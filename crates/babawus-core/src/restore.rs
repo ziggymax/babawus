@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use crate::choose_screen::Totals;
 use crate::copy::CHUNK_SIZE;
@@ -527,6 +527,8 @@ pub enum Failure {
 pub struct Outcome {
     pub restored: u64,
     pub bytes: u64,
+    /// How long it took to copy the restored files. The others don't count.
+    pub copying: Duration,
     /// Files left as they were, because the user chose to skip them.
     pub skipped: u64,
     pub failed: Vec<(PathBuf, Failure)>,
@@ -689,8 +691,10 @@ impl Backup<'_> {
                 continue;
             }
             temp_number += 1;
+            let started = Instant::now();
             match self.copy_back(file, &target, temp_number, &mut progress, report, cancel) {
                 Ok(()) => {
+                    outcome.copying += started.elapsed();
                     outcome.restored += 1;
                     outcome.bytes += file.len;
                     progress.files += 1;
