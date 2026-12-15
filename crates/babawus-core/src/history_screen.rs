@@ -1,6 +1,6 @@
-//! What the history shows: the runs on a medium, newest first, each with when it ran and how it
-//! went. See "View the history of a medium" in Requirements.md. The UI only puts these texts on
-//! the screen.
+//! What the history shows: the runs on a medium, oldest first as in the log, each with when it
+//! ran and how it went. See "View the history of a medium" in Requirements.md. The UI only puts
+//! these texts on the screen.
 
 use std::time::SystemTime;
 
@@ -32,9 +32,9 @@ pub struct HistoryRow {
     pub skipped: Option<String>,
 }
 
-/// The rows for `runs`, which are oldest first as in the log, at the time `now`. `in_progress`
-/// is the user whose backup to the medium is running, if any: the newest run is that one, rather
-/// than an interrupted one. `clock` turns a time into the date and time to show.
+/// The rows for `runs`, oldest first as in the log, at the time `now`. `in_progress` is the user
+/// whose backup to the medium is running, if any: the newest run is that one, rather than an
+/// interrupted one. `clock` turns a time into the date and time to show.
 pub fn history(
     runs: &[Run],
     in_progress: Option<&str>,
@@ -43,11 +43,11 @@ pub fn history(
     language: Language,
 ) -> Vec<HistoryRow> {
     let today = clock(now);
+    let newest = runs.len().saturating_sub(1);
     runs.iter()
-        .rev()
         .enumerate()
         .map(|(index, run)| {
-            let running = index == 0
+            let running = index == newest
                 && run.end.is_none()
                 && in_progress.is_some_and(|user| user == user_of(&run.account));
             let who = who_text(&run.account, language);

@@ -53,7 +53,7 @@ fn rows(runs: &[Run], in_progress: Option<&str>) -> Vec<HistoryRow> {
 }
 
 #[test]
-fn the_newest_run_comes_first() {
+fn the_newest_run_comes_last_as_in_the_log() {
     let runs = [
         good("anna@laptop", now() - 3 * DAY),
         good("anna@laptop", now() - HOUR),
@@ -61,8 +61,8 @@ fn the_newest_run_comes_first() {
 
     let rows = rows(&runs, None);
 
-    assert_eq!(rows[0].when, "Today, 11:00:00");
-    assert_eq!(rows[1].when, "2024-10-01, 12:00:00");
+    assert_eq!(rows[0].when, "2024-10-01, 12:00:00");
+    assert_eq!(rows[1].when, "Today, 11:00:00");
 }
 
 #[test]
@@ -116,9 +116,9 @@ fn the_newest_run_of_the_user_holding_the_lock_is_in_progress() {
 
     let rows = rows(&runs, Some("anna"));
 
-    assert_eq!(rows[0].verdict, "Backup in progress");
-    assert_eq!(rows[0].reason, None);
-    assert_eq!(rows[1].verdict, "Backup not finished");
+    assert_eq!(rows[0].verdict, "Backup not finished");
+    assert_eq!(rows[1].verdict, "Backup in progress");
+    assert_eq!(rows[1].reason, None);
 }
 
 #[test]
@@ -173,8 +173,8 @@ fn every_run_says_whose_it_was() {
         None,
     );
 
-    assert_eq!(shared[0].who, "By bert on desktop");
-    assert_eq!(shared[1].who, "By anna on laptop");
+    assert_eq!(shared[0].who, "By anna on laptop");
+    assert_eq!(shared[1].who, "By bert on desktop");
 }
 
 #[test]
@@ -198,8 +198,8 @@ fn skipped_files_are_counted() {
 
     let rows = rows(&runs, None);
 
-    assert_eq!(rows[0].skipped.as_deref(), Some("Skipped: 1,234 files"));
-    assert_eq!(rows[1].skipped.as_deref(), Some("Skipped: 1 file"));
+    assert_eq!(rows[0].skipped.as_deref(), Some("Skipped: 1 file"));
+    assert_eq!(rows[1].skipped.as_deref(), Some("Skipped: 1,234 files"));
 }
 
 #[test]

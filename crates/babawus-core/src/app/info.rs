@@ -47,7 +47,7 @@ pub enum InfoView {
         label: String,
         heading: Text,
     },
-    /// The runs, newest first, or nothing if the log couldn't be read. `advanced` offers "Show
+    /// The runs, oldest first, or nothing if the log couldn't be read. `advanced` offers "Show
     /// in the log".
     History {
         label: String,
