@@ -14,11 +14,9 @@ For 1.3.1:
 
 | ID | Task | State | Links |
 | --- | --- | --- | --- |
-| T-225 | Concept.md says why Babawus writes in flushed chunks (`fsync`) and how well it works, and README.md says it in a sentence or two, with the figures from "Speed on a real stick" in [DevEnvSetup.md](../DevEnvSetup.md): no measurable cost for large files, but flushing each file does slow down many small ones | Pending | |
 | T-226 | The verdict of a backup shows its average write speed, and the result of a restore its average read speed, roughly, such as "2.1 MB/s" or "177 KB/s", next to the files and size; nothing when no file was copied. The time counts from the first file until all is written, without the search for files | Pending | |
 | T-227 | Before a backup copies anything, it shows how many files and folders have names that can't be stored, with the full path and reason of up to 10 | Waiting for I-206 | I-206 |
 | T-228 | Choosing files and folders for a backup profile shows the same, by the rules of the stick being set up, and follows each change of the choice | Waiting for I-206 | I-206 |
-| T-229 | Concept.md and README.md, and UserGuide.md where it helps, say that a stick is given over to Babawus: preparing it erases everything, so part of a stick in use can't be set aside for Babawus, and files a user adds next to Babawus's folders later are not guaranteed to be left untouched. README.md's "Babawus never deletes your files from the USB stick" is made to agree | Pending | |
 
 ### Waiting
 
