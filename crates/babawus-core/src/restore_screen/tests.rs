@@ -164,14 +164,33 @@ fn the_count_says_what_is_chosen() {
 fn the_result_says_how_many_were_restored_and_why_others_werent() {
     let all = Outcome {
         restored: 12,
+        bytes: 3_400_000,
         ..Outcome::default()
     };
-    assert_eq!(result_text(&all, 12, en()).summary, "12 files restored.");
+    assert_eq!(
+        result_text(&all, 12, en()).summary,
+        "12 files restored (3.4 MB)."
+    );
+    let timed = Outcome {
+        copying: Duration::from_secs(2),
+        ..all
+    };
+    assert_eq!(
+        result_text(&timed, 12, en()).summary,
+        "12 files restored (3.4 MB), about 1.7 MB/s."
+    );
+    assert_eq!(
+        result_text(&timed, 14, en()).summary,
+        "12 of 14 files restored (3.4 MB), about 1.7 MB/s."
+    );
     let one = Outcome {
         restored: 1,
         ..Outcome::default()
     };
-    assert_eq!(result_text(&one, 1, en()).summary, "1 file restored.");
+    assert_eq!(
+        result_text(&one, 1, en()).summary,
+        "1 file restored (0 bytes)."
+    );
 
     let mixed = Outcome {
         restored: 9,
@@ -180,7 +199,7 @@ fn the_result_says_how_many_were_restored_and_why_others_werent() {
         ..Outcome::default()
     };
     let shown = result_text(&mixed, 12, en());
-    assert_eq!(shown.summary, "9 of 12 files restored.");
+    assert_eq!(shown.summary, "9 of 12 files restored (0 bytes).");
     assert_eq!(
         shown.skipped.as_deref(),
         Some("Skipped, because they were already there: 2 files")
@@ -201,7 +220,7 @@ fn the_result_says_how_many_were_restored_and_why_others_werent() {
     };
     assert_eq!(
         result_text(&stopped, 12, en()).summary,
-        "The restore was stopped. 3 of 12 files restored."
+        "The restore was stopped. 3 of 12 files restored (0 bytes)."
     );
     let full = Outcome {
         full: true,

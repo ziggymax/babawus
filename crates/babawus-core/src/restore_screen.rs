@@ -13,7 +13,7 @@ use crate::language::Language;
 use crate::media::Viewer;
 use crate::restore::{Copy, Failure, Item, Outcome, Row, Version};
 use crate::scan::account_folder;
-use crate::text::{Text, size};
+use crate::text::{Text, size, speed};
 use crate::time::ClockTime;
 
 impl Viewer<'_> {
@@ -131,8 +131,9 @@ pub fn failure_text(failure: Failure, language: Language) -> &'static str {
 /// How a restore went, as shown below the tree.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResultShown {
-    /// "12 files restored.", "10 of 12 files restored.", or "Nothing was restored.", after
-    /// "The restore was stopped." if it was.
+    /// "12 files restored (3.4 MB), about 20.1 MB/s.", "10 of 12 files restored (3.1 MB), about
+    /// 20.1 MB/s.", both without the speed if it isn't known well enough, or "Nothing was
+    /// restored.", after "The restore was stopped." if it was.
     pub summary: String,
     /// The files skipped because they were already there, if any.
     pub skipped: Option<String>,
@@ -147,22 +148,26 @@ pub struct ResultShown {
 /// The result of restoring `total` files.
 pub fn result_text(outcome: &Outcome, total: usize, language: Language) -> ResultShown {
     let total = total as u64;
-    let mut summary = if outcome.restored == 0 {
-        Text::RestoreNone.get(language).to_owned()
-    } else if outcome.restored + outcome.skipped == total {
-        Text::RestoreDone.fill(
-            language,
-            &[("files", &files_text(outcome.restored, language))],
-        )
-    } else {
-        Text::RestoreSome.fill(
-            language,
-            &[
-                ("done", &number(outcome.restored, language)),
-                ("total", &number(total, language)),
-            ],
-        )
+    let speed = speed(outcome.bytes, outcome.copying, language);
+    let all = outcome.restored + outcome.skipped == total;
+    let summary = match (all, &speed) {
+        _ if outcome.restored == 0 => Text::RestoreNone,
+        (true, Some(_)) => Text::RestoreDoneSpeed,
+        (true, None) => Text::RestoreDone,
+        (false, Some(_)) => Text::RestoreSomeSpeed,
+        (false, None) => Text::RestoreSome,
     };
+    // Each of the texts only has some of these.
+    let mut summary = summary.fill(
+        language,
+        &[
+            ("files", &files_text(outcome.restored, language)),
+            ("done", &number(outcome.restored, language)),
+            ("total", &number(total, language)),
+            ("size", &size(outcome.bytes, language)),
+            ("speed", speed.as_deref().unwrap_or_default()),
+        ],
+    );
     if outcome.cancelled {
         summary = format!("{} {summary}", Text::RestoreStopped.get(language));
     }

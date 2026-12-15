@@ -822,6 +822,9 @@ fn a_medium_that_cannot_be_flushed_means_the_backup_is_not_finished() {
     };
     assert_eq!(outcome.reason, Reason::FlushFailed);
     assert_eq!(outcome.verdict(), Verdict::NotFinished);
+    assert_eq!(outcome.stats.copied_files, 2);
+    // Without the flush, there is no telling how long writing took.
+    assert_eq!(outcome.copying, Duration::ZERO);
     assert_eq!(setup.last_run().end.unwrap().reason, Reason::FlushFailed);
 }
 
@@ -1100,4 +1103,60 @@ impl Clock for HoldingClock {
     fn utc_offset(&self, _time: SystemTime) -> i64 {
         0
     }
+}
+
+/// Runs the backup, sleeping at each progress message that `when` picks. Returns the outcome, how
+/// long the whole run took, and how long of it was slept.
+fn run_sleeping(setup: &Setup, when: impl Fn(Progress) -> bool) -> (Outcome, Duration, Duration) {
+    let mut slept = Duration::ZERO;
+    let started = Instant::now();
+    let ended = setup.run_with(&setup.backup(), &mut |progress| {
+        if when(progress) {
+            let asleep = Instant::now();
+            std::thread::sleep(Duration::from_millis(20));
+            slept += asleep.elapsed();
+        }
+    });
+    let took = started.elapsed();
+    match ended {
+        Ended::Finished(outcome) => (outcome, took, slept),
+        Ended::Busy(holder) => panic!("busy: {holder:?}"),
+    }
+}
+
+#[test]
+fn the_time_spent_copying_counts_without_the_search() {
+    // The first message about a file comes while it is being copied.
+    let setup = Setup::new();
+    let (outcome, _, _) = run_sleeping(&setup, |progress| {
+        matches!(progress, Progress::Copying { files_left: 2, .. })
+    });
+    assert!(outcome.copying >= Duration::from_millis(20));
+
+    let setup = Setup::new();
+    let (outcome, took, slept) = run_sleeping(&setup, |progress| {
+        matches!(progress, Progress::Scanning | Progress::Overview { .. })
+    });
+    assert!(slept >= Duration::from_millis(40));
+    assert!(outcome.copying > Duration::ZERO);
+    assert!(outcome.copying + slept <= took);
+}
+
+#[test]
+fn the_final_flush_counts_as_copying() {
+    let setup = Setup::new();
+    setup.medium.slow_medium_sync(Duration::from_millis(20));
+
+    assert!(setup.run().copying >= Duration::from_millis(20));
+}
+
+#[test]
+fn no_time_counts_when_nothing_was_copied() {
+    let setup = Setup::new();
+    setup.run();
+
+    let again = setup.run();
+
+    assert_eq!(again.stats.copied_files, 0);
+    assert_eq!(again.copying, Duration::ZERO);
 }

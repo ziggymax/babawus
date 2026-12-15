@@ -10,7 +10,7 @@ use crate::language::Language;
 use crate::log::{LastBackup, Stats};
 use crate::media::user_of;
 use crate::run::{Ended, Outcome};
-use crate::text::{Text, size};
+use crate::text::{Text, size, speed};
 use crate::time::ClockTime;
 use crate::verdict::{Reason, Verdict};
 
@@ -107,6 +107,7 @@ pub fn verdict_screen(
                 skipped: Vec::new(),
                 finished: None,
                 prune_failures: Vec::new(),
+                copying: Default::default(),
             };
             let mut shown = finished(&outcome, context, language);
             shown.reason = Some(Text::ReasonCrashed.get(language).to_owned());
@@ -129,7 +130,8 @@ fn finished(outcome: &Outcome, context: &Context, language: Language) -> Verdict
         Verdict::NotFinished => Some(Text::NextRunAgain),
         Verdict::Skipped | Verdict::Failed => Some(Text::NextLookUp),
     };
-    let copied = copied_text(&outcome.stats, verdict, language);
+    let speed = speed(outcome.stats.copied_bytes, outcome.copying, language);
+    let copied = copied_text(&outcome.stats, speed, verdict, language);
     let previous = if counts {
         Some(LastBackup {
             // The same as the start screen shows, which reads it from the log.
@@ -155,16 +157,30 @@ fn finished(outcome: &Outcome, context: &Context, language: Language) -> Verdict
     }
 }
 
-/// What a run copied, for a run that got that far: "Copied: 12 files (3.4 MB)", or "Everything
-/// was already up to date."
-pub(crate) fn copied_text(stats: &Stats, verdict: Verdict, language: Language) -> Option<String> {
+/// What a run copied, for a run that got that far: "Copied: 12 files (3.4 MB), about 2.1 MB/s",
+/// "Copied: 12 files (3.4 MB)" without a `speed`, or "Everything was already up to date."
+pub(crate) fn copied_text(
+    stats: &Stats,
+    speed: Option<String>,
+    verdict: Verdict,
+    language: Language,
+) -> Option<String> {
     (stats.scanned_files > 0 || stats.copied_files > 0).then(|| {
         if stats.copied_files == 0 && verdict == Verdict::AllGood {
             Text::NothingToCopy.get(language).to_owned()
         } else {
             let files = files_text(stats.copied_files, language);
             let size = size(stats.copied_bytes, language);
-            Text::Copied.fill(language, &[("files", &files), ("size", &size)])
+            let text = if speed.is_some() {
+                Text::CopiedSpeed
+            } else {
+                Text::Copied
+            };
+            let speed = speed.as_deref().unwrap_or_default();
+            text.fill(
+                language,
+                &[("files", &files), ("size", &size), ("speed", speed)],
+            )
         }
     })
 }
