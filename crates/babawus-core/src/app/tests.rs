@@ -10,6 +10,7 @@ use crate::fs::fake::FakeFs;
 use crate::identity::computer_id;
 use crate::language::testing;
 use crate::media::{Block, Drive, Snapshot, Volume};
+use crate::names_screen::NamesShown;
 use crate::ports::fake::{
     FakeClock, FakeIdentity, FakeLocations, FakeLocks, FakeRandomness, FakeSticks, UTC,
 };
@@ -404,6 +405,107 @@ fn a_backup_shows_its_progress_and_then_its_verdict() {
     test.wait_for(|view| {
         matches!(&start_view(view).details, DetailsView::Stick { details, .. } if details.last_backup.is_some())
     });
+}
+
+/// A stick that is ready, with a file to back up whose name it can't store.
+fn with_a_bad_name() -> Test {
+    let test = Test::ready();
+    let odd = "/home/usera/Documents/a: b.txt";
+    test.files.add_file(odd, b"Odd", SystemTime::UNIX_EPOCH);
+    let Ok(Loaded::Ready(mut config)) = load(&*test.files, Path::new(ROOT)) else {
+        panic!("no configuration")
+    };
+    config.computers[0].accounts[0].selected = vec!["Documents".to_owned()];
+    save(&*test.files, &UTC, Path::new(ROOT), Format::ExFat, &config).unwrap();
+    test
+}
+
+/// A backup that waits at a name that can't be stored.
+fn at_the_names() -> (Test, NamesShown) {
+    let mut test = with_a_bad_name();
+    test.app.intent(Intent::StartBackup);
+    let view =
+        test.wait_for(|view| !matches!(view.screen, Screen::Backup(BackupView::Progress { .. })));
+    let Screen::Backup(BackupView::Names { shown, .. }) = view.screen else {
+        panic!("{view:#?}")
+    };
+    (test, shown)
+}
+
+fn copied(test: &Test) -> bool {
+    let copy = Path::new(ROOT).join("backup/mint/usera/Documents/letter.txt");
+    test.files.metadata(&copy).is_ok()
+}
+
+#[test]
+fn names_that_cannot_be_stored_are_shown_before_the_rest_is_backed_up() {
+    let (mut test, shown) = at_the_names();
+    assert_eq!(shown.names.len(), 1);
+    assert_eq!(shown.names[0].path, "“/home/usera/Documents/a: b.txt”");
+    assert!(!copied(&test));
+
+    let view = test.intent(Intent::BackUpTheRest);
+    assert!(!matches!(
+        view.screen,
+        Screen::Backup(BackupView::Names { .. })
+    ));
+    test.wait_for(|view| matches!(view.screen, Screen::Backup(BackupView::Verdict { .. })));
+    assert!(copied(&test));
+}
+
+#[test]
+fn cancel_at_the_names_goes_back_without_a_question_or_a_verdict() {
+    let (mut test, _) = at_the_names();
+
+    let view = test.intent(Intent::StopBackup);
+    assert_eq!(view.question, None);
+    let view =
+        test.wait_for(|view| !matches!(view.screen, Screen::Backup(BackupView::Progress { .. })));
+
+    assert!(matches!(view.screen, Screen::Start(_)), "{view:#?}");
+    assert!(!copied(&test));
+}
+
+#[test]
+fn a_run_that_could_not_be_ended_properly_is_told_even_after_cancel_at_the_names() {
+    let (mut test, _) = at_the_names();
+    test.files.pull_at_step(test.files.steps() + 1);
+    test.files
+        .create_dir(&Path::new(ROOT).join("other"))
+        .unwrap_err();
+
+    test.app.intent(Intent::StopBackup);
+
+    test.wait_for(|view| matches!(view.screen, Screen::Backup(BackupView::Verdict { .. })));
+}
+
+#[test]
+fn a_question_whether_to_stop_gives_way_to_the_names() {
+    let mut test = with_a_bad_name();
+    // Nothing is polled in between, so the names come while the question is open.
+    test.app.intent(Intent::StartBackup);
+    assert!(test.intent(Intent::StopBackup).question.is_some());
+
+    let view =
+        test.wait_for(|view| matches!(view.screen, Screen::Backup(BackupView::Names { .. })));
+    assert_eq!(view.question, None);
+
+    test.app.intent(Intent::StopBackup);
+    test.wait_for(|view| matches!(view.screen, Screen::Start(_)));
+}
+
+#[test]
+fn closing_the_window_at_the_names_closes_it_once_the_run_has_ended() {
+    let (mut test, _) = at_the_names();
+    test.app.take_effects();
+
+    assert_eq!(test.intent(Intent::Close).question, None);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !test.app.take_effects().contains(&Effect::Close) {
+        assert!(Instant::now() < deadline);
+        test.app.poll();
+        thread::sleep(Duration::from_millis(2));
+    }
 }
 
 #[test]

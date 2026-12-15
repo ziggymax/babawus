@@ -4,7 +4,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use super::*;
 use crate::config::save;
-use crate::copy::CHUNK_SIZE;
+use crate::copy::{CHUNK_SIZE, Skip};
 use crate::error;
 use crate::fs::fake::FakeFs;
 use crate::lock::Holder;
@@ -108,7 +108,7 @@ impl Setup {
     }
 
     fn run_with(&self, backup: &Backup, on_progress: &mut dyn FnMut(Progress)) -> Ended {
-        backup.run(&self.cancel, on_progress)
+        backup.run(&self.cancel, on_progress, &mut |_| Ok(()))
     }
 
     fn run(&self) -> Outcome {
@@ -125,11 +125,15 @@ impl Setup {
     /// Runs the backup, and sets Cancel at the first progress message that `when` picks.
     fn run_cancelling(&self, when: impl Fn(Progress) -> bool) -> Outcome {
         let cancel = &self.cancel;
-        let ended = self.backup().run(cancel, &mut |progress| {
-            if when(progress) {
-                cancel.store(true, Ordering::Relaxed);
-            }
-        });
+        let ended = self.backup().run(
+            cancel,
+            &mut |progress| {
+                if when(progress) {
+                    cancel.store(true, Ordering::Relaxed);
+                }
+            },
+            &mut |_| Ok(()),
+        );
         match ended {
             Ended::Finished(outcome) => outcome,
             Ended::Busy(holder) => panic!("busy: {holder:?}"),
@@ -947,6 +951,7 @@ fn collect(running: &RunningBackup) -> (Vec<Progress>, Ended) {
     for message in &running.messages {
         match message {
             Message::Progress(step) => progress.push(step),
+            Message::Names(names) => panic!("not expected: {names:?}"),
             Message::Ended(ended) => return (progress, ended),
         }
     }
@@ -986,6 +991,100 @@ fn a_backup_on_a_worker_thread_can_be_cancelled() {
     let (_, ended) = collect(&running);
 
     assert!(matches!(ended, Ended::Finished(outcome) if outcome.reason == Reason::Cancelled));
+}
+
+/// Two files, one with a name that can't be stored, and a file that can't be read.
+fn with_a_bad_name() -> Setup {
+    let setup = Setup::empty();
+    setup.source_file("Documents/a.txt", b"first", 1000);
+    setup.source_file("Documents/b: c.txt", b"second", 1000);
+    setup.source_file("Documents/secret.txt", b"third", 1000);
+    let secret = Path::new("/home/usera/Documents/secret.txt");
+    setup.system.fail_path(secret, error::Kind::NoPermission);
+    setup
+}
+
+/// Waits for the names that can't be stored.
+fn names_of(running: &RunningBackup) -> Vec<Skipped> {
+    loop {
+        match running.messages.recv().unwrap() {
+            Message::Progress(_) => {}
+            Message::Names(names) => return names,
+            Message::Ended(ended) => panic!("ended: {ended:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_backup_waits_at_names_that_cannot_be_stored_before_it_copies() {
+    let setup = with_a_bad_name();
+
+    let running = setup.backup().start();
+    let names = names_of(&running);
+
+    // Only the names: what can't be read is first told in the verdict.
+    assert_eq!(
+        names,
+        [Skipped {
+            relative: PathBuf::from("Documents/b: c.txt"),
+            reason: Skip::NameInvalidChars,
+            files: 1,
+            folder: false,
+        }]
+    );
+    assert_eq!(setup.copy("Documents/a.txt"), None);
+
+    running.go_on();
+    let (_, ended) = collect(&running);
+
+    let Ended::Finished(outcome) = ended else {
+        panic!("{ended:?}")
+    };
+    assert_eq!(outcome.reason, Reason::FilesSkipped);
+    assert_eq!(outcome.skipped.len(), 2);
+    assert_eq!(setup.copy("Documents/a.txt").unwrap(), b"first");
+}
+
+#[test]
+fn cancelling_at_the_names_copies_nothing_and_ends_the_log() {
+    let setup = with_a_bad_name();
+
+    let running = setup.backup().start();
+    names_of(&running);
+    running.cancel();
+    let (_, ended) = collect(&running);
+
+    assert!(matches!(ended, Ended::Finished(outcome) if outcome.reason == Reason::Cancelled));
+    assert_eq!(setup.copy("Documents/a.txt"), None);
+    assert!(setup.last_run().end.is_some());
+    assert!(!setup.has(LOCK_FILE));
+}
+
+#[test]
+fn a_medium_pulled_out_while_the_names_are_shown_ends_the_run() {
+    let setup = with_a_bad_name();
+
+    let running = setup.backup().start();
+    names_of(&running);
+    // The waiting run changes nothing, so this does, and pulls the medium out with it.
+    setup.medium.pull_at_step(setup.medium.steps() + 1);
+    setup.medium.create_dir(&root().join("other")).unwrap_err();
+    let (_, ended) = collect(&running);
+
+    assert!(matches!(ended, Ended::Finished(outcome) if outcome.reason == Reason::MediumRemoved));
+}
+
+#[test]
+fn a_backup_without_a_window_to_answer_ends_at_the_names() {
+    let setup = with_a_bad_name();
+
+    let RunningBackup { messages, .. } = setup.backup().start();
+
+    let ended = messages.iter().last();
+    assert!(matches!(
+        ended,
+        Some(Message::Ended(Ended::Finished(outcome))) if outcome.reason == Reason::Cancelled
+    ));
 }
 
 #[test]

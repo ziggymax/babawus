@@ -87,6 +87,14 @@ fn skipped(relative: &str, reason: Skip, files: u64) -> Skipped {
         relative: PathBuf::from(relative),
         reason,
         files,
+        folder: false,
+    }
+}
+
+fn skipped_folder(relative: &str, reason: Skip, files: u64) -> Skipped {
+    Skipped {
+        folder: true,
+        ..skipped(relative, reason, files)
     }
 }
 
@@ -372,7 +380,10 @@ fn a_folder_gone_before_it_is_read_has_disappeared() {
 
     let scan = scan(&source, &selection, &destination, &setup.cancel).unwrap();
 
-    assert_eq!(scan.skipped, [skipped("Documents", Skip::Disappeared, 0)]);
+    assert_eq!(
+        scan.skipped,
+        [skipped_folder("Documents", Skip::Disappeared, 0)]
+    );
 }
 
 #[test]
@@ -439,7 +450,11 @@ fn a_skipped_folder_is_one_entry_with_its_number_of_files() {
 
     assert_eq!(
         scan.skipped,
-        [skipped("Documents/bad:folder", Skip::NameInvalidChars, 2)]
+        [skipped_folder(
+            "Documents/bad:folder",
+            Skip::NameInvalidChars,
+            2
+        )]
     );
     assert!(files(&scan).is_empty());
 }
@@ -504,7 +519,7 @@ fn on_exfat_a_clashing_folder_is_skipped_with_its_files() {
 
     assert_eq!(
         setup.run().skipped,
-        [skipped("Documents/photos", Skip::CaseClash, 2)]
+        [skipped_folder("Documents/photos", Skip::CaseClash, 2)]
     );
 }
 

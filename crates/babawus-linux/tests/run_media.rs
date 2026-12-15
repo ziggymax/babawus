@@ -94,7 +94,10 @@ impl Test {
     }
 
     fn run(&self) -> Outcome {
-        match self.backup().run(&AtomicBool::new(false), &mut |_| {}) {
+        match self
+            .backup()
+            .run(&AtomicBool::new(false), &mut |_| {}, &mut |_| Ok(()))
+        {
             Ended::Finished(outcome) => outcome,
             Ended::Busy(holder) => panic!("busy: {holder:?}"),
         }
@@ -173,7 +176,7 @@ fn a_new_hostname_is_saved(format: Format) {
     let mut backup = test.backup();
     backup.hostname = "new-name".to_owned();
 
-    let ended = backup.run(&AtomicBool::new(false), &mut |_| {});
+    let ended = backup.run(&AtomicBool::new(false), &mut |_| {}, &mut |_| Ok(()));
 
     assert!(matches!(ended, Ended::Finished(outcome) if outcome.reason == Reason::None));
     let Loaded::Ready(config) = load(&RealFs, test.root()).unwrap() else {

@@ -86,6 +86,16 @@ StopQuestion = "Sicherung anhalten?"
 StopDetail = "Die bisher kopierten Dateien bleiben auf dem Stick, aber die Sicherung wird nicht fertig."
 KeepGoing = "Weitermachen"
 StopBackup = "Sicherung anhalten"
+NamesTitleOne = "1 Datei oder Ordner hat einen Namen, den dieser Stick nicht speichern kann"
+NamesTitle = "{names} Dateien und Ordner haben Namen, die dieser Stick nicht speichern kann"
+NamesDetailOne = "Es wird nichts davon gesichert. Um das zu ändern, drück auf „Abbrechen“, ändere den Namen und starte die Sicherung noch einmal."
+NamesDetail = "Sie werden nicht gesichert. Um sie mitzusichern, drück auf „Abbrechen“, benenne sie um und starte die Sicherung noch einmal."
+NamesFile = "„{path}“"
+NamesFolder = "„{path}“ (Ordner, {files})"
+NamesMore = "… und {names} weitere"
+BackUpTheRest = "Den Rest sichern"
+BackUpTheRestTooltip = "Die Sicherung ohne diese Dateien und Ordner fortsetzen"
+NamesCancelTooltip = "Zurückgehen, ohne etwas zu sichern"
 Back = "Zurück"
 BackTooltip = "Zurück zur Liste der Sticks"
 VerdictBusy_18 = "Gerade beginnt eine andere Sicherung auf diesen Stick"
@@ -406,6 +416,7 @@ Es kopiert nur, was sich seit der letzten Sicherung geändert hat. Hat sich eine
 - Steck deinen Sicherungs-Stick ein.
 - Wähle ihn in der Liste, wenn er nicht schon gewählt ist.
 - Drück "{StartBackup}" und warte auf das Ergebnis.
+- Zeigt Babawus Namen, die der Stick nicht speichern kann, drück "{BackUpTheRest}", um ohne diese Dateien fortzufahren, oder "{Cancel}", um zurückzugehen und sie umzubenennen. Vorher wird nichts kopiert.
 - Wenn es "{VerdictAllGood}" heißt, drück auf "Auswerfen" und zieh den Stick ab.
 
 Bewahre den Stick zwischen den Sicherungen getrennt vom Computer auf, damit das, was dem Computer passiert, nicht auch dem Stick passiert. Zwei Sticks, abwechselnd benutzt, sind sicherer als einer.

@@ -76,6 +76,8 @@ pub enum Intent {
     Answer(Option<usize>),
     /// Cancel, on the backup screen.
     StopBackup,
+    /// "Back up the rest", after the names that can't be stored.
+    BackUpTheRest,
     /// Eject, on the verdict screen.
     EjectBackedUp,
     /// Back, on the verdict screen, or on the history or "What's backed up".
@@ -364,6 +366,7 @@ impl App {
             Intent::Close => self.close(),
             Intent::Answer(answer) => self.answer(answer),
             Intent::StopBackup => self.ask_to_stop(false),
+            Intent::BackUpTheRest => self.back_up_the_rest(),
             Intent::EjectBackedUp => self.eject_backed_up(),
             Intent::Back => self.back(),
             Intent::ShowInLog(run_id) => self.show_in_log(run_id),

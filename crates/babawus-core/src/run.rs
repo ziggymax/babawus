@@ -9,12 +9,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 use crate::config::{Config, DEFAULT_OLDER_VERSIONS, Loaded, load, save};
-use crate::copy::{FileCopier, Pruned, Skip, Visit, stop_for};
+use crate::copy::{FileCopier, Pruned, Visit, stop_for};
 use crate::fs::FileSystem;
 use crate::lock::{Holder, LockError, MediumLock, ThisProcess};
 use crate::log::{PRUNE_FAILED, RunLog, Runner, Stats, account_name, new_run_id};
@@ -25,6 +25,9 @@ use crate::scan::{Destination, Entry, Scan, Selection, Skipped, account_folder, 
 use crate::time::{log_timestamp, parse_log_timestamp, version_timestamp};
 use crate::verdict::{Reason, Verdict, worst};
 use crate::versions::Format;
+
+/// How often a run that waits for an answer checks that the medium is still there.
+const STILL_THERE: Duration = Duration::from_secs(1);
 
 /// What a run tells the UI while it works.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,6 +90,9 @@ pub enum Ended {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Message {
     Progress(Progress),
+    /// Some names can't be stored on the medium. The run waits for [`RunningBackup::go_on`] or
+    /// [`RunningBackup::cancel`] before it copies anything.
+    Names(Vec<Skipped>),
     /// The last message. The medium's lock has already been released.
     Ended(Ended),
 }
@@ -146,11 +152,18 @@ impl Backup {
     }
 
     /// Runs the backup. `cancel` can be set at any time, and `progress` hears about every step.
+    /// `confirm` gets the names that can't be stored, if there are any, before anything is
+    /// copied. It returns when the run may go on, or with the reason to stop.
     ///
     /// The configuration is read before taking the lock, so that a medium that isn't in order is
     /// not touched at all: it may need a newer Babawus. Nothing can change it in between, because
     /// only one Babawus runs on a computer, and that one is here.
-    pub fn run(&self, cancel: &AtomicBool, progress: &mut dyn FnMut(Progress)) -> Ended {
+    pub fn run(
+        &self,
+        cancel: &AtomicBool,
+        progress: &mut dyn FnMut(Progress),
+        confirm: &mut dyn FnMut(Vec<Skipped>) -> Result<(), Reason>,
+    ) -> Ended {
         progress(Progress::Scanning);
         let medium = &*self.medium;
         let early = |reason| Ended::Finished(Outcome::early(reason));
@@ -234,7 +247,7 @@ impl Backup {
             bytes_left: 0,
         };
         let stop = match &plan {
-            Some(plan) => pass.back_up(self, plan, copier),
+            Some(plan) => pass.back_up(self, plan, copier, confirm),
             None => Some(Reason::NotAdded),
         };
         let outcome = pass.finish(self, stop);
@@ -259,15 +272,52 @@ impl Backup {
         let (sender, messages) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
         let flag = Arc::clone(&cancel);
+        let (answer, answers) = mpsc::channel();
         thread::spawn(move || {
-            let ended = self.run(&flag, &mut |progress| {
-                // The UI may have gone away. The run still finishes properly.
-                let _ = sender.send(Message::Progress(progress));
-            });
+            let ended = self.run(
+                &flag,
+                &mut |progress| {
+                    // The UI may have gone away. The run still finishes properly.
+                    let _ = sender.send(Message::Progress(progress));
+                },
+                &mut |names| {
+                    let _ = sender.send(Message::Names(names));
+                    self.wait_for_answer(&answers)
+                },
+            );
             let _ = sender.send(Message::Ended(ended));
         });
-        RunningBackup { messages, cancel }
+        RunningBackup {
+            messages,
+            cancel,
+            answer,
+        }
     }
+
+    /// Waits until the user lets the run go on, or stops it. Nothing else uses the medium
+    /// meanwhile, so this is also what finds out that it has been pulled out.
+    fn wait_for_answer(&self, answers: &Receiver<Answer>) -> Result<(), Reason> {
+        loop {
+            match answers.recv_timeout(STILL_THERE) {
+                Ok(Answer::GoOn) => return Ok(()),
+                // Without a UI there is nobody left to ask.
+                Ok(Answer::Stop) | Err(RecvTimeoutError::Disconnected) => {
+                    return Err(Reason::Cancelled);
+                }
+                Err(RecvTimeoutError::Timeout) => {
+                    if self.medium.metadata(&self.root).is_err() {
+                        return Err(Reason::MediumRemoved);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// What the user says to the names that can't be stored.
+enum Answer {
+    GoOn,
+    Stop,
 }
 
 /// A backup on a worker thread.
@@ -276,12 +326,20 @@ pub struct RunningBackup {
     /// leaves the same state as any other interruption.
     pub messages: Receiver<Message>,
     cancel: Arc<AtomicBool>,
+    answer: Sender<Answer>,
 }
 
 impl RunningBackup {
     /// Asks the run to stop. It ends with the verdict "Backup not finished".
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::Relaxed);
+        // It may be waiting, see [`Message::Names`].
+        let _ = self.answer.send(Answer::Stop);
+    }
+
+    /// Lets the run go on without the files in [`Message::Names`].
+    pub fn go_on(&self) {
+        let _ = self.answer.send(Answer::GoOn);
     }
 }
 
@@ -301,7 +359,13 @@ struct Pass<'a> {
 
 impl Pass<'_> {
     /// Scans and copies. Returns what stopped the run early, if anything did.
-    fn back_up(&mut self, backup: &Backup, plan: &Plan, mut copier: FileCopier) -> Option<Reason> {
+    fn back_up(
+        &mut self,
+        backup: &Backup,
+        plan: &Plan,
+        mut copier: FileCopier,
+        confirm: &mut dyn FnMut(Vec<Skipped>) -> Result<(), Reason>,
+    ) -> Option<Reason> {
         let destination = Destination {
             medium: &*backup.medium,
             root: backup.root.clone(),
@@ -313,6 +377,13 @@ impl Pass<'_> {
             return Some(Reason::Cancelled);
         };
         self.overview(&found);
+        let names = found.skipped.iter().filter(|each| each.reason.is_name());
+        let names: Vec<Skipped> = names.cloned().collect();
+        if !names.is_empty()
+            && let Err(reason) = confirm(names)
+        {
+            return Some(reason);
+        }
         for entry in &found.entries {
             if self.cancel.load(Ordering::Relaxed) {
                 return Some(Reason::Cancelled);
@@ -333,7 +404,7 @@ impl Pass<'_> {
             bytes: found.bytes_to_copy,
         });
         for skipped in &found.skipped {
-            self.skip(&skipped.relative, skipped.reason, skipped.files);
+            self.skip(skipped.clone());
         }
     }
 
@@ -347,7 +418,12 @@ impl Pass<'_> {
         let (relative, len, needs_copy) = match entry {
             Entry::Folder { relative } => {
                 if let Some(skip) = copier.visit_folder(&folder.join(relative))? {
-                    self.skip(relative, skip, 0);
+                    self.skip(Skipped {
+                        relative: relative.clone(),
+                        reason: skip,
+                        files: 0,
+                        folder: true,
+                    });
                 }
                 return Ok(());
             }
@@ -380,7 +456,12 @@ impl Pass<'_> {
                 self.stats.copied_bytes += flushed;
                 self.pruned(relative, pruned);
             }
-            Visit::Skipped(skip) => self.skip(relative, skip, 1),
+            Visit::Skipped(skip) => self.skip(Skipped {
+                relative: relative.clone(),
+                reason: skip,
+                files: 1,
+                folder: false,
+            }),
             Visit::Cancelled => return Err(Reason::Cancelled),
         }
         if needs_copy {
@@ -400,14 +481,10 @@ impl Pass<'_> {
         let _ = self.log.error(code, path, files);
     }
 
-    fn skip(&mut self, relative: &Path, reason: Skip, files: u64) {
-        self.log_error(reason.code(), relative, files);
-        self.stats.skipped_files += files;
-        self.skipped.push(Skipped {
-            relative: relative.to_owned(),
-            reason,
-            files,
-        });
+    fn skip(&mut self, skipped: Skipped) {
+        self.log_error(skipped.reason.code(), &skipped.relative, skipped.files);
+        self.stats.skipped_files += skipped.files;
+        self.skipped.push(skipped);
     }
 
     fn pruned(&mut self, relative: &Path, pruned: Pruned) {

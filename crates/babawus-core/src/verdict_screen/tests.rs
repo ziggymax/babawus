@@ -53,6 +53,7 @@ fn skipped(path: &str, reason: Skip, files: u64) -> Skipped {
         relative: PathBuf::from(path),
         reason,
         files,
+        folder: false,
     }
 }
 

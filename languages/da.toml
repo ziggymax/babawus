@@ -87,6 +87,16 @@ StopQuestion = "Stop backuppen?"
 StopDetail = "De filer, der er kopieret indtil nu, bliver på USB-stikket, men backuppen bliver ikke færdig."
 KeepGoing = "Fortsæt"
 StopBackup = "Stop backup"
+NamesTitleOne = "1 fil eller mappe har et navn, som dette USB-stik ikke kan gemme"
+NamesTitle = "{names} filer og mapper har navne, som dette USB-stik ikke kan gemme"
+NamesDetailOne = "Der bliver ikke taget backup af den. Hvis den skal med, så tryk på »Annuller«, omdøb den, og start backuppen igen."
+NamesDetail = "Der bliver ikke taget backup af dem. Hvis de skal med, så tryk på »Annuller«, omdøb dem, og start backuppen igen."
+NamesFile = "»{path}«"
+NamesFolder = "»{path}« (mappe, {files})"
+NamesMore = "…og {names} mere"
+BackUpTheRest = "Tag backup af resten"
+BackUpTheRestTooltip = "Fortsæt backuppen uden disse filer og mapper"
+NamesCancelTooltip = "Gå tilbage uden at tage backup af noget"
 Back = "Tilbage"
 BackTooltip = "Gå tilbage til listen over USB-stik"
 VerdictBusy_18 = "En anden backup til dette USB-stik er ved at starte"
@@ -407,6 +417,7 @@ Babawus kopierer kun det, der er ændret siden sidste backup. Når en fil er æn
 - Sæt dit backup-stik i.
 - Vælg stikket på listen, hvis det ikke allerede er valgt.
 - Tryk på "{StartBackup}", og vent på resultatet.
+- Hvis Babawus viser navne, som USB-stikket ikke kan gemme, så tryk på "{BackUpTheRest}" for at fortsætte uden de filer, eller på "{Cancel}" for at gå tilbage og omdøbe dem. Intet bliver kopieret, før du vælger.
 - Når der står "{VerdictAllGood}", så tryk på "Skub ud", og tag USB-stikket ud.
 
 Opbevar USB-stikket væk fra computeren mellem backups, så hvad måtte der ske med computeren, ikke også sker med USB-stikket. To USB-stik, der bruges på skift, er mere sikkert end ét.

@@ -54,6 +54,21 @@ pub enum Skip {
 }
 
 impl Skip {
+    /// The name can't be stored on the medium. See "Names that cannot be stored" in
+    /// Requirements.md.
+    pub fn is_name(self) -> bool {
+        matches!(
+            self,
+            Self::NameInvalidChars
+                | Self::NameTrailingDot
+                | Self::NameNotUtf8
+                | Self::NameReserved
+                | Self::PathTooLong
+                | Self::VersionFolderForm
+                | Self::CaseClash
+        )
+    }
+
     /// The fixed code in the log.
     pub fn code(self) -> &'static str {
         match self {

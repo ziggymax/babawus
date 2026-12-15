@@ -14,8 +14,7 @@ For 1.3.1:
 
 | ID | Task | State | Links |
 | --- | --- | --- | --- |
-| T-227 | Before a backup copies anything, it shows how many files and folders have names that can't be stored, with the full path and reason of up to 10 | Waiting for I-206 | I-206 |
-| T-228 | Choosing files and folders for a backup profile shows the same, by the rules of the stick being set up, and follows each change of the choice | Waiting for I-206 | I-206 |
+| T-228 | Choosing files and folders for a backup profile shows the same, by the rules of the stick being set up, and follows each change of the choice | Pending | [I-206](history/1.3.1.md) |
 
 ### Waiting
 
@@ -23,22 +22,12 @@ Problems seen rarely, and not yet explained. Each is closed if it can't be made 
 
 | ID | Task | State | Links |
 | --- | --- | --- | --- |
-| T-043 | Find out why the buttons under "You on this computer" were once drawn squeezed under the line below them, after the setup was read again in another state | Pending | [#55](https://github.com/ziggymax/babawus/pull/55) |
+| T-043 | Find out why the buttons under "You on this computer" were once drawn squeezed under the line below them, after the setup was read again in another state. A lead from T-227: on Mint's GTK 4.14, a list that is emptied and filled again in place can keep its old height, and what follows is drawn on top of it. `here_actions` in `setup_page.rs` is filled that way. Filling a new box and swapping it in cured it on the backup screen | Pending | [#55](https://github.com/ziggymax/babawus/pull/55) |
 | T-186 | Find out why two of `format_media`'s tests failed once on Fedora 45 (udisks2 found `/dev/loop0p1` busy, then couldn't set up a loop device); they passed when run again. Seen again on 2026-12-15, on Ubuntu 26.04: `formats_a_medium_again_after_unmounting_it` found `/dev/loop22p1` busy when the old partitions were wiped, and passed when run again | Pending | |
 
 ## Open issues
 
 An issue gives the question, the options with what speaks for each, and the tasks waiting for it. Its decision is written under it as "**Decided (date):**", and it then moves to history.
-
-### I-206 How are names that can't be stored shown before a backup?
-
-Today they are only found by the search at the start of a run, after "Start backup" is pressed, and shown in the verdict, as a count per reason without the names. They are to be shown before anything is copied (T-227), and when files are chosen (T-228). "Names that can't be stored" are all the reasons in the table of that name in [Requirements.md](Requirements.md); a folder is one entry, with the number of files in it. Where to show them before a backup:
-
-- **Stop after the search, each time there are any** (recommended): the list, with "Back up the rest" and "Cancel". Simple, and it can't be missed. Against it: one more button to press at every backup until the files are renamed or left out.
-- **Stop only when there are names the last backup didn't have.** Less nagging, but Babawus must know what the last run skipped, and a name once waved through is only in the verdict afterwards.
-- **Show the list without stopping,** on the backup screen while it copies. Nothing more to press, but it isn't really before the backup, and is easily missed.
-
-Waiting for it: T-227, and T-228 for the look of the list.
 
 ### I-203 Can the release test run by itself?
 

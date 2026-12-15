@@ -210,7 +210,7 @@ pub(crate) fn reason_text(reason: Reason) -> Option<Text> {
     })
 }
 
-fn skip_text(skip: Skip) -> Text {
+pub(crate) fn skip_text(skip: Skip) -> Text {
     match skip {
         Skip::Unreadable => Text::SkipUnreadable,
         Skip::Disappeared => Text::SkipDisappeared,
