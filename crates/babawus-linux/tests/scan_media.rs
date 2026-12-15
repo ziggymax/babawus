@@ -63,7 +63,7 @@ impl Test {
             exclusions: Exclusions::default(),
         };
         let destination = Destination {
-            medium: &RealFs,
+            medium: Some(&RealFs),
             root: self.medium.path().to_owned(),
             account: account.clone(),
             format: self.format,

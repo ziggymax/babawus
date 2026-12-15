@@ -454,6 +454,28 @@ fn a_full_medium_stops_the_run_and_is_logged() {
 }
 
 #[test]
+fn the_whole_home_folder_is_backed_up_without_what_is_left_out() {
+    let setup = Setup::new();
+    setup.source_file("notes.txt", b"notes", 1000);
+    setup.source_file("Private/secret.txt", b"secret", 1000);
+    let mut changed = config();
+    let account = &mut changed.computers[0].accounts[0];
+    account.selected = vec![".".to_owned()];
+    account.exclude_folders = vec!["Private".to_owned()];
+    account.exclude_files = vec!["Documents/b.txt".to_owned()];
+    setup.save(&changed);
+
+    let outcome = setup.run();
+
+    assert_eq!(outcome.verdict(), Verdict::AllGood);
+    assert_eq!(outcome.skipped, []);
+    assert!(setup.has("backup/pc/usera/notes.txt"));
+    assert!(setup.has("backup/pc/usera/Documents/a.txt"));
+    assert!(!setup.has("backup/pc/usera/Documents/b.txt"));
+    assert!(!setup.has("backup/pc/usera/Private"));
+}
+
+#[test]
 fn the_worst_verdict_wins() {
     let setup = Setup::empty();
     setup.source_file("Documents/a.txt", &[1; 5000], 1000);

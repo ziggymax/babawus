@@ -6,7 +6,9 @@ use std::sync::Arc;
 
 use crate::error::Kind;
 use crate::lock::ThisProcess;
+use crate::names::NameRules;
 use crate::ports::Ports;
+use crate::scan::account_folder;
 use crate::setup_screen::{
     self, Editor, HereAction, Opened, OverviewShown, SaveError, overview, save_error_text,
 };
@@ -14,7 +16,7 @@ use crate::text::Text;
 use crate::versions::Format;
 use crate::work::{Job, Polled};
 
-use super::choose::ChooseModel;
+use super::choose::{ChooseModel, Target};
 use super::{App, Asking, Screen, Showing};
 
 /// Something the user pressed in the setup's lists, which are built anew each time.
@@ -359,13 +361,16 @@ impl App {
             return;
         };
         let here = here(&self.ports, &self.this, &self.username, &setup.hostname);
-        if let Some(choice) = editor.choice(&here) {
-            let free = self.ports.files.free_space(&setup.root).ok();
-            setup.choosing = Some(Box::new(ChooseModel::new(
-                Arc::clone(&self.ports),
-                choice,
-                free,
-            )));
+        let computer = editor.config.computer(&self.this.computer_id);
+        if let (Some(choice), Some(computer)) = (editor.choice(&here), computer) {
+            let target = Target {
+                root: setup.root.clone(),
+                account: account_folder(&computer.folder, &self.username),
+                format: setup.format,
+                names: NameRules::of(setup.format, editor.config.allow_any_names),
+            };
+            let ports = Arc::clone(&self.ports);
+            setup.choosing = Some(Box::new(ChooseModel::new(ports, choice, target)));
         }
     }
 
@@ -413,7 +418,7 @@ impl App {
     pub(super) fn setup_screen(&self, setup: &SetupState) -> Screen {
         let language = self.language;
         if let Some(choosing) = &setup.choosing {
-            return Screen::Choose(choosing.view(&self.username, language));
+            return Screen::Choose(Box::new(choosing.view(&self.username, language)));
         }
         let here = here(&self.ports, &self.this, &self.username, &setup.hostname);
         let label = setup.label.clone();

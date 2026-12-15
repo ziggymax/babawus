@@ -56,7 +56,7 @@ impl Setup {
             exclusions: self.exclusions.clone(),
         };
         let destination = Destination {
-            medium: &self.medium,
+            medium: Some(&self.medium),
             root: PathBuf::from("/medium"),
             account: account_folder("mint", "user"),
             format: self.format,
@@ -371,7 +371,7 @@ fn a_folder_gone_before_it_is_read_has_disappeared() {
         exclusions: Exclusions::default(),
     };
     let destination = Destination {
-        medium: &setup.medium,
+        medium: Some(&setup.medium),
         root: PathBuf::from("/medium"),
         account: account_folder("mint", "user"),
         format: setup.format,
@@ -631,7 +631,7 @@ fn cancelling_stops_the_scan_part_way_through_a_folder() {
         exclusions: Exclusions::default(),
     };
     let destination = Destination {
-        medium: &setup.medium,
+        medium: Some(&setup.medium),
         root: PathBuf::from("/medium"),
         account: account_folder("mint", "user"),
         format: setup.format,
@@ -652,7 +652,7 @@ fn cancelling_stops_the_scan() {
         exclusions: Exclusions::default(),
     };
     let destination = Destination {
-        medium: &setup.medium,
+        medium: Some(&setup.medium),
         root: PathBuf::from("/medium"),
         account: account_folder("mint", "user"),
         format: setup.format,
@@ -660,4 +660,107 @@ fn cancelling_stops_the_scan() {
     };
 
     assert!(scan(&setup.source, &selection, &destination, &setup.cancel).is_none());
+}
+
+#[test]
+fn without_a_medium_to_compare_with_the_same_names_are_found() {
+    let setup = Setup::new(Format::ExFat, &["Documents"]);
+    setup.add("Documents/a: b.txt", b"1");
+    setup.add("Documents/Report.txt", b"12");
+    setup.add("Documents/report.txt", b"1");
+    setup.add_copy("Documents/Report.txt", b"12", time(0));
+    let destination = Destination {
+        medium: None,
+        root: PathBuf::from("/medium"),
+        account: account_folder("mint", "user"),
+        format: setup.format,
+        names: setup.names,
+    };
+    let selection = Selection {
+        home: PathBuf::from(HOME),
+        selected: vec![PathBuf::from("Documents")],
+        exclusions: Exclusions::default(),
+    };
+
+    let found = scan(&setup.source, &selection, &destination, &setup.cancel).unwrap();
+
+    assert_eq!(
+        found.names(),
+        [
+            skipped("Documents/a: b.txt", Skip::NameInvalidChars, 1),
+            skipped("Documents/report.txt", Skip::CaseClash, 1),
+        ]
+    );
+    let compared = setup.run();
+    assert_eq!(compared.names(), found.names());
+    assert_eq!((compared.files_to_copy, found.files_to_copy), (0, 1));
+}
+
+#[test]
+fn a_name_chosen_twice_is_skipped_once() {
+    // The folder with the bad name is reached on its own, through the folder above it, and
+    // through a file in it.
+    let selected = [
+        "Documents",
+        "Documents/Live.",
+        "Documents/Live./a?.txt",
+        "Documents/b?.txt",
+    ];
+    for count in 2..=selected.len() {
+        let setup = Setup::new(Format::ExFat, &selected[..count]);
+        setup.add("Documents/Live./a?.txt", b"1");
+        setup.add("Documents/b?.txt", b"1");
+
+        assert_eq!(
+            setup.run().skipped,
+            [
+                skipped_folder("Documents/Live.", Skip::NameTrailingDot, 1),
+                skipped("Documents/b?.txt", Skip::NameInvalidChars, 1),
+            ]
+        );
+    }
+}
+
+#[test]
+fn cancelling_stops_the_count_in_a_folder_with_a_bad_name() {
+    let setup = Setup::new(Format::ExFat, &["Live."]);
+    setup.add("Live./a.txt", b"1");
+    let source = CancellingSource(&setup.source, &setup.cancel, false);
+    let selection = Selection {
+        home: PathBuf::from(HOME),
+        selected: vec![PathBuf::from("Live.")],
+        exclusions: Exclusions::default(),
+    };
+    let destination = Destination {
+        medium: Some(&setup.medium),
+        root: PathBuf::from("/medium"),
+        account: account_folder("mint", "user"),
+        format: setup.format,
+        names: setup.names,
+    };
+
+    assert!(scan(&source, &selection, &destination, &setup.cancel).is_none());
+}
+
+#[test]
+fn another_drive_in_a_folder_with_a_bad_name_is_reported_on_its_own() {
+    let setup = Setup::new(
+        Format::ExFat,
+        &["Live.", "Live./cloud", "Live./cloud/a.txt"],
+    );
+    for (folder, device) in [("", 1), ("Live.", 1), ("Live./cloud", 2)] {
+        let path = Path::new(HOME).join(folder);
+        setup.source.add_dir_on_device(path, device);
+    }
+    setup.add("Live./song.mp3", b"1");
+    setup.add("Live./cloud/a.txt", b"1");
+    setup.add("Live./cloud/b.txt", b"1");
+
+    assert_eq!(
+        setup.run().skipped,
+        [
+            skipped_folder("Live.", Skip::NameTrailingDot, 1),
+            skipped_folder("Live./cloud", Skip::NameTrailingDot, 2),
+        ]
+    );
 }

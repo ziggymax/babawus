@@ -3,14 +3,11 @@
 //! comes from [`babawus_core::backup_screen`] and [`babawus_core::verdict_screen`]; this module
 //! only puts it on the screen.
 
-use std::cell::RefCell;
-
 use babawus_core::backup_screen::Shown;
 use babawus_core::language::Language;
 use babawus_core::names_screen::NamesShown;
 use babawus_core::text::Text;
 use babawus_core::verdict_screen::VerdictShown;
-use gtk4::pango::{AttrInt, AttrList, WrapMode};
 use gtk4::prelude::*;
 use gtk4::{
     Box, Button, Image, Label, Orientation, PolicyType, ProgressBar, ScrolledWindow, Separator,
@@ -18,6 +15,7 @@ use gtk4::{
 };
 
 use crate::icons;
+use crate::names_list::NamesList;
 
 const MARGIN: i32 = 32;
 const SPACING: i32 = 12;
@@ -40,8 +38,7 @@ pub struct BackupPage {
     names: Box,
     names_title: Label,
     names_detail: Label,
-    names_list: RefCell<Box>,
-    names_more: Label,
+    names_list: NamesList,
     pub back_up_the_rest: Button,
 
     // Once it has ended.
@@ -95,13 +92,11 @@ impl BackupPage {
 
         let names_title = label(Some("babawus-status"));
         let names_detail = label(Some("babawus-next-step"));
-        let names_list = column();
-        let names_more = label(None);
+        let names_list = NamesList::new();
         let names = column();
         names.append(&names_title);
         names.append(&names_detail);
-        names.append(&names_list);
-        names.append(&names_more);
+        names.append(&names_list.root);
 
         let mark = icons::image(
             &icons::verdict_mark(babawus_core::verdict_screen::VerdictMark::Good),
@@ -185,8 +180,7 @@ impl BackupPage {
             names,
             names_title,
             names_detail,
-            names_list: RefCell::new(names_list),
-            names_more,
+            names_list,
             back_up_the_rest,
             verdict,
             mark,
@@ -244,30 +238,7 @@ impl BackupPage {
         self.verdict.set_visible(false);
         self.names_title.set_label(&shown.title);
         self.names_detail.set_label(&shown.detail);
-        // A new list, filled before it is put in place: GTK 4.14 can keep the height of a list
-        // from before it was filled, and then draws what follows on top of it.
-        let list = column();
-        for name in &shown.names {
-            let path = self::label(None);
-            // A long name without spaces mustn't make the window wider.
-            path.set_wrap_mode(WrapMode::WordChar);
-            // Nor may a hyphen that isn't in it show where it is broken.
-            let attributes = AttrList::new();
-            attributes.insert(AttrInt::new_insert_hyphens(false));
-            path.set_attributes(Some(&attributes));
-            path.set_label(&name.path);
-            let reason = self::label(None);
-            reason.set_margin_start(2 * SPACING);
-            reason.set_label(&name.reason);
-            let row = Box::new(Orientation::Vertical, 2);
-            row.append(&path);
-            row.append(&reason);
-            list.append(&row);
-        }
-        let old = self.names_list.replace(list.clone());
-        self.names.insert_child_after(&list, Some(&old));
-        self.names.remove(&old);
-        set_optional(&self.names_more, shown.more.as_deref());
+        self.names_list.show(shown);
         self.back_up_the_rest.set_visible(true);
         self.cancel.set_visible(true);
         self.cancel.set_sensitive(true);

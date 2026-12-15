@@ -7,6 +7,7 @@ mod help_window;
 mod icons;
 mod info_page;
 mod log_window;
+mod names_list;
 mod restore_window;
 mod scroll;
 mod setup_page;

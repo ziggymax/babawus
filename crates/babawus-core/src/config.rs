@@ -206,11 +206,19 @@ impl Account {
     pub fn selection(&self, home: &Path) -> Selection {
         Selection {
             home: home.to_owned(),
-            selected: self.selected.iter().map(PathBuf::from).collect(),
+            selected: self.selected.iter().map(|path| relative(path)).collect(),
             exclusions: Exclusions {
                 patterns: self.exclude_patterns.clone(),
-                folders: self.exclude_folders.iter().map(PathBuf::from).collect(),
-                files: self.exclude_files.iter().map(PathBuf::from).collect(),
+                folders: self
+                    .exclude_folders
+                    .iter()
+                    .map(|path| relative(path))
+                    .collect(),
+                files: self
+                    .exclude_files
+                    .iter()
+                    .map(|path| relative(path))
+                    .collect(),
             },
         }
     }
@@ -434,6 +442,16 @@ impl Computer {
             .iter()
             .find(|account| account.username == username)
     }
+}
+
+/// The path that `stored`, from the configuration, stands for, relative to the home folder. It
+/// has no `.` parts, so that the home folder itself, stored as `.`, is the empty path, and paths
+/// below it can be compared (T-232).
+pub fn relative(stored: &str) -> PathBuf {
+    Path::new(stored)
+        .components()
+        .filter(|part| !matches!(part, Component::CurDir))
+        .collect()
 }
 
 /// Whether `name` is a single name that can be stored on every stick.

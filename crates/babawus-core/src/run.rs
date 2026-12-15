@@ -367,7 +367,7 @@ impl Pass<'_> {
         confirm: &mut dyn FnMut(Vec<Skipped>) -> Result<(), Reason>,
     ) -> Option<Reason> {
         let destination = Destination {
-            medium: &*backup.medium,
+            medium: Some(&*backup.medium),
             root: backup.root.clone(),
             account: plan.folder.clone(),
             format: backup.format,
@@ -377,8 +377,7 @@ impl Pass<'_> {
             return Some(Reason::Cancelled);
         };
         self.overview(&found);
-        let names = found.skipped.iter().filter(|each| each.reason.is_name());
-        let names: Vec<Skipped> = names.cloned().collect();
+        let names = found.names();
         if !names.is_empty()
             && let Err(reason) = confirm(names)
         {
