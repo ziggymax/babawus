@@ -824,7 +824,7 @@ fn pulling_the_medium_at_any_step_of_a_run_never_loses_earlier_runs() {
             None,
         )?;
         log.error("UNREADABLE", Path::new("a"), 1)?;
-        log.end(Reason::None, Stats::default())
+        log.end(Reason::None, Stats::default()).map(drop)
     };
     let steps = {
         let setup = Setup::with_log(&earlier);

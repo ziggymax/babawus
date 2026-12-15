@@ -28,12 +28,9 @@ impl Viewer<'_> {
     }
 }
 
-/// A date and time as the Restore window shows it: `2026-11-03 17:54`.
+/// A date and time as the Restore window shows it: `2026-11-03 17:54:09`.
 pub fn date_text(time: ClockTime) -> String {
-    format!(
-        "{:04}-{:02}-{:02} {:02}:{:02}",
-        time.year, time.month, time.day, time.hour, time.minute
-    )
+    format!("{} {}", time.date_text(), time.time_text())
 }
 
 /// The note after a row's name, if any: why it is left out, which version is picked, and
@@ -61,8 +58,8 @@ pub fn row_note(
     (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
-/// A version in the side pane: "Newest copy, changed 2026-11-03 17:54 · 1.2 kB", or
-/// "Replaced 2026-11-02 08:00 · 1.1 kB".
+/// A version in the side pane: "Newest copy, changed 2026-11-03 17:54:09 · 1.2 kB", or
+/// "Replaced 2026-11-02 08:00:41 · 1.1 kB".
 pub fn version_text(
     version: &Version,
     clock: &dyn Fn(SystemTime) -> ClockTime,

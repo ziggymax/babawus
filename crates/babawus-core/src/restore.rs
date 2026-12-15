@@ -379,14 +379,11 @@ impl Backup<'_> {
         target.is_absolute() && !target.starts_with(self.stick())
     }
 
-    /// A new folder in the home folder to suggest for restoring into: `<name> 2026-11-17 15.02`,
-    /// or with `, 2` and so on if that is taken. `name` is in the user's language, for example
-    /// "Restored from BACKUP-A".
+    /// A new folder in the home folder to suggest for restoring into:
+    /// `<name> 2026-11-17 15.02.31`, or with `, 2` and so on if that is taken. `name` is in the
+    /// user's language, for example "Restored from BACKUP-A".
     pub fn suggested_folder(&self, name: &str, now: ClockTime) -> PathBuf {
-        let stamp = format!(
-            "{name} {:04}-{:02}-{:02} {:02}.{:02}",
-            now.year, now.month, now.day, now.hour, now.minute
-        );
+        let stamp = format!("{name} {}", now.name_text());
         (1..)
             .map(|number| match number {
                 1 => self.home.join(&stamp),
@@ -538,8 +535,8 @@ pub struct Outcome {
     pub cancelled: bool,
 }
 
-/// The name for a restored file kept next to `name`: `report (2026-11-03 17.54).pdf`, with
-/// `number` 2 `report (2026-11-03 17.54, 2).pdf`. The date goes before the extension, which is
+/// The name for a restored file kept next to `name`: `report (2026-11-03 17.54.09).pdf`, with
+/// `number` 2 `report (2026-11-03 17.54.09, 2).pdf`. The date goes before the extension, which is
 /// split at the last dot, as for older versions.
 pub fn kept_name(name: &OsStr, time: ClockTime, number: u32) -> OsString {
     let bytes = name.as_encoded_bytes();
@@ -547,10 +544,7 @@ pub fn kept_name(name: &OsStr, time: ClockTime, number: u32) -> OsString {
         Some(dot) if dot > 0 => (&bytes[..dot], Some(&bytes[dot..])),
         _ => (bytes, None),
     };
-    let mut stamp = format!(
-        " ({:04}-{:02}-{:02} {:02}.{:02}",
-        time.year, time.month, time.day, time.hour, time.minute
-    );
+    let mut stamp = format!(" ({}", time.name_text());
     if number > 1 {
         stamp.push_str(&format!(", {number}"));
     }

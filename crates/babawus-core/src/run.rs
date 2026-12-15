@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
+use std::time::SystemTime;
 
 use crate::config::{Config, DEFAULT_OLDER_VERSIONS, Loaded, load, save};
 use crate::copy::{FileCopier, Pruned, Skip, Visit, stop_for};
@@ -21,7 +22,7 @@ use crate::names::NameRules;
 use crate::ports::{Clock, Locks, Randomness};
 use crate::reminder::{self, Noted};
 use crate::scan::{Destination, Entry, Scan, Selection, Skipped, account_folder, scan};
-use crate::time::{log_timestamp, version_timestamp};
+use crate::time::{log_timestamp, parse_log_timestamp, version_timestamp};
 use crate::verdict::{Reason, Verdict, worst};
 use crate::versions::Format;
 
@@ -45,6 +46,8 @@ pub struct Outcome {
     pub stats: Stats,
     /// What could not be backed up.
     pub skipped: Vec<Skipped>,
+    /// When the run ended, as its end entry in the log says. Nothing if it has none.
+    pub finished: Option<SystemTime>,
     /// Files whose older versions could not all be removed. These don't change the verdict.
     pub prune_failures: Vec<PathBuf>,
 }
@@ -60,6 +63,7 @@ impl Outcome {
             reason,
             stats: Stats::default(),
             skipped: Vec::new(),
+            finished: None,
             prune_failures: Vec::new(),
         }
     }
@@ -230,11 +234,12 @@ impl Backup {
         let outcome = pass.finish(self, stop);
         // Only now: the lock is removed after the end entry has been written.
         drop(lock);
-        if let (Some(plan), Some(state_file)) = (&plan, &self.state_file)
+        if let (Some(plan), Some(state_file), Some(finished)) =
+            (&plan, &self.state_file, outcome.finished)
             && matches!(outcome.verdict(), Verdict::AllGood | Verdict::Skipped)
         {
             let noted = Noted {
-                finished: self.clock.now(),
+                finished,
                 run_check_days: plan.run_check_days,
             };
             // Only a reminder depends on it, so a backup isn't spoilt when it can't be noted.
@@ -415,13 +420,15 @@ impl Pass<'_> {
         }
         self.stats.free_bytes = backup.medium.free_space(&backup.root).unwrap_or(0);
         self.stats.errors = self.log.errors();
-        if self.log.end(reason, self.stats).is_err() {
+        let ended = self.log.end(reason, self.stats);
+        if ended.is_err() {
             reason = worst([reason, Reason::FlushFailed]);
         }
         Outcome {
             reason,
             stats: self.stats,
             skipped: self.skipped,
+            finished: ended.ok().and_then(|time| parse_log_timestamp(&time)),
             prune_failures: self.prune_failures,
         }
     }

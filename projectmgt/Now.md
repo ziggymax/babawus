@@ -14,7 +14,6 @@ For 1.3.1:
 
 | ID | Task | State | Links |
 | --- | --- | --- | --- |
-| T-222 | Times shown have seconds: the last backup's, and the suggested name of a folder to restore into, which otherwise repeats within the same minute | Pending | |
 | T-221 | One order for the log, oldest first, everywhere: the history without Advanced too, opening scrolled to the newest at the bottom | Pending | |
 | T-225 | Concept.md says why Babawus writes in flushed chunks (`fsync`) and how well it works, and README.md says it in a sentence or two, with the figures from "Speed on a real stick" in [DevEnvSetup.md](../DevEnvSetup.md): no measurable cost for large files, but flushing each file does slow down many small ones | Pending | |
 | T-226 | The verdict of a backup shows its average write speed, and the result of a restore its average read speed, roughly, such as "2.1 MB/s" or "177 KB/s", next to the files and size; nothing when no file was copied. The time counts from the first file until all is written, without the search for files | Pending | |
@@ -24,12 +23,12 @@ For 1.3.1:
 
 ### Waiting
 
-Problems seen once and not since. Each is closed if it can't be made to happen again.
+Problems seen rarely, and not yet explained. Each is closed if it can't be made to happen again.
 
 | ID | Task | State | Links |
 | --- | --- | --- | --- |
 | T-043 | Find out why the buttons under "You on this computer" were once drawn squeezed under the line below them, after the setup was read again in another state | Pending | [#55](https://github.com/ziggymax/babawus/pull/55) |
-| T-186 | Find out why two of `format_media`'s tests failed once on Fedora 45 (udisks2 found `/dev/loop0p1` busy, then couldn't set up a loop device); they passed when run again | Pending | |
+| T-186 | Find out why two of `format_media`'s tests failed once on Fedora 45 (udisks2 found `/dev/loop0p1` busy, then couldn't set up a loop device); they passed when run again. Seen again on 2026-12-15, on Ubuntu 26.04: `formats_a_medium_again_after_unmounting_it` found `/dev/loop22p1` busy when the old partitions were wiped, and passed when run again | Pending | |
 
 ## Open issues
 
