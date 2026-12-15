@@ -5,12 +5,17 @@ Where Babawus stands, and the only list of open work and open questions. Only th
 ## Where things stand
 
 - **Latest release:** 1.3.0 (tag `v1.3.0`, on `8270729`, 2026-12-11), for Linux Mint 22.3, Ubuntu 26.04 and Fedora 45. What it holds is in [history/1.3.0.md](history/1.3.0.md).
-- **Next release:** 1.3.1, with the known issue of 1.3.0, a fix for ticking the whole home folder (T-232), small improvements and clearer documents. All its tasks are done, and are in [history/1.3.1.md](history/1.3.1.md).
+- **Next release:** 1.3.1, with the known issue of 1.3.0, a fix for ticking the whole home folder (T-232), small improvements and clearer documents. Everything in it is built, and is in [history/1.3.1.md](history/1.3.1.md); what is left is testing and releasing it.
 - **The project scaffold** was reset in December 2026 (I-198): this file, the roadmap, a history file per release and a short CLAUDE.md.
 
 ## Tasks
 
-For 1.3.1: all done.
+In the order to do them, by "How to make a release" in [ReleaseChecklist.md](ReleaseChecklist.md).
+
+| ID | Task, and when it is done | State | Links |
+| --- | --- | --- | --- |
+| T-233 | Version 1.3.1, then the smoke test and the release test on all three test VMs, on CI's packages for that commit; done when they pass, or each failure has a task | In progress | |
+| T-234 | Release 1.3.1: tag `v1.3.1` on the tested commit and a GitHub release with the same files, and notes the user has reviewed; done when the published files match the tested ones | Pending | |
 
 ### Waiting
 
