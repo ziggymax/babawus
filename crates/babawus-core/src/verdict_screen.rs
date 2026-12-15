@@ -105,6 +105,7 @@ pub fn verdict_screen(
                 reason: Reason::Interrupted,
                 stats: Default::default(),
                 skipped: Vec::new(),
+                finished: None,
                 prune_failures: Vec::new(),
             };
             let mut shown = finished(&outcome, context, language);
@@ -131,7 +132,8 @@ fn finished(outcome: &Outcome, context: &Context, language: Language) -> Verdict
     let copied = copied_text(&outcome.stats, verdict, language);
     let previous = if counts {
         Some(LastBackup {
-            time: context.now,
+            // The same as the start screen shows, which reads it from the log.
+            time: outcome.finished.unwrap_or(context.now),
             skipped_files: verdict == Verdict::Skipped,
         })
     } else {
@@ -250,9 +252,9 @@ fn skipped_groups(outcome: &Outcome, language: Language) -> Vec<String> {
         .collect()
 }
 
-/// "Last backup: today at 14:03", "Last backup: yesterday at 09:12" or "Last backup: 47 days
-/// ago (2026-09-23 at 17:54)", from when it finished, at the time `now`. Days are calendar days,
-/// as `clock` shows them, and a time in the future, from a wrong clock, counts as today. See
+/// "Last backup: today at 14:03:27", "Last backup: yesterday at 09:12:40" or "Last backup: 47
+/// days ago (2026-09-23 at 17:54:09)", from when it finished, at the time `now`. Days are calendar
+/// days, as `clock` shows them, and a time in the future, from a wrong clock, counts as today. See
 /// issue 93.
 pub(crate) fn last_backup_text(
     last: Option<LastBackup>,
@@ -264,12 +266,12 @@ pub(crate) fn last_backup_text(
         return Text::NoBackupYet.get(language).to_owned();
     };
     let then = clock(last.time);
-    let time = format!("{:02}:{:02}", then.hour, then.minute);
+    let time = then.time_text();
     match then.days_until(clock(now)).max(0) {
         0 => Text::LastBackupToday.fill(language, &[("time", &time)]),
         1 => Text::LastBackupYesterday.fill(language, &[("time", &time)]),
         days => {
-            let date = format!("{:04}-{:02}-{:02}", then.year, then.month, then.day);
+            let date = then.date_text();
             Text::LastBackupDaysAgo.fill(
                 language,
                 &[

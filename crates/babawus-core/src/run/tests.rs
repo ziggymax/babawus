@@ -1018,6 +1018,34 @@ fn a_good_backup_is_noted_for_the_reminder_with_the_account_s_days() {
     assert_eq!(setup.noted(), Some(expected));
 }
 
+/// A clock that is a second later each time it is read, as for a medium that is slow to flush.
+struct TickingClock(std::sync::Mutex<u64>);
+
+impl Clock for TickingClock {
+    fn now(&self) -> SystemTime {
+        let mut seconds = self.0.lock().unwrap();
+        *seconds += 1;
+        at(*seconds)
+    }
+
+    fn utc_offset(&self, _time: SystemTime) -> i64 {
+        3600
+    }
+}
+
+#[test]
+fn the_outcome_the_log_and_the_note_have_the_same_end() {
+    let setup = Setup::new();
+    let mut backup = setup.backup();
+    backup.clock = Arc::new(TickingClock(std::sync::Mutex::new(NOW)));
+
+    let outcome = setup.outcome_of(&backup);
+
+    let logged = setup.last_run().end.unwrap().time;
+    assert_eq!(outcome.finished, Some(logged));
+    assert_eq!(setup.noted().unwrap().finished, logged);
+}
+
 #[test]
 fn a_backup_with_skipped_files_is_noted_too() {
     let setup = Setup::new();

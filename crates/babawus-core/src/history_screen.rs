@@ -20,7 +20,7 @@ pub struct HistoryRow {
     pub mark: VerdictMark,
     /// The verdict, for example "All good".
     pub verdict: String,
-    /// When the run started, for example "Today, 14:03".
+    /// When the run started, for example "Today, 14:03:27".
     pub when: String,
     /// Whose backup it was, for example "By anna on laptop".
     pub who: String,
@@ -86,15 +86,15 @@ pub fn history(
         .collect()
 }
 
-/// "Today, 14:03", "Yesterday, 09:12" or "2026-11-03, 17:54". Days are calendar days, so that
-/// a run just before midnight is yesterday's, however short ago it was.
+/// "Today, 14:03:27", "Yesterday, 09:12:40" or "2026-11-03, 17:54:09". Days are calendar days, so
+/// that a run just before midnight is yesterday's, however short ago it was.
 fn when_text(then: ClockTime, today: ClockTime, language: Language) -> String {
-    let time = format!("{:02}:{:02}", then.hour, then.minute);
+    let time = then.time_text();
     match then.days_until(today) {
         0 => Text::HistoryToday.fill(language, &[("time", &time)]),
         1 => Text::HistoryYesterday.fill(language, &[("time", &time)]),
         _ => {
-            let date = format!("{:04}-{:02}-{:02}", then.year, then.month, then.day);
+            let date = then.date_text();
             Text::HistoryDate.fill(language, &[("date", &date), ("time", &time)])
         }
     }

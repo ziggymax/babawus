@@ -524,9 +524,17 @@ impl<'a> RunLog<'a> {
         Ok(log)
     }
 
-    fn write(&self, kind: &str, pairs: &[(&str, String)], text: Option<&str>) -> error::Result<()> {
-        let line = entry(&(self.now)(), &self.run_id, kind, pairs, text);
-        append(self.medium, self.root, self.format, &line)
+    /// Writes an entry, and returns its timestamp.
+    fn write(
+        &self,
+        kind: &str,
+        pairs: &[(&str, String)],
+        text: Option<&str>,
+    ) -> error::Result<String> {
+        let time = (self.now)();
+        let line = entry(&time, &self.run_id, kind, pairs, text);
+        append(self.medium, self.root, self.format, &line)?;
+        Ok(time)
     }
 
     /// The number of anomalies so far.
@@ -544,7 +552,7 @@ impl<'a> RunLog<'a> {
         if self.errors > MAX_LOGGED_ERRORS {
             let pairs = [("code", MULTIPLE_ERRORS.to_owned())];
             let text = "Multiple errors, further errors are only counted";
-            return self.write(ERROR, &pairs, Some(text));
+            return self.write(ERROR, &pairs, Some(text)).map(drop);
         }
         let mut pairs = vec![
             ("code", code.to_owned()),
@@ -553,12 +561,12 @@ impl<'a> RunLog<'a> {
         if files > 1 {
             pairs.push(("files", files.to_string()));
         }
-        self.write(ERROR, &pairs, None)
+        self.write(ERROR, &pairs, None).map(drop)
     }
 
     /// Writes the end entry. The medium has already been flushed. If this fails, a later run
-    /// closes this run as interrupted.
-    pub fn end(self, reason: Reason, stats: Stats) -> error::Result<()> {
+    /// closes this run as interrupted. Returns the entry's timestamp, which is when the run ended.
+    pub fn end(self, reason: Reason, stats: Stats) -> error::Result<String> {
         let pairs = [
             ("verdict", reason.verdict().code().to_owned()),
             ("reason", reason.code().to_owned()),

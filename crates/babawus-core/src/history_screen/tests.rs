@@ -61,8 +61,8 @@ fn the_newest_run_comes_first() {
 
     let rows = rows(&runs, None);
 
-    assert_eq!(rows[0].when, "Today, 11:00");
-    assert_eq!(rows[1].when, "2024-10-01, 12:00");
+    assert_eq!(rows[0].when, "Today, 11:00:00");
+    assert_eq!(rows[1].when, "2024-10-01, 12:00:00");
 }
 
 #[test]
@@ -75,7 +75,7 @@ fn a_good_run_shows_what_was_copied_and_no_reason() {
             run_id: "0123456789abcdef".to_owned(),
             mark: VerdictMark::Good,
             verdict: "All good".to_owned(),
-            when: "Today, 11:00".to_owned(),
+            when: "Today, 11:00:00".to_owned(),
             who: "By anna on laptop".to_owned(),
             reason: None,
             copied: Some("Copied: 12 files (3.6 MB)".to_owned()),
@@ -91,7 +91,7 @@ fn days_are_calendar_days() {
 
     let rows = rows(&[good("anna@laptop", late)], None);
 
-    assert_eq!(rows[0].when, "Yesterday, 23:50");
+    assert_eq!(rows[0].when, "Yesterday, 23:50:00");
 }
 
 #[test]

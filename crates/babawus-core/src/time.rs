@@ -61,6 +61,7 @@ pub struct ClockTime {
     pub day: i32,
     pub hour: i32,
     pub minute: i32,
+    pub second: i32,
 }
 
 impl ClockTime {
@@ -72,7 +73,28 @@ impl ClockTime {
             day: field(fields.day),
             hour: field(fields.hour),
             minute: field(fields.minute),
+            second: field(fields.second),
         }
+    }
+
+    /// The date, as every screen shows it: `2026-11-03`.
+    pub fn date_text(self) -> String {
+        format!("{:04}-{:02}-{:02}", self.year, self.month, self.day)
+    }
+
+    /// The time of day, as every screen shows it: `17:54:09`.
+    pub fn time_text(self) -> String {
+        format!("{:02}:{:02}:{:02}", self.hour, self.minute, self.second)
+    }
+
+    /// The date and time for a file's or folder's name, which can't have a `:`:
+    /// `2026-11-03 17.54.09`.
+    pub fn name_text(self) -> String {
+        format!(
+            "{} {}",
+            self.date_text(),
+            self.time_text().replace(':', ".")
+        )
     }
 
     /// The number of calendar days from `self` to `later`, whatever the times of day.
@@ -380,15 +402,25 @@ mod tests {
         assert_eq!(utc_timestamp(at(951_782_399)), "2000-02-28 23:59:59 UTC");
         assert_eq!(utc_timestamp(at(951_868_800)), "2000-03-01 00:00:00 UTC");
         assert_eq!(
-            utc_clock(at(1_793_814_840)),
+            utc_clock(at(1_793_814_849)),
             ClockTime {
                 year: 2026,
                 month: 11,
                 day: 4,
                 hour: 17,
-                minute: 54
+                minute: 54,
+                second: 9
             }
         );
+    }
+
+    #[test]
+    fn times_are_shown_to_the_second() {
+        let time = utc_clock(at(1_793_814_849));
+
+        assert_eq!(time.date_text(), "2026-11-04");
+        assert_eq!(time.time_text(), "17:54:09");
+        assert_eq!(time.name_text(), "2026-11-04 17.54.09");
     }
 
     #[test]

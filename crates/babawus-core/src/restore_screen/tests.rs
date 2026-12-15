@@ -93,7 +93,7 @@ fn a_rows_note_says_why_it_is_left_out_which_version_and_whether_it_is_here() {
             item(true, false),
             row(true, false, false),
             picked,
-            Some("Version of 2026-11-03 17:54"),
+            Some("Version of 2026-11-03 17:54:00"),
         ),
         (
             item(false, true),
@@ -133,11 +133,11 @@ fn versions_show_what_they_are_when_and_how_big() {
 
     assert_eq!(
         version_text(&newest, &utc_clock, en()),
-        "Newest copy, changed 2026-11-03 17:54 · 1.2 kB"
+        "Newest copy, changed 2026-11-03 17:54:00 · 1.2 kB"
     );
     assert_eq!(
         version_text(&older, &utc_clock, en()),
-        "Replaced 2026-11-02 17:54 · 999 bytes"
+        "Replaced 2026-11-02 17:54:00 · 999 bytes"
     );
 }
 

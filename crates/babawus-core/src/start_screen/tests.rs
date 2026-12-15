@@ -153,12 +153,12 @@ fn a_ready_medium_shows_the_last_backup() {
     };
     let last = |checked: Checked| details_of(Some(&checked), false).last_backup;
     assert_eq!(last(ready(None)), Some(("No backup yet".to_owned(), false)));
-    let today = Some(("Last backup: today at 11:59".to_owned(), false));
+    let today = Some(("Last backup: today at 11:59:00".to_owned(), false));
     assert_eq!(last(ready(Some(at(0, false)))), today);
-    let yesterday = Some(("Last backup: yesterday at 11:59".to_owned(), true));
+    let yesterday = Some(("Last backup: yesterday at 11:59:00".to_owned(), true));
     assert_eq!(last(ready(Some(at(1, true)))), yesterday);
     let long_ago = Some((
-        "Last backup: 47 days ago (2024-08-18 at 11:59)".to_owned(),
+        "Last backup: 47 days ago (2024-08-18 at 11:59:00)".to_owned(),
         false,
     ));
     assert_eq!(last(ready(Some(at(47, false)))), long_ago);

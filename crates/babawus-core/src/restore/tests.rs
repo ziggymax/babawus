@@ -428,7 +428,7 @@ fn an_older_version_kept_next_to_the_file_has_the_time_it_was_replaced() {
     setup.restore(&choice, Resolution::KeepBoth);
 
     assert_eq!(
-        setup.home_file("Documents/report (2026-11-02 08.00).pdf"),
+        setup.home_file("Documents/report (2026-11-02 08.00.00).pdf"),
         Some((b"older".to_vec(), time(200)))
     );
 }
@@ -595,13 +595,14 @@ fn a_kept_name_puts_the_date_before_the_extension() {
         day: 3,
         hour: 17,
         minute: 54,
+        second: 9,
     };
     let cases = [
-        ("report.pdf", 1, "report (2026-11-03 17.54).pdf"),
-        ("report.pdf", 2, "report (2026-11-03 17.54, 2).pdf"),
-        ("archive.tar.gz", 1, "archive.tar (2026-11-03 17.54).gz"),
-        ("Makefile", 1, "Makefile (2026-11-03 17.54)"),
-        (".bashrc", 1, ".bashrc (2026-11-03 17.54)"),
+        ("report.pdf", 1, "report (2026-11-03 17.54.09).pdf"),
+        ("report.pdf", 2, "report (2026-11-03 17.54.09, 2).pdf"),
+        ("archive.tar.gz", 1, "archive.tar (2026-11-03 17.54.09).gz"),
+        ("Makefile", 1, "Makefile (2026-11-03 17.54.09)"),
+        (".bashrc", 1, ".bashrc (2026-11-03 17.54.09)"),
     ];
     for (name, number, kept) in cases {
         assert_eq!(
@@ -705,19 +706,20 @@ fn the_suggested_folder_is_new_and_in_the_home_folder() {
         day: 17,
         hour: 15,
         minute: 2,
+        second: 31,
     };
     let backup = setup.backup();
 
     let first = backup.suggested_folder("Restored from BACKUP-A", now);
     assert_eq!(
         first,
-        Path::new("/home/anna/Restored from BACKUP-A 2026-11-17 15.02")
+        Path::new("/home/anna/Restored from BACKUP-A 2026-11-17 15.02.31")
     );
     setup.system.add_dir_on_device(&first, 1);
 
     assert_eq!(
         backup.suggested_folder("Restored from BACKUP-A", now),
-        Path::new("/home/anna/Restored from BACKUP-A 2026-11-17 15.02, 2")
+        Path::new("/home/anna/Restored from BACKUP-A 2026-11-17 15.02.31, 2")
     );
 }
 
