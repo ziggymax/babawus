@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use crate::media::{Medium, Status, Viewer};
 use crate::ports::{EjectError, Ejected};
-use crate::start_screen::{self, Action, Checked, Details, Row, Shown, Unlisted, Unprepared};
+use crate::start_screen::{self, Action, Checked, Details, Row, Shown, Unprepared};
 use crate::text::Text;
 use crate::work::{Job, Polled};
 
@@ -23,8 +23,8 @@ pub(super) struct Start {
     /// The name of the selected row: the object path of a medium's file system, or of the
     /// drive of a stick that can't be used yet.
     pub(super) selected: Option<String>,
-    /// A stick that is plugged in but not listed, for the empty page.
-    unlisted: Option<Unlisted>,
+    /// Whether a stick that can't be used is plugged in but not listed, for the empty page.
+    unusable_stick: bool,
     pub(super) notice: Option<Notice>,
     ejecting: Option<Ejecting>,
     checking: Option<Job<Vec<(Medium, Checked)>>>,
@@ -107,7 +107,7 @@ impl App {
         let snapshot = sticks.snapshot();
         self.sticks_line();
         let start = &mut self.start;
-        start.unlisted = start_screen::unlisted(&snapshot);
+        start.unusable_stick = start_screen::unusable_stick(&snapshot);
         start.formattable = snapshot
             .formattable()
             .into_iter()
@@ -447,7 +447,7 @@ impl App {
                 let (text, advice) = start_screen::empty_text(
                     self.sticks.is_some(),
                     !start.media.is_empty() || !start.unprepared.is_empty(),
-                    start.unlisted,
+                    start.unusable_stick,
                 );
                 DetailsView::Empty {
                     text: text.get(language),

@@ -4,7 +4,7 @@
 //! mention it; TestSetup.md does (issue 170, T-128).
 
 use crate::media::Snapshot;
-use crate::start_screen::{self, Unlisted};
+use crate::start_screen;
 
 /// The command line option, followed by `=` and a comma-separated list of topics.
 pub const OPTION: &str = "--debug";
@@ -94,9 +94,8 @@ pub fn sticks_line(snapshot: &Snapshot) -> String {
     } else {
         line.push_str(&labels.join(", "));
     }
-    match start_screen::unlisted(snapshot) {
-        Some(Unlisted::CantBeUsed) => line.push_str("; also plugged in: one that can't be used"),
-        None => {}
+    if start_screen::unusable_stick(snapshot) {
+        line.push_str("; also plugged in: one that can't be used");
     }
     line
 }

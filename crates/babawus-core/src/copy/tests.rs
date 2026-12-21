@@ -44,7 +44,7 @@ struct Setup {
 
 impl Setup {
     fn new() -> Self {
-        let medium = FakeFs::new();
+        let medium = FakeFs::exfat();
         medium.add_dir_on_device(TEMP, 1);
         Self {
             source: FakeFs::new(),
@@ -805,7 +805,7 @@ fn the_temporary_folder_is_emptied_at_the_start_of_a_run() {
 #[test]
 fn a_missing_temporary_folder_is_created() {
     let setup = Setup::new();
-    let medium = FakeFs::new();
+    let medium = FakeFs::exfat();
     medium.add_dir_on_device("/medium/.babawus", 1);
     let setup = Setup { medium, ..setup };
 

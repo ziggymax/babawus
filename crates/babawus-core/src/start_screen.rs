@@ -38,21 +38,6 @@ impl Viewer<'_> {
     }
 }
 
-/// The file system that udisks2 calls `id`, named as people know it, the same in every language
-/// (issue 133). Nothing if udisks2 reports none.
-fn file_system_name(id: &str) -> Option<&str> {
-    Some(match id {
-        "" => return None,
-        "exfat" => "exFAT",
-        "ext4" => "Ext4",
-        "ext3" => "Ext3",
-        "ext2" => "Ext2",
-        "vfat" => "FAT",
-        "ntfs" => "NTFS",
-        other => other,
-    })
-}
-
 /// Whether a backup can be started, at a glance. The shapes differ as well as the colours.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mark {
@@ -251,7 +236,7 @@ pub fn details(
     if let Some(free) = checked.and_then(|checked| checked.free) {
         about.push(Text::Free.fill(language, &[("size", &size(free, language))]));
     }
-    if let Some(name) = file_system_name(&medium.volume.file_system) {
+    if let Some(name) = medium.volume.file_system_name() {
         about.push(name.to_owned());
     }
     let last_backup = match status {
@@ -303,10 +288,9 @@ pub fn details(
     }
 }
 
-/// A stick in the list that can't be backed up to as it is, but that Babawus may format: it
-/// has no file system. It is listed so that it can be selected and then prepared, as every
-/// stick is selected on the start screen (issue 183). A stick whose file systems the desktop
-/// didn't open isn't listed at all (I-207).
+/// A blank stick in the list: it has no file system, and Babawus may format it. It is listed so
+/// that it can be selected and then prepared, as every stick is selected on the start screen
+/// (issue 183). A stick whose file system the desktop didn't open isn't listed at all (I-207).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unprepared {
     pub drive: Drive,
@@ -375,44 +359,30 @@ pub fn unprepared_details(stick: &Unprepared, language: Language, advanced: bool
     }
 }
 
-/// A USB stick that is plugged in, but isn't a medium in the list. See issue 121.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Unlisted {
-    /// It has no file system Babawus can open, so it has to be prepared first.
-    CantBeUsed,
-}
-
-/// What kind of stick is plugged in but not listed, if any. A stick with a file system that
-/// isn't opened isn't counted (I-207).
-pub fn unlisted(snapshot: &Snapshot) -> Option<Unlisted> {
+/// Whether a USB stick is plugged in that isn't in the list and has no file system, so it has
+/// to be prepared first (issue 121). A stick with a file system that isn't opened isn't counted
+/// (I-207).
+pub fn unusable_stick(snapshot: &Snapshot) -> bool {
     let listed: Vec<String> = snapshot
         .media()
         .into_iter()
         .map(|medium| medium.drive.object_path)
         .collect();
-    let mut found = None;
-    for drive in &snapshot.drives {
+    snapshot.drives.iter().any(|drive| {
         if !drive.is_usb_medium() || listed.contains(&drive.object_path) {
-            continue;
+            return false;
         }
         let on_drive = |path: &String| *path == drive.object_path;
-        if snapshot
+        // A card reader without a card has a drive, but nothing with a size on it.
+        !snapshot
             .volumes
             .iter()
             .any(|volume| on_drive(&volume.drive))
-        {
-            continue;
-        }
-        // A card reader without a card has a drive, but nothing with a size on it.
-        if snapshot
-            .blocks
-            .iter()
-            .any(|block| on_drive(&block.drive) && block.size > 0)
-        {
-            found = Some(Unlisted::CantBeUsed);
-        }
-    }
-    found
+            && snapshot
+                .blocks
+                .iter()
+                .any(|block| on_drive(&block.drive) && block.size > 0)
+    })
 }
 
 /// What the page says when no medium is selected: a short heading, and what to do, if
@@ -420,19 +390,16 @@ pub fn unlisted(snapshot: &Snapshot) -> Option<Unlisted> {
 pub fn empty_text(
     udisks_running: bool,
     any_listed: bool,
-    unlisted: Option<Unlisted>,
+    unusable_stick: bool,
 ) -> (Text, Option<Text>) {
     if !udisks_running {
         (Text::NoUdisks, None)
     } else if any_listed {
         (Text::ChooseMedium, None)
+    } else if unusable_stick {
+        (Text::StickCantBeUsed, Some(Text::StickCantBeUsedAdvice))
     } else {
-        match unlisted {
-            Some(Unlisted::CantBeUsed) => {
-                (Text::StickCantBeUsed, Some(Text::StickCantBeUsedAdvice))
-            }
-            None => (Text::PlugIn, None),
-        }
+        (Text::PlugIn, None)
     }
 }
 

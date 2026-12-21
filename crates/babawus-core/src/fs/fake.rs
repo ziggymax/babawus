@@ -11,8 +11,8 @@
 //!
 //! Real media lie between these two. The fake does not model them losing only some changes.
 //!
-//! Names are case-sensitive, as on the computer's own disk, or with [`FakeFs::exfat`] they
-//! behave as on exFAT, which ignores case.
+//! Names are case-sensitive, as on the computer's own disk. A stick is always exFAT, which
+//! ignores case, so a test of a stick uses [`FakeFs::exfat`].
 
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;

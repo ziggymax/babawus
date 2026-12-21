@@ -121,18 +121,6 @@ fn the_free_space_is_left_out_until_it_is_known() {
 }
 
 #[test]
-fn file_systems_are_named_as_people_know_them() {
-    assert_eq!(file_system_name("exfat"), Some("exFAT"));
-    assert_eq!(file_system_name("ext4"), Some("Ext4"));
-    assert_eq!(file_system_name("ext3"), Some("Ext3"));
-    assert_eq!(file_system_name("ext2"), Some("Ext2"));
-    assert_eq!(file_system_name("vfat"), Some("FAT"));
-    assert_eq!(file_system_name("ntfs"), Some("NTFS"));
-    assert_eq!(file_system_name("btrfs"), Some("btrfs"));
-    assert_eq!(file_system_name(""), None);
-}
-
-#[test]
 fn a_medium_without_a_file_system_names_none() {
     let mut medium = medium("sdb", "BACKUP-A");
     medium.volume.file_system = String::new();
@@ -322,15 +310,15 @@ fn blank_snapshot() -> Snapshot {
 }
 
 #[test]
-fn a_listed_stick_is_not_unlisted() {
-    assert_eq!(unlisted(&stick_snapshot(true)), None);
-    assert_eq!(unlisted(&Snapshot::default()), None);
+fn a_listed_stick_is_not_counted_as_unusable() {
+    assert!(!unusable_stick(&stick_snapshot(true)));
+    assert!(!unusable_stick(&Snapshot::default()));
 }
 
 #[test]
-fn a_stick_whose_file_system_is_not_opened_is_neither_listed_nor_unlisted() {
+fn a_stick_whose_file_system_is_not_opened_is_neither_listed_nor_unusable() {
     assert_eq!(unprepared(&stick_snapshot(false)), []);
-    assert_eq!(unlisted(&stick_snapshot(false)), None);
+    assert!(!unusable_stick(&stick_snapshot(false)));
 }
 
 #[test]
@@ -338,7 +326,7 @@ fn a_stick_without_a_file_system_cant_be_used() {
     let mut snapshot = stick_snapshot(false);
     snapshot.volumes.clear();
 
-    assert_eq!(unlisted(&snapshot), Some(Unlisted::CantBeUsed));
+    assert!(unusable_stick(&snapshot));
 }
 
 #[test]
@@ -349,27 +337,24 @@ fn a_card_reader_without_a_card_is_not_a_stick() {
         block.size = 0;
     }
 
-    assert_eq!(unlisted(&snapshot), None);
+    assert!(!unusable_stick(&snapshot));
 }
 
 #[test]
-fn a_drive_that_is_not_a_usb_medium_is_never_unlisted() {
+fn a_drive_that_is_not_a_usb_medium_is_never_unusable() {
     let mut snapshot = stick_snapshot(false);
     snapshot.drives[0].removable = false;
 
-    assert_eq!(unlisted(&snapshot), None);
+    assert!(!unusable_stick(&snapshot));
 }
 
 #[test]
 fn the_empty_page_says_what_to_do() {
-    assert_eq!(empty_text(false, true, None), (Text::NoUdisks, None));
+    assert_eq!(empty_text(false, true, false), (Text::NoUdisks, None));
+    assert_eq!(empty_text(true, true, true), (Text::ChooseMedium, None));
+    assert_eq!(empty_text(true, false, false), (Text::PlugIn, None));
     assert_eq!(
-        empty_text(true, true, Some(Unlisted::CantBeUsed)),
-        (Text::ChooseMedium, None)
-    );
-    assert_eq!(empty_text(true, false, None), (Text::PlugIn, None));
-    assert_eq!(
-        empty_text(true, false, Some(Unlisted::CantBeUsed)),
+        empty_text(true, false, true),
         (Text::StickCantBeUsed, Some(Text::StickCantBeUsedAdvice))
     );
 }

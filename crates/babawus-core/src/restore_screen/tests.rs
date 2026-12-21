@@ -54,7 +54,7 @@ fn the_backup_folder_is_the_users_profile_on_this_computer() {
     let mut config = Config::new();
     config.add_computer(ID, "laptop", "laptop", &[]).unwrap();
     config.add_account(ID, "Anna").unwrap();
-    let files = FakeFs::new();
+    let files = FakeFs::exfat();
     files.add_dir_on_device(PathBuf::from(STICK).join(".babawus"), 1);
     save(&files, &UTC, Path::new(STICK), &config).unwrap();
     let this = this();

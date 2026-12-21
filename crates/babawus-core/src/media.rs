@@ -63,6 +63,21 @@ impl Volume {
     pub fn is_exfat(&self) -> bool {
         self.file_system == "exfat"
     }
+
+    /// Its file system, named as people know it, the same in every language (issue 133).
+    /// Nothing if udisks2 reports none.
+    pub fn file_system_name(&self) -> Option<&str> {
+        Some(match self.file_system.as_str() {
+            "" => return None,
+            "exfat" => "exFAT",
+            "ext4" => "Ext4",
+            "ext3" => "Ext3",
+            "ext2" => "Ext2",
+            "vfat" => "FAT",
+            "ntfs" => "NTFS",
+            other => other,
+        })
+    }
 }
 
 /// A block device, with or without a file system, as udisks2 reports it.
