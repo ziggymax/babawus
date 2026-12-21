@@ -87,8 +87,8 @@ jobs:
       - name: Run all tests, including those on real file systems
         run: cargo test --locked -- --include-ignored
 
-  # Clippy and the unit tests on the other distributions, in the same containers as on the host
-  # (T-119). Ubuntu 24.04 is covered by the job above, on its own runner (issue 169).
+  # Clippy and the unit tests on the newer Ubuntu, in the same container as on the host (T-119).
+  # Ubuntu 24.04 is covered by the job above, on its own runner (issue 169).
   distribution:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -96,7 +96,7 @@ jobs:
       fail-fast: false
       matrix:
         # The names in containers/common.sh.
-        name: [ubuntu-26.04, fedora-45]
+        name: [ubuntu-26.04]
     name: check (${{ matrix.name }})
     steps:
       - uses: actions/checkout@v7
@@ -116,21 +116,6 @@ jobs:
 
       - name: Clippy and unit tests
         run: containers/check.sh ${{ matrix.name }}
-
-      # The .rpm, installed in a clean Fedora as a user would (T-121, issue 169).
-      - name: Build the .rpm and check that it installs
-        if: matrix.name == 'fedora-45'
-        run: containers/package.sh rpm
-
-      # Handed to the packages job below, which keeps both packages together (T-129).
-      - name: Hand on the .rpm
-        if: matrix.name == 'fedora-45'
-        uses: actions/upload-artifact@v7
-        with:
-          name: package-rpm
-          path: target/containers/packages/*.rpm
-          if-no-files-found: error
-          retention-days: 1
 
   # The .deb, built in the Ubuntu 24.04 container and installed in clean images of Ubuntu 24.04
   # and 26.04, as a user would (T-122, T-133).
@@ -165,7 +150,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # Both packages, with their SHA-256 sums, kept as the run's artifact "packages" (T-129). For a
+  # The package, with its SHA-256 sum, kept as the run's artifact "packages" (T-129). For a
   # release, the smoke test and testing by hand run on the artifact of main's commit, and the
   # same files are attached to the GitHub release (TestSetup.md, "Making a release"). A pull
   # request keeps only its newest, so that old ones don't pile up (T-134). Main keeps all of
@@ -179,7 +164,7 @@ jobs:
       contents: read
       actions: write
     steps:
-      - name: Fetch both packages
+      - name: Fetch the package
         uses: actions/download-artifact@v8
         with:
           pattern: package-*
@@ -188,7 +173,7 @@ jobs:
 
       - name: Write their SHA-256 sums
         working-directory: packages
-        run: sha256sum *.deb *.rpm | tee SHA256SUMS
+        run: sha256sum *.deb | tee SHA256SUMS
 
       - name: Keep them
         uses: actions/upload-artifact@v7
@@ -198,7 +183,7 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ github.event_name == 'push' && 90 || 7 }}
 
-      # This run's two hand-offs, and the hand-offs of older runs on the same branch, older by run
+      # This run's hand-off, and the hand-offs of older runs on the same branch, older by run
       # ID, so that a slow older run never deletes a newer one's (T-134), and on a pull request
       # also the packages of its older runs. A pull request from a fork gets a token that can't
       # delete, which mustn't fail its checks.
@@ -213,7 +198,7 @@ jobs:
             .artifacts[]
             | select(.expired | not)
             | select(
-                ((.name == \"package-deb\" or .name == \"package-rpm\")
+                (.name == \"package-deb\"
                   and (.workflow_run.id == $GITHUB_RUN_ID
                     or (.workflow_run.head_branch == \$ENV.BRANCH
                       and .workflow_run.id < $GITHUB_RUN_ID)))

@@ -12,7 +12,7 @@
 [tester]
 name = "Tester"
 password = "rto0lf55knz8"
-# In the administrators' group (sudo, or wheel on Fedora), with sudo that asks for no password, so
+# In the administrators' group, sudo, with sudo that asks for no password, so
 # that commands over SSH need none either.
 administrator = true
 

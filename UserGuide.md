@@ -7,15 +7,15 @@ This guide holds the practical details behind the [README](README.md): how to st
 Babawus is called "Backup" in the desktop's menus, with the green elephant as its icon. Search for "Backup", or for "Babawus". Right after installing, the desktop may need a few seconds before its search finds it. On some desktops, such as KDE Plasma on Kubuntu, Babawus only shows up in the menu once you have logged out and in again.
 
 - **Linux Mint (Cinnamon).** Open the menu in the lower left and search for "Backup". To put it on the desktop, so that starting it is one double-click, right-click "Backup" in the menu and choose "Add to desktop". "Add to panel" puts it in the panel at the bottom instead.
-- **Ubuntu and Fedora (GNOME).** GNOME shows no icons on the desktop. Press the Super key (the one with the Windows logo), or click the small rounded button in the upper left corner, and type "Backup". To keep it at hand, right-click "Backup" there and choose "Pin to Dock" on Ubuntu, or "Pin to Dash" on Fedora: it then stays in the row of programs, and one click starts it.
+- **Ubuntu (GNOME).** GNOME shows no icons on the desktop. Press the Super key (the one with the Windows logo), or click the small rounded button in the upper left corner, and type "Backup". To keep it at hand, right-click "Backup" there and choose "Pin to Dock": it then stays in the row of programs, and one click starts it.
 
 ## Setting up the reminder at login
 
 Babawus can remind a user at login when their last backup is too long ago, and offer to start one. For each account that wants this, log in to that account, start Babawus, turn on "Advanced" in the menu, and tick "Remind me at login", just below it. This works on every desktop. Untick it to turn the reminder off again.
 
-At login Babawus then shows nothing, unless the last backup is more days ago than "Remind after days without a backup" in that account's backup profile on the stick (7 by default; 0 turns it off). Then it asks "Do you want to back up now?". On Fedora, GNOME opens the overview after login, the screen that shows all open windows, so the reminder first appears there: click it, or press Esc to leave the overview. See "Remind me at login when my last backup is too old" in [Requirements.md](projectmgt/Requirements.md).
+At login Babawus then shows nothing, unless the last backup is more days ago than "Remind after days without a backup" in that account's backup profile on the stick (7 by default; 0 turns it off). Then it asks "Do you want to back up now?". See "Remind me at login when my last backup is too old" in [Requirements.md](projectmgt/Requirements.md).
 
-On Linux Mint the reminder can also be set up in the desktop's own "Startup Applications": press "+", choose "Custom command", and enter `babawus --checklastbackup` as the command, with "Babawus reminder" as the name. Babawus's tick and "Startup Applications" see each other's entry, so either one can turn it off, and there is never more than one reminder. GNOME has no "Startup Applications", so on Ubuntu and Fedora use the tick in Babawus.
+On Linux Mint the reminder can also be set up in the desktop's own "Startup Applications": press "+", choose "Custom command", and enter `babawus --checklastbackup` as the command, with "Babawus reminder" as the name. Babawus's tick and "Startup Applications" see each other's entry, so either one can turn it off, and there is never more than one reminder. GNOME has no "Startup Applications", so on Ubuntu use the tick in Babawus.
 
 ## How your files are kept on the stick
 
@@ -83,13 +83,13 @@ The format is described under "Format of the log" in [Requirements.md](projectmg
 
 ## Updating
 
-To update Babawus, install the newer package as the [README](README.md) says. On Linux Mint, double-click the `.deb`. On Ubuntu, App Center can't update a package that is installed already: it only shows a greyed-out "Installed". Instead, in a terminal, in the folder with the package, run `sudo apt install ./babawus_<version>-1_amd64.deb`. On Fedora, run `sudo dnf install ./babawus-<version>-1.x86_64.rpm`, as when installing.
+To update Babawus, install the newer package as the [README](README.md) says. On Linux Mint, double-click the `.deb`. On Ubuntu, App Center can't update a package that is installed already: it only shows a greyed-out "Installed". Instead, in a terminal, in the folder with the package, run `sudo apt install ./babawus_<version>-1_amd64.deb`.
 
 The newer version replaces the old one. The chosen language, the reminder at login and everything on the sticks stay as they were.
 
 ## Uninstalling
 
-To uninstall Babawus, run `sudo apt remove babawus` on Linux Mint and Ubuntu, or `sudo dnf remove babawus` on Fedora. On Linux Mint, "Uninstall" in the right-click menu of "Backup" in the menu does the same. This removes the program and its "Backup" entry in the menu, and nothing else:
+To uninstall Babawus, run `sudo apt remove babawus`. On Linux Mint, "Uninstall" in the right-click menu of "Backup" in the menu does the same. This removes the program and its "Backup" entry in the menu, and nothing else:
 
 - **Language files added by hand stay behind,** in `/usr/share/babawus/languages/`: `sudo rm -r /usr/share/babawus`.
 - **Nothing on any stick is changed.** Backups, their history and the stick's configuration stay as they are, and a later install of Babawus finds them again.

@@ -1,6 +1,6 @@
 # Babawus release checklist
 
-This file is the one place that says how a release is made, and the law for it. **Only the first section, "How to make a release", is followed by hand.** The rest is the release test, run on each test VM (Linux Mint 22.3, Ubuntu 26.04 and Fedora 45) on the very packages to be released. It covers what the automated tests can't: the window, formatting, pulling out a stick, ejecting, and installing the package.
+This file is the one place that says how a release is made, and the law for it. **Only the first section, "How to make a release", is followed by hand.** The rest is the release test, run on each test VM (Linux Mint 22.3 and Ubuntu 26.04) on the very packages to be released. It covers what the automated tests can't: the window, formatting, pulling out a stick, ejecting, and installing the package.
 
 You don't read the release test yourself: `vms/checklist.py` reads it from this file, every step from "Installing" to the end, and shows them to you one at a time. The script has no steps of its own, so running it is running this checklist. To change the release test, change this file; the script only needs changing for a new kind of `<!-- vm: … -->` tag, or when the preparation below changes.
 
@@ -9,18 +9,17 @@ You don't read the release test yourself: `vms/checklist.py` reads it from this 
 On the host, in the Babawus folder:
 
 1. Raise the version in `Cargo.toml` (`[workspace.package]`) and for each `babawus` crate in `Cargo.lock`, bring the README's "Supported platforms" up to date, and merge it to `main`. That commit is the one tested and released.
-2. Update every test VM and save it as its new `clean` snapshot: `vms/update.py mint-22.3 ubuntu-26.04 fedora-45`.
+2. Update every test VM and save it as its new `clean` snapshot: `vms/update.py mint-22.3 ubuntu-26.04`.
 3. Download the packages CI built for that commit: `vms/fetch-packages.sh <commit>`. It prints their folder, `target/github-packages/<full commit>`.
 4. Run the smoke test on them: `vms/smoke.py --packages target/github-packages/<full commit>`.
 5. Run the release test on each VM, one after another:
    - `vms/checklist.py mint-22.3 <version> --packages target/github-packages/<full commit>`
    - `vms/checklist.py ubuntu-26.04 <version> --packages target/github-packages/<full commit>`
-   - `vms/checklist.py fedora-45 <version> --packages target/github-packages/<full commit>`
 
    Each prepares its VM by itself, then shows one step at a time: do what it says, compare with what it says after **→**, and answer with one letter, as it explains when it starts. Where a step has it do something on the VM for you, such as plugging in a stick, it says what first, does it when you press Enter, and then shows the step; "Done for you:" says it is done. Before each step, a line "Now:" says who is logged in, whether Babawus runs, and where the sticks are, as the script reads them from the VM. It can also type a step's commands and the test passwords into the VM for you, and go back a step. A run can be stopped with `q` and taken up again later. The answers go to `target/checklist/<version>/<vm>.md`, and the script prints a summary line at the end.
 6. A step that failed gets a task in [Now.md](Now.md), and the release waits for it. Add each VM's summary line to the release's file in `projectmgt/history/`.
 7. Write the release notes: what is new, which distributions are supported, how the files were tested, and that `sha256sum --check SHA256SUMS` checks the download. They are reviewed before the release is made.
-8. Tag the tested commit and make the GitHub release with the same three files, built once and never again: `gh release create v<version> --target <full commit> --title "Babawus <version>" --notes-file <notes> target/github-packages/<full commit>/*`.
+8. Tag the tested commit and make the GitHub release with the same two files, built once and never again: `gh release create v<version> --target <full commit> --title "Babawus <version>" --notes-file <notes> target/github-packages/<full commit>/*`.
 
 Everything below is what `vms/checklist.py` does and shows.
 
@@ -28,21 +27,21 @@ Everything below is what `vms/checklist.py` does and shows.
 
 The script puts this VM's value in place of each `{{key}}` in the steps. It also reads "Opens Ext4" itself: after plugging in an Ext4 stick, it waits for the stick to be opened only where the desktop does that by itself.
 
-| | Linux Mint 22.3 | Ubuntu 26.04 | Fedora 45 |
-| --- | --- | --- | --- |
-| VM | `mint-22.3` | `ubuntu-26.04` | `fedora-45` |
-| Desktop | Cinnamon | GNOME | GNOME |
-| Session | `x11` | `wayland` | `wayland` |
-| Package | `babawus_<version>-1_amd64.deb` | `babawus_<version>-1_amd64.deb` | `babawus-<version>-1.x86_64.rpm` |
-| Installed? | `dpkg -s babawus` | `dpkg -s babawus` | `rpm -q babawus` |
-| Install | open the file manager, go to Downloads and double-click the `.deb`: Captain opens. Press "Install Package" | open the file manager, go to Downloads and double-click the `.deb`: App Center opens, with "Potentially unsafe" for a package from outside it. Press "Install" | open a terminal and run `$ cd ~/Downloads && sudo dnf install ./babawus-<version>-1.x86_64.rpm` (GNOME Software can't open a local `.rpm`) |
-| Update | open the file manager, go to Downloads and double-click `babawus_<newer version>-1_amd64.deb`: Captain opens. Press "Install Package" | in the terminal, run `$ cd ~/Downloads && sudo apt install ./babawus_<newer version>-1_amd64.deb` (App Center only shows "Installed" for a package that is installed already) | in the terminal, run `$ cd ~/Downloads && sudo dnf install ./babawus-<newer version>-1.x86_64.rpm` |
-| Find | open the menu in the lower left, and type "Backup" | press the Super key (the one with the Windows logo), and type "Backup" | press the Super key (the one with the Windows logo), and type "Backup" |
-| Switch | open the menu in the lower left, press its "Log out" button, then "Switch User" | open the system menu in the top right, press the power button, then "Switch User…" | open the system menu in the top right, press the power button, then "Switch User…" |
-| Opens Ext4 | yes | no | no |
-| Mounted | /media/tester | /run/media/tester | /run/media/tester |
-| Editor | xed | gnome-text-editor | gnome-text-editor |
-| Uninstall | `$ sudo apt remove babawus` | `$ sudo apt remove babawus` | `$ sudo dnf remove babawus` |
+| | Linux Mint 22.3 | Ubuntu 26.04 |
+| --- | --- | --- |
+| VM | `mint-22.3` | `ubuntu-26.04` |
+| Desktop | Cinnamon | GNOME |
+| Session | `x11` | `wayland` |
+| Package | `babawus_<version>-1_amd64.deb` | `babawus_<version>-1_amd64.deb` |
+| Installed? | `dpkg -s babawus` | `dpkg -s babawus` |
+| Install | open the file manager, go to Downloads and double-click the `.deb`: Captain opens. Press "Install Package" | open the file manager, go to Downloads and double-click the `.deb`: App Center opens, with "Potentially unsafe" for a package from outside it. Press "Install" |
+| Update | open the file manager, go to Downloads and double-click `babawus_<newer version>-1_amd64.deb`: Captain opens. Press "Install Package" | in the terminal, run `$ cd ~/Downloads && sudo apt install ./babawus_<newer version>-1_amd64.deb` (App Center only shows "Installed" for a package that is installed already) |
+| Find | open the menu in the lower left, and type "Backup" | press the Super key (the one with the Windows logo), and type "Backup" |
+| Switch | open the menu in the lower left, press its "Log out" button, then "Switch User" | open the system menu in the top right, press the power button, then "Switch User…" |
+| Opens Ext4 | yes | no |
+| Mounted | /media/tester | /run/media/tester |
+| Editor | xed | gnome-text-editor |
+| Uninstall | `$ sudo apt remove babawus` | `$ sudo apt remove babawus` |
 
 ## How checklist.py prepares a VM for the release test
 
@@ -75,7 +74,6 @@ Start: `tester` logged in; Babawus isn't installed; no stick in; {{Package}} in 
 - [ ] Click "Backup" to start it. → A window titled "Backup" opens. With no stick plugged in, it says "Plug in your backup stick".
 - [ ] While it is open, start it again the same way: {{Find}}, and click "Backup". → No second window: the open one comes to the front.
 - [ ] Open a terminal, and keep it open: later steps use it. Run `$ ls /usr/share/babawus/languages`. → `da.toml  de.toml  en.toml`.
-- [ ] Fedora only: open Software, choose "Installed", then "Backup". → The page shows the elephant, "Steen Kroeyer", the README's screenshot, "Back up files to USB media" (the menu entry's comment) above the three paragraphs about Babawus, the version, "released under the MIT license", the project website and "Report an Issue". Close Software. (On Mint and Ubuntu, pass this step.)
 
 ## Language
 
@@ -135,8 +133,8 @@ Start: `tester` logged in; Babawus closed; no stick in; a terminal open.
 - [ ] Switch back to `tester` the same way: {{Switch}}, choose `tester`, and type its password (`w`). → `tester`'s desktop, with Babawus open as you left it.
 - [ ] Without administrator rights: the script has ended every desktop session, `tester`'s and `standard`'s, which closed Babawus too, and logged the desktop in as `standard`, with both sticks still in. Start Babawus. → Both sticks show "Open for another account", with an amber "!", a grey stick, and only their Eject buttons: no "Start backup", and no buttons in the details. <!-- vm: login standard -->
 - [ ] Turn Advanced on: Menu → Advanced, and "Continue". → Still no "Start backup", and no buttons in the details.
-- [ ] Both sticks have been pulled out and plugged back in for you. → Stick A shows "Not set up for you", and so does stick B on Mint. On Ubuntu and Fedora, which never open an Ext4 stick by themselves, stick B shows "The stick isn't opened", with "Press “Open”, or open it in the file manager. #1" and an "Open" button. <!-- vm: plug A; plug B -->
-- [ ] **Ubuntu and Fedora only:** select stick B, and press "Open". → Stick B is listed as BACKUP-B, selected, with "Not set up for you".
+- [ ] Both sticks have been pulled out and plugged back in for you. → Stick A shows "Not set up for you", and so does stick B on Mint. On Ubuntu, which never opens an Ext4 stick by itself, stick B shows "The stick isn't opened", with "Press “Open”, or open it in the file manager. #1" and an "Open" button. <!-- vm: plug A; plug B -->
+- [ ] **Ubuntu only:** select stick B, and press "Open". → Stick B is listed as BACKUP-B, selected, with "Not set up for you".
 - [ ] Select stick A, and press "Prepare…". → Ext4 is greyed out, with "Only an administrator can choose Ext4, …" below it, and "I understand that everything on this stick will be erased" shows without scrolling, with both sticks in.
 - [ ] Keep exFAT and the name `BACKUP-A`, tick "I understand…", and press "Erase and format". → No password is asked for, and "BACKUP-A is ready".
 - [ ] Press "Back", and select stick B, which `tester` formatted with Ext4. → "Not set up for you", with "Change setup…".
@@ -231,8 +229,8 @@ Start: `tester` logged in; Babawus running, Advanced on; stick A and stick B in,
 - [ ] In the main window, with stick B selected, press "Restore files…" again. → The whole window shows again, as the first time, not an empty frame.
 - [ ] While the Restore window is open, press stick B's Eject button in the main window. → The Restore window closes, and "You can pull out BACKUP-B now.", with OK.
 - [ ] Press OK. → Stick B has left the list.
-- [ ] Stick B has been pulled out and plugged back in for you. → It is listed again; on Ubuntu and Fedora as "The stick isn't opened", with an "Open" button. <!-- vm: plug B -->
-- [ ] **Ubuntu and Fedora only:** select stick B, and press "Open". → Stick B is listed as BACKUP-B, selected.
+- [ ] Stick B has been pulled out and plugged back in for you. → It is listed again; on Ubuntu as "The stick isn't opened", with an "Open" button. <!-- vm: plug B -->
+- [ ] **Ubuntu only:** select stick B, and press "Open". → Stick B is listed as BACKUP-B, selected.
 
 ## Every screen in German and Danish
 
@@ -277,12 +275,12 @@ Start: `tester` logged in; Babawus closed; stick A and stick B in; a terminal op
 - [ ] Start Babawus ({{Find}}, and click "Backup"), and open the menu. → No "Remind me at login".
 - [ ] Turn on Advanced, and open the menu again. → "Remind me at login" is in the menu, between Advanced and Help, not ticked.
 - [ ] Tick "Remind me at login", close Babawus, and run `$ ls ~/.config/autostart`. → `io.github.ziggymax.Babawus-reminder.desktop`.
-- [ ] Make the last backup 9 days old again: `$ sed -i "s/^last_backup = .*/last_backup = \"$(date -d '9 days ago' '+%Y-%m-%d %H:%M:%S %z')\"/" ~/.local/state/babawus/last_backup`. Then restart the VM: `$ sudo systemctl reboot`. It logs in as `tester` by itself. → The reminder shows after login. On Fedora, GNOME opens the overview first, with the reminder as a window in it: press Esc, and it is on the desktop.
+- [ ] Make the last backup 9 days old again: `$ sed -i "s/^last_backup = .*/last_backup = \"$(date -d '9 days ago' '+%Y-%m-%d %H:%M:%S %z')\"/" ~/.local/state/babawus/last_backup`. Then restart the VM: `$ sudo systemctl reboot`. It logs in as `tester` by itself. → The reminder shows after login.
 - [ ] Press "Not now". → The reminder closes.
 - [ ] Open a terminal again, and keep it open. Start Babawus, turn on Advanced, and open the menu. → "Remind me at login" is ticked.
 - [ ] Untick it, and run `$ ls ~/.config/autostart`. → The entry is gone.
-- [ ] Close Babawus. **Linux Mint only:** open the menu in the lower left, type "Startup Applications" and open it. Press "+", choose "Custom command", enter "Babawus reminder" as the name and `babawus --checklastbackup` as the command, and press "Add". Start Babawus, and turn on Advanced. → "Remind me at login" is ticked. (On Ubuntu and Fedora, pass this step.)
-- [ ] **Linux Mint only:** untick "Remind me at login". → In "Startup Applications", "Babawus reminder" is still listed, switched off. Select it, press "−" to remove it, close "Startup Applications", and close Babawus. (On Ubuntu and Fedora, pass this step.)
+- [ ] Close Babawus. **Linux Mint only:** open the menu in the lower left, type "Startup Applications" and open it. Press "+", choose "Custom command", enter "Babawus reminder" as the name and `babawus --checklastbackup` as the command, and press "Add". Start Babawus, and turn on Advanced. → "Remind me at login" is ticked. (On Ubuntu, pass this step.)
+- [ ] **Linux Mint only:** untick "Remind me at login". → In "Startup Applications", "Babawus reminder" is still listed, switched off. Select it, press "−" to remove it, close "Startup Applications", and close Babawus. (On Ubuntu, pass this step.)
 
 ## Cancelling and closing
 
@@ -321,7 +319,7 @@ Start: `tester` logged in; Babawus running, showing the verdict of a backup to s
 - [ ] Press OK. → Stick A stays in the list. (A file manager window showing the stick doesn't keep it in use: it just closes when the stick is ejected.)
 - [ ] In the terminal, leave the stick: `$ cd ~`. Press stick A's Eject button again. → A pop-up: "You can pull out BACKUP-A now."
 - [ ] Press OK. → The start screen, without stick A.
-- [ ] Both sticks have been pulled out and plugged back in for you. Select stick A. → Both are listed, and stick A is selected, with "Start backup" below it. On Ubuntu and Fedora, stick B shows as "The stick isn't opened"; it needn't be opened, as it is ejected next. <!-- vm: plug A; plug B -->
+- [ ] Both sticks have been pulled out and plugged back in for you. Select stick A. → Both are listed, and stick A is selected, with "Start backup" below it. On Ubuntu, stick B shows as "The stick isn't opened"; it needn't be opened, as it is ejected next. <!-- vm: plug A; plug B -->
 - [ ] Press stick B's Eject button. → A pop-up: "You can pull out BACKUP-B now."
 - [ ] Press OK. → Stick B has left the list, and stick A is still selected, with "Start backup" below it.
 

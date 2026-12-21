@@ -14,8 +14,8 @@ pub(crate) const BOOT_ID_FILE: &str = "/proc/sys/kernel/random/boot_id";
 
 /// The groups whose members polkit asks for an administrator's password: `sudo` and `admin` on
 /// Mint and Ubuntu (`/usr/share/polkit-1/rules.d/49-ubuntu-admin.rules`), `sudo` on Debian and
-/// `wheel` on Fedora (`50-default.rules`). Each exists only where it means administrator, so the
-/// list is the same everywhere (issue 108).
+/// `wheel` on distributions that follow polkit's own `50-default.rules`. Each exists only where
+/// it means administrator, so the list is the same everywhere (issue 108).
 const ADMINISTRATOR_GROUPS: [&str; 3] = ["sudo", "admin", "wheel"];
 
 /// The contents of `/etc/machine-id`, read from `system`, the computer's own file system.

@@ -75,7 +75,7 @@ There is a built-in help system that provides general info and specifics on all 
 Babawus allows you to create USB backup media in two different file systems:
 
 - **exFAT** Read- and writeable on almost any platform. Good for cross-platform usage.
-- **Ext4** For Linux use only. Stands up better to a medium pulled out during a run (or other mishaps), and stores any name Linux allows. Ubuntu and Fedora don't open an Ext4 stick by themselves when it is plugged in: press "Open" in Babawus, or open it in the file manager.
+- **Ext4** For Linux use only. Stands up better to a medium pulled out during a run (or other mishaps), and stores any name Linux allows. Ubuntu doesn't open an Ext4 stick by itself when it is plugged in: press "Open" in Babawus, or open it in the file manager.
 
 ## Supported platforms
 
@@ -85,14 +85,13 @@ From Babawus 1.2.0, these Linux distributions are supported, each with the deskt
 | --- | --- | --- |
 | Linux Mint 22.x | Cinnamon | `.deb` |
 | Ubuntu 24.04 LTS and 26.04 LTS | GNOME | `.deb` |
-| Fedora 45 | GNOME | `.rpm` |
 
 Windows is planned; macOS is not.
 
 **How the packages are tested.**
 
-- **Every change** is built, and its automated tests run, on each of these distributions, in GitHub's CI. The tests that format and fill real USB file systems run on Ubuntu 24.04, the base of Linux Mint 22. The `.deb` is installed in clean Ubuntu 24.04 and 26.04, and the `.rpm` in a clean Fedora 45, to check that everything it needs comes with it.
-- **Every release** is tested on the very `.deb` and `.rpm` that are released, which GitHub builds. They are installed as a user would in a virtual machine for each distribution, Linux Mint 22.3 (Cinnamon, X11), Ubuntu 26.04 and Fedora 45 (both GNOME, Wayland), and tried there: first by an automated smoke test, which also runs the tests on real file systems, then by hand, on USB sticks. Ubuntu 24.04 has no machine of its own: Linux Mint 22 is built on its packages, so Mint's tests cover them.
+- **Every change** is built, and its automated tests run, on each of these distributions, in GitHub's CI. The tests that format and fill real USB file systems run on Ubuntu 24.04, the base of Linux Mint 22. The `.deb` is installed in clean Ubuntu 24.04 and 26.04 to check that everything it needs comes with it.
+- **Every release** is tested on the very `.deb` that is released, which GitHub builds. It is installed as a user would in a virtual machine for each distribution, Linux Mint 22.3 (Cinnamon, X11) and Ubuntu 26.04 (GNOME, Wayland), and tried there: first by an automated smoke test, which also runs the tests on real file systems, then by hand, on USB sticks. Ubuntu 24.04 has no machine of its own: Linux Mint 22 is built on its packages, so Mint's tests cover them.
 
 Each release's notes say which distributions its files were tested on. [TestSetup.md](TestSetup.md) describes the set-up.
 
@@ -102,11 +101,10 @@ Download the package for your distribution from the release on GitHub, and insta
 
 - **Linux Mint:** double-click the `.deb`, and choose "Install Package".
 - **Ubuntu:** double-click the `.deb`. App Center opens, warning that the package comes from outside it; choose "Install".
-- **Fedora:** in a terminal, in the folder with the package, run `sudo dnf install ./babawus-<version>-1.x86_64.rpm`. (Fedora's Software can't install a package file that was downloaded.)
 
 Install a newer version the same way, except on Ubuntu, whose App Center only shows "Installed" for a package that is installed already: there, in a terminal, in the folder with the package, run `sudo apt install ./babawus_<version>-1_amd64.deb`. A newer version replaces the old one, and keeps the chosen language and everything on the sticks. Then start Babawus as [UserGuide.md](UserGuide.md) says: it is called "Backup" in the desktop's menus.
 
-To uninstall Babawus, run `sudo apt remove babawus` on Linux Mint and Ubuntu, or `sudo dnf remove babawus` on Fedora. Your backups on the sticks are not touched. A few small files stay behind on the computer; [UserGuide.md](UserGuide.md) lists them and how to remove them.
+To uninstall Babawus, run `sudo apt remove babawus`. Your backups on the sticks are not touched. A few small files stay behind on the computer; [UserGuide.md](UserGuide.md) lists them and how to remove them.
 
 ## For developers
 

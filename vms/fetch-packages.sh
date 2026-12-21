@@ -1,5 +1,5 @@
 #!/bin/sh
-# Downloads the .deb, the .rpm and their SHA256SUMS that CI built for a commit, and checks the
+# Downloads the .deb and its SHA256SUMS that CI built for a commit, and checks the
 # sums (T-129). These are the files a release's smoke test and testing by hand run on, and that
 # are then attached to its GitHub release (projectmgt/ReleaseChecklist.md, "How to make a release").
 #

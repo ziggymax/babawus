@@ -613,8 +613,8 @@ impl Udisks {
     }
 
     /// Opens the drive with the udisks2 drive ID `id`, as a file manager does when it is
-    /// clicked: every file system on it that isn't mounted is mounted (I-205). On Ubuntu 26.04
-    /// and Fedora 45, e2fsprogs' `64-ext4.rules` keeps the desktop from mounting an Ext4 stick
+    /// clicked: every file system on it that isn't mounted is mounted (I-205). On Ubuntu 26.04,
+    /// e2fsprogs' `64-ext4.rules` keeps the desktop from mounting an Ext4 stick
     /// by itself.
     async fn open(&self, id: &str) -> error::Result<()> {
         let unopened = self

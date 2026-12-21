@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds Babawus's packages in the containers, and checks that each one installs, with all its
+# Builds Babawus's package in a container, and checks that it installs, with all its
 # dependencies, in a clean image of each distribution it is for, as a user would install it, that
 # every library /usr/bin/babawus needs is found (T-121, T-122), and that its AppStream metainfo
 # is valid (issue 175).
@@ -7,7 +7,7 @@
 #   containers/package.sh          every package
 #   containers/package.sh deb      only this one
 #
-# The packages are left in target/containers/packages/.
+# The package is left in target/containers/packages/.
 set -eu
 . "$(dirname "$0")/common.sh"
 
@@ -15,7 +15,6 @@ set -eu
 # .deb is built on the oldest, so that it works on the newer ones too (issue 169).
 PACKAGES="
 deb ubuntu-24.04 ubuntu-24.04 ubuntu-26.04
-rpm fedora-45 fedora-45
 "
 
 out="$repo/target/containers/packages"
@@ -32,7 +31,7 @@ TOOLS='
     }
 '
 
-# THIRD-PARTY-LICENSES, which both packages install (T-130).
+# THIRD-PARTY-LICENSES, which the package installs (T-130).
 LICENCES='
     install_tool cargo-about --features cli
     containers/licences.sh
@@ -54,18 +53,6 @@ build_package() {
                 $LICENCES
                 cargo deb --locked -p babawus -o /src/target/containers/packages/"
             ;;
-        rpm)
-            # An rpm version can't have a "-", so a pre-release such as 1.2.0-alpha.1 becomes
-            # 1.2.0~alpha.1, which sorts before 1.2.0, as Fedora numbers them and cargo-deb does
-            # for the .deb on its own (T-123).
-            version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$repo/Cargo.toml" | sed 's/-/~/')
-            run_in_build_image "$name" "$tag" "$TOOLS
-                $LICENCES
-                cargo build --locked --release -p babawus
-                cargo generate-rpm -p crates/babawus --auto-req find-requires \\
-                    -s 'version = \"$version\"' \\
-                    --target-dir \"\$CARGO_TARGET_DIR\" -o /src/target/containers/packages/"
-            ;;
         *)
             echo "Unknown package format: $format" >&2
             exit 2
@@ -83,11 +70,6 @@ install_package() {
             install='/setup/apt-setup.sh && apt-retry update -qq && DEBIAN_FRONTEND=noninteractive apt-retry install -y -qq /packages/*.deb > /dev/null'
             validator='DEBIAN_FRONTEND=noninteractive apt-retry install -y -qq --no-install-recommends appstream > /dev/null'
             query='dpkg -L babawus | while read -r f; do [ -d "$f" ] || echo "$f"; done'
-            ;;
-        *.rpm)
-            install='dnf install -y -q /packages/*.rpm'
-            validator='dnf install -y -q --setopt=install_weak_deps=False appstream'
-            query='rpm -ql babawus'
             ;;
         *) echo "Unknown package: $file" >&2; exit 2 ;;
     esac

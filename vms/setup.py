@@ -7,7 +7,7 @@ It runs over SSH as the guest's SSH user, who needs sudo without a password, and
 again at any time: each step only changes what isn't as it should be.
 
 1. The accounts are exactly those in vms/accounts.toml: each is made if it is missing, gets its
-   test password, and is in the administrators' group (sudo, or wheel on Fedora) or not, as the
+   test password, and is in the administrators' group (sudo) or not, as the
    file says. An administrator's sudo asks for no password. Any other account a person could log
    in to is removed, with its home folder.
 2. Every account gets the host's SSH key, the one the guest's SSH user has.
@@ -89,7 +89,6 @@ class Guest:
 
 
 def setup_accounts(guest, accounts):
-    admin_group = guest.run("getent group sudo >/dev/null && echo sudo || echo wheel").strip()
     for user, details in accounts.items():
         q = shlex.quote(user)
         guest.run(f"id -u {q} >/dev/null 2>&1 || "
@@ -97,12 +96,12 @@ def setup_accounts(guest, accounts):
         # The password goes in on standard input, never on a command line.
         guest.run("sudo chpasswd", stdin=f"{user}:{details['password']}\n")
         if details["administrator"]:
-            guest.run(f"sudo usermod -aG {admin_group} {q} && "
+            guest.run(f"sudo usermod -aG sudo {q} && "
                       f"echo '{user} ALL=(ALL) NOPASSWD:ALL' "
                       f"| sudo tee /etc/sudoers.d/{q} >/dev/null && "
                       f"sudo chmod 440 /etc/sudoers.d/{q} && sudo visudo -cq")
         else:
-            guest.run(f"for group in sudo wheel adm; do "
+            guest.run(f"for group in sudo adm; do "
                       f"id -nG {q} | tr ' ' '\\n' | grep -qx \"$group\" "
                       f"&& sudo gpasswd -d {q} \"$group\" >/dev/null; done; "
                       f"sudo rm -f /etc/sudoers.d/{q}")
@@ -148,8 +147,8 @@ def setup_ssh_and_first_login(guest, accounts):
 def setup_desktop_defaults(guest):
     guest.run(f"sudo install -d /etc/dconf/db/local.d /etc/dconf/profile && "
               f"sudo tee {DCONF_FILE} >/dev/null", stdin=DCONF_DEFAULTS)
-    # Debian, Ubuntu and Linux Mint have no profile, so dconf reads only each user's own
-    # settings until one names the local database; Fedora's names it already.
+    # Ubuntu and Linux Mint have no profile, so dconf reads only each user's own settings until
+    # one names the local database.
     guest.run(f"grep -qx 'system-db:local' {DCONF_PROFILE} 2>/dev/null || "
               f"printf 'user-db:user\\nsystem-db:local\\n' | sudo tee {DCONF_PROFILE} >/dev/null; "
               f"sudo dconf update")
