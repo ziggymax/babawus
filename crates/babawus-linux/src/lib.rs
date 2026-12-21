@@ -31,10 +31,6 @@ impl Identity for System {
     fn hostname(&self) -> error::Result<String> {
         identity::hostname(&RealFs)
     }
-
-    fn is_administrator(&self) -> bool {
-        identity::is_administrator()
-    }
 }
 
 impl Locations for System {

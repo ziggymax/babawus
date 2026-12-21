@@ -9,8 +9,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 use crate::fs::{FileKind, FileSystem, Metadata, ReadFile, WriteFile};
-use crate::medium::{DIR_MODE, FILE_MODE, TEMP_FOLDER, set_mode};
-use crate::versions::{Format, fits_on, older_version, version_folder, versions_to_remove};
+use crate::medium::TEMP_FOLDER;
+use crate::versions::{fits_on, older_version, version_folder, versions_to_remove};
 
 /// Each chunk is flushed before the next, so that progress shows what has reached the medium.
 pub const CHUNK_SIZE: usize = 4 * 1024 * 1024;
@@ -117,18 +117,16 @@ pub enum Visit {
     Cancelled,
 }
 
-/// The time a file with modification time `time` gets on the medium.
-fn stored_time(time: SystemTime, format: Format) -> SystemTime {
+/// The time a file with modification time `time` gets on the medium: exFAT only stores the
+/// years 1980 to 2107.
+fn stored_time(time: SystemTime) -> SystemTime {
     let seconds = |seconds| SystemTime::UNIX_EPOCH + Duration::from_secs(seconds);
-    match format {
-        Format::ExFat => time.clamp(seconds(EXFAT_EARLIEST), seconds(EXFAT_LATEST)),
-        Format::Ext4 => time,
-    }
+    time.clamp(seconds(EXFAT_EARLIEST), seconds(EXFAT_LATEST))
 }
 
 /// Whether the source file differs from its newest copy on the medium.
-pub(crate) fn differs(source: &Metadata, copy: &Metadata, format: Format) -> bool {
-    let source_time = stored_time(source.modified, format);
+pub(crate) fn differs(source: &Metadata, copy: &Metadata) -> bool {
+    let source_time = stored_time(source.modified);
     let difference = source_time
         .duration_since(copy.modified)
         .or_else(|_| copy.modified.duration_since(source_time))
@@ -149,7 +147,6 @@ pub struct FileCopier<'a> {
     pub medium: &'a dyn FileSystem,
     /// The root folder of the medium.
     pub root: PathBuf,
-    pub format: Format,
     /// The number of older versions to keep of each file.
     pub keep: usize,
     /// The current time for the names of older versions. See
@@ -164,7 +161,6 @@ impl<'a> FileCopier<'a> {
         source: &'a dyn FileSystem,
         medium: &'a dyn FileSystem,
         root: PathBuf,
-        format: Format,
         keep: usize,
         now: &'a dyn Fn() -> String,
         cancel: &'a AtomicBool,
@@ -173,7 +169,6 @@ impl<'a> FileCopier<'a> {
             source,
             medium,
             root,
-            format,
             keep,
             now,
             cancel,
@@ -189,11 +184,10 @@ impl<'a> FileCopier<'a> {
     pub fn empty_temp_folder(&self) -> Result<(), Stop> {
         let folder = self.temp_folder();
         match self.medium.create_dir(&folder) {
-            Ok(()) => self
-                .set_mode(&folder, DIR_MODE)
-                .map_err(|error| self.stop(&error))?,
-            Err(error) if error.kind() == error::Kind::AlreadyExists => {}
-            Err(error) => return Err(self.stop(&error)),
+            Err(error) if error.kind() != error::Kind::AlreadyExists => {
+                return Err(self.stop(&error));
+            }
+            _ => {}
         }
         let entries = self
             .medium
@@ -238,7 +232,7 @@ impl<'a> FileCopier<'a> {
             Err(error) => return self.skip_or_stop(&error).map(Visit::Skipped),
         };
         if let Some(copy) = &existing
-            && !differs(&source_metadata, copy, self.format)
+            && !differs(&source_metadata, copy)
         {
             return self.prune(&target).map(Visit::Unchanged);
         }
@@ -348,7 +342,6 @@ impl<'a> FileCopier<'a> {
         metadata: &Metadata,
         progress: &mut dyn FnMut(u64),
     ) -> error::Result<Copy> {
-        self.set_mode(temp, FILE_MODE)?;
         let mut chunk = vec![0; CHUNK_SIZE];
         let mut flushed = 0;
         loop {
@@ -408,22 +401,21 @@ impl<'a> FileCopier<'a> {
     }
 
     fn create_folder(&self, folder: &Path) -> error::Result<()> {
-        self.medium.create_dir(folder)?;
-        self.set_mode(folder, DIR_MODE)
+        self.medium.create_dir(folder)
     }
 
     /// Where the newest copy at `target` would go, or `None` if the names are too long.
     fn version_plan(&self, target: &Path) -> Result<Option<(PathBuf, OsString)>, Stop> {
         let name = file_name(target);
         let folder_name = version_folder(name);
-        if !fits_on(&folder_name, self.format) {
+        if !fits_on(&folder_name) {
             return Ok(None);
         }
         let folder = target.with_file_name(folder_name);
         let timestamp = (self.now)();
         for suffix in 1.. {
             let version = older_version(name, &timestamp, suffix);
-            if !fits_on(&version, self.format) {
+            if !fits_on(&version) {
                 return Ok(None);
             }
             match self.medium.metadata(&folder.join(&version)) {
@@ -468,7 +460,7 @@ impl<'a> FileCopier<'a> {
             Err(error) => return self.prune_failed(&error, Pruned::default()),
         };
         let mut pruned = Pruned::default();
-        for version in versions_to_remove(&entries, name, self.keep, self.format) {
+        for version in versions_to_remove(&entries, name, self.keep) {
             if let Err(error) = self.medium.remove_file(&folder.join(version)) {
                 return self.prune_failed(&error, pruned);
             }
@@ -483,10 +475,6 @@ impl<'a> FileCopier<'a> {
             failed: true,
             ..pruned
         })
-    }
-
-    fn set_mode(&self, path: &Path, mode: u32) -> error::Result<()> {
-        set_mode(self.medium, self.format, path, mode)
     }
 
     /// Removes a temporary file. If this fails, the next run empties the folder anyway.

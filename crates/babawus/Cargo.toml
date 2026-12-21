@@ -23,8 +23,8 @@ Babawus backs up your important files to a USB stick, with one button.
 
 It copies only what has changed, keeps older versions of each file, and says in plain words whether the backup worked. One stick can hold the backups of several computers and accounts.
 
-Preparing a stick and choosing what is backed up are advanced functions, under Advanced in the menu. Sticks are formatted as exFAT, which also works on Windows and Mac, or Ext4."""
-depends = "$auto, udisks2, exfatprogs, e2fsprogs, acl"
+Preparing a stick and choosing what is backed up are advanced functions, under Advanced in the menu. Sticks are formatted as exFAT, which also works on Windows and Mac."""
+depends = "$auto, udisks2, exfatprogs"
 # Installed as /usr/share/doc/babawus/copyright (issue 171).
 copyright = "2026 Steen Kroeyer"
 license-file = ["../../LICENSE", "0"]

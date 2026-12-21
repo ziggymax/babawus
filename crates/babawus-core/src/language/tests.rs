@@ -235,7 +235,7 @@ fn the_first_available_system_language_wins() {
 fn a_help_without_an_entry_for_a_number_is_warned_about_but_offered() {
     let without = other("fr", "Français")
         .replace("\n#3\n", "\n")
-        .replace("\n#40\n", "\n");
+        .replace("\n#41\n", "\n");
 
     let loaded = load(&[("en.toml", ENGLISH_FILE), ("fr.toml", &without)]).unwrap();
 
@@ -243,7 +243,7 @@ fn a_help_without_an_entry_for_a_number_is_warned_about_but_offered() {
     assert_eq!(
         loaded.problems,
         [format!(
-            "{FOLDER}/fr.toml: the Help has no entry for #3, #40"
+            "{FOLDER}/fr.toml: the Help has no entry for #3, #41"
         )]
     );
 }
@@ -253,11 +253,9 @@ fn a_numbered_text_is_named_with_its_number_and_the_help_writes_its_message() {
     let help = Text::Help.get(english());
 
     assert!(help.contains("\n#14 The stick is full.\n"), "{help}");
-    assert!(
-        help.contains(
-            "\n#1 The stick isn't opened. Press “Open”, or open it in the file manager.\n"
-        )
-    );
+    assert!(help.contains(
+        "\n#2 The stick that is plugged in can't be used yet. It can be prepared under Advanced, with “Prepare…”.\n"
+    ));
     assert!(help.contains("\n#34 … could not be ejected."));
 }
 

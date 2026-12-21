@@ -1,4 +1,4 @@
-//! Flushing and locking on Linux: flushing a medium, free space, file permissions, the lock that
+//! Flushing and locking on Linux: flushing a medium, free space, the lock that
 //! allows one Babawus per computer, and whether the process that holds a medium's lock is still
 //! running. See "One Babawus at a time" in Requirements.md.
 //!
@@ -28,16 +28,6 @@ use babawus_core::ports::{ComputerLock, Taken};
 
 /// The name of this process's program.
 pub(crate) const OWN_PROGRAM_FILE: &str = "/proc/self/comm";
-
-/// Sets the permissions of the file or folder `path` to `mode`, such as `0o666`.
-pub fn set_mode(path: &Path, mode: u32) -> io::Result<()> {
-    fs::set_permissions(path, Permissions::from_mode(mode))
-}
-
-/// The permissions of a file or folder, such as `0o666`.
-pub fn mode(metadata: &fs::Metadata) -> u32 {
-    metadata.mode() & 0o7777
-}
 
 /// The device that holds a file or folder, which tells one file system from another.
 pub fn device(metadata: &fs::Metadata) -> u64 {

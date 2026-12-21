@@ -1,5 +1,5 @@
 //! Sticks on Linux: listing, mounting, ejecting and formatting them through udisks2, over D-Bus
-//! on the system bus, and setting their permissions. See "Technology" in Requirements.md.
+//! on the system bus. See "Technology" in Requirements.md.
 //!
 //! Babawus contains no code that runs as root: everything that needs administrator rights goes
 //! through udisks2. This module only turns what udisks2 reports into a [`Snapshot`], so the rules
@@ -8,7 +8,6 @@
 
 use std::cell::RefCell;
 use std::ffi::CString;
-use std::io::{self, ErrorKind};
 use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -30,7 +29,6 @@ use babawus_core::error::{self, Error, Kind};
 use babawus_core::format::{Table, Target, label_is_valid, prepare};
 use babawus_core::media::{Block, Drive, Snapshot, Volume};
 use babawus_core::ports::{Changed, EjectError, Ejected, FormatError, Step, Sticks};
-use babawus_core::versions::Format;
 
 const SERVICE: &str = "org.freedesktop.UDisks2";
 const MANAGER_PATH: &str = "/org/freedesktop/UDisks2";
@@ -42,10 +40,7 @@ const PARTITION_TABLE: &str = "org.freedesktop.UDisks2.PartitionTable";
 const SWAPSPACE: &str = "org.freedesktop.UDisks2.Swapspace";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 
-/// The extended attribute that holds a folder's default ACL.
-const DEFAULT_ACL: &str = "system.posix_acl_default";
-
-/// No timeout: formatting Ext4 took up to a minute on a 16 GB stick, and the default is 25
+/// No timeout: formatting can take a minute on a large stick, and the default is 25
 /// seconds. Unmounting can take long too, while it writes out what is still in memory.
 const NO_TIMEOUT: i32 = i32::MAX;
 
@@ -136,19 +131,14 @@ impl RealSticks {
 
     /// Formats `target`, which must have come from [`Snapshot::target`] just now. Only the tests
     /// use this directly, on a loop device they created themselves, which has no drive.
-    pub fn format_target(
-        &self,
-        target: &Target,
-        format: Format,
-        label: &str,
-    ) -> Result<PathBuf, FormatError> {
+    pub fn format_target(&self, target: &Target, label: &str) -> Result<PathBuf, FormatError> {
         let (target, label) = (target.clone(), label.to_owned());
-        self.run(move |udisks| async move { udisks.format_target(&target, format, &label).await })
+        self.run(move |udisks| async move { udisks.format_target(&target, &label).await })
             .unwrap_or_else(|| Err(thread_ended(Step::Unmount)))
     }
 
-    /// Mounts the file systems `unmounted`, given by their object paths, as opening a drive
-    /// does. Only the tests use this directly, on loop devices, which have no drive to open.
+    /// Mounts the file systems `unmounted`, given by their object paths. Only the tests use
+    /// this, to mount a loop device again after unmounting it.
     pub fn mount_all(&self, unmounted: &[String]) -> error::Result<()> {
         let unmounted = unmounted.to_vec();
         self.run(move |udisks| async move { udisks.mount_all(&unmounted).await })
@@ -176,9 +166,9 @@ impl Sticks for RealSticks {
         receiver
     }
 
-    fn format(&self, drive_id: &str, format: Format, label: &str) -> Result<PathBuf, FormatError> {
+    fn format(&self, drive_id: &str, label: &str) -> Result<PathBuf, FormatError> {
         let (id, label) = (drive_id.to_owned(), label.to_owned());
-        self.run(move |udisks| async move { udisks.format(&id, format, &label).await })
+        self.run(move |udisks| async move { udisks.format(&id, &label).await })
             .unwrap_or_else(|| Err(thread_ended(Step::Unmount)))
     }
 
@@ -186,12 +176,6 @@ impl Sticks for RealSticks {
         let id = drive_id.to_owned();
         self.run(move |udisks| async move { udisks.eject(&id).await })
             .unwrap_or_else(|| Err(EjectError::Failed(Error::failed(THREAD_ENDED))))
-    }
-
-    fn open(&self, drive_id: &str) -> error::Result<()> {
-        let id = drive_id.to_owned();
-        self.run(move |udisks| async move { udisks.open(&id).await })
-            .unwrap_or_else(|| Err(Error::failed(THREAD_ENDED)))
     }
 }
 
@@ -427,21 +411,16 @@ impl Udisks {
     ///
     /// The drive is checked again first, and nothing is changed if it may not be formatted.
     /// It can't be cancelled once it has started.
-    async fn format(&self, id: &str, format: Format, label: &str) -> Result<PathBuf, FormatError> {
+    async fn format(&self, id: &str, label: &str) -> Result<PathBuf, FormatError> {
         if !label_is_valid(label) {
             return Err(FormatError::InvalidLabel);
         }
         let target = self.snapshot().target(id).map_err(FormatError::Refused)?;
-        self.format_target(&target, format, label).await
+        self.format_target(&target, label).await
     }
 
     /// Formats `target`, which must have come from [`Snapshot::target`] just now.
-    async fn format_target(
-        &self,
-        target: &Target,
-        format: Format,
-        label: &str,
-    ) -> Result<PathBuf, FormatError> {
+    async fn format_target(&self, target: &Target, label: &str) -> Result<PathBuf, FormatError> {
         if !label_is_valid(label) {
             return Err(FormatError::InvalidLabel);
         }
@@ -478,7 +457,7 @@ impl Udisks {
                     0u64.to_variant(),
                     // The largest size that fits.
                     0u64.to_variant(),
-                    table.partition_type(format).to_variant(),
+                    table.partition_type().to_variant(),
                     "".to_variant(),
                     options(&[]),
                 ],
@@ -493,41 +472,20 @@ impl Udisks {
                 step: Step::Partition,
                 error: Error::failed("udisks2 did not name the new partition"),
             })?;
-        self.format_partition(&partition, format, label).await?;
+        self.format_partition(&partition, label).await?;
         let root = self.mount(&partition).await?;
-        let prepared = if format == Format::Ext4 {
-            set_default_acl(&root).map_err(domain)
-        } else {
-            Ok(())
-        }
-        .and_then(|()| prepare(&RealFs, &System, &root, format));
-        prepared.map_err(|error| FormatError::Failed {
+        prepare(&RealFs, &System, &root).map_err(|error| FormatError::Failed {
             step: Step::Prepare,
             error,
         })?;
         Ok(root)
     }
 
-    /// Creates the file system on `partition`. The formatting user is made the owner of an
-    /// Ext4 root folder, so that Babawus can set its permissions without administrator rights.
-    async fn format_partition(
-        &self,
-        partition: &str,
-        format: Format,
-        label: &str,
-    ) -> Result<(), FormatError> {
-        let args: Vec<String> = mkfs_args(format)
-            .iter()
-            .map(|&arg| arg.to_owned())
-            .collect();
-        let mut format_options = vec![("label", label.to_variant())];
-        if format == Format::Ext4 {
-            format_options.push(("take-ownership", true.to_variant()));
-            format_options.push(("mkfs-args", args.to_variant()));
-        }
+    /// Creates the exFAT file system on `partition`.
+    async fn format_partition(&self, partition: &str, label: &str) -> Result<(), FormatError> {
         let parameters = [
-            file_system_type(format).to_variant(),
-            options(&format_options),
+            "exfat".to_variant(),
+            options(&[("label", label.to_variant())]),
         ];
         self.call(partition, BLOCK, "Format", &parameters)
             .await
@@ -612,18 +570,6 @@ impl Udisks {
         })
     }
 
-    /// Opens the drive with the udisks2 drive ID `id`, as a file manager does when it is
-    /// clicked: every file system on it that isn't mounted is mounted (I-205). On Ubuntu 26.04,
-    /// e2fsprogs' `64-ext4.rules` keeps the desktop from mounting an Ext4 stick
-    /// by itself.
-    async fn open(&self, id: &str) -> error::Result<()> {
-        let unopened = self
-            .snapshot()
-            .unopened(id)
-            .ok_or_else(|| Error::of(Kind::Gone))?;
-        self.mount_all(&unopened).await
-    }
-
     /// Mounts the file systems `unmounted`, given by their object paths.
     async fn mount_all(&self, unmounted: &[String]) -> error::Result<()> {
         for file_system in unmounted {
@@ -655,66 +601,6 @@ fn table_type(table: Table) -> &'static str {
         Table::Mbr => "dos",
         Table::Gpt => "gpt",
     }
-}
-
-/// The name that udisks2 and `mkfs` use for `format`.
-fn file_system_type(format: Format) -> &'static str {
-    match format {
-        Format::ExFat => "exfat",
-        Format::Ext4 => "ext4",
-    }
-}
-
-/// The extra arguments for `mkfs`: on Ext4, no reserved blocks, and full initialisation, so
-/// that the medium is finished when formatting is.
-fn mkfs_args(format: Format) -> &'static [&'static str] {
-    match format {
-        Format::ExFat => &[],
-        Format::Ext4 => &["-m", "0", "-E", "lazy_itable_init=0,lazy_journal_init=0"],
-    }
-}
-
-/// Sets a default ACL on the folder `path`, the equivalent of
-/// `setfacl -m d:u::rwx,d:g::rwx,d:o::rwx`, so that what other programs create in it can be
-/// read and written by everyone too.
-fn set_default_acl(path: &Path) -> io::Result<()> {
-    let path = CString::new(path.as_os_str().as_encoded_bytes())
-        .map_err(|error| io::Error::new(ErrorKind::InvalidInput, error))?;
-    let name = CString::new(DEFAULT_ACL).expect("the name has no zero byte");
-    let value = default_acl();
-    // SAFETY: both strings are valid C strings, and `value` is valid for reads of its length.
-    let result = unsafe {
-        libc::setxattr(
-            path.as_ptr(),
-            name.as_ptr(),
-            value.as_ptr().cast(),
-            value.len(),
-            0,
-        )
-    };
-    if result == 0 {
-        Ok(())
-    } else {
-        Err(io::Error::last_os_error())
-    }
-}
-
-/// A POSIX ACL as the kernel stores it: a version, then one entry each for the owner, the group
-/// and everyone else, in that order, each with read, write and execute.
-fn default_acl() -> Vec<u8> {
-    const VERSION: u32 = 2;
-    const USER_OBJ: u16 = 0x01;
-    const GROUP_OBJ: u16 = 0x04;
-    const OTHER: u16 = 0x20;
-    const RWX: u16 = 0o7;
-    const NO_ID: u32 = u32::MAX;
-    let mut value = VERSION.to_le_bytes().to_vec();
-    for tag in [USER_OBJ, GROUP_OBJ, OTHER] {
-        value.extend_from_slice(&tag.to_le_bytes());
-        value.extend_from_slice(&RWX.to_le_bytes());
-        value.extend_from_slice(&NO_ID.to_le_bytes());
-    }
-    value
 }
 
 /// udisks2's options for a call, an `a{sv}`.
@@ -851,27 +737,6 @@ mod tests {
     fn the_table_types_are_udisks2_s_names() {
         assert_eq!(table_type(Table::Mbr), "dos");
         assert_eq!(table_type(Table::Gpt), "gpt");
-    }
-
-    #[test]
-    fn only_ext4_gets_extra_mkfs_arguments() {
-        assert!(mkfs_args(Format::ExFat).is_empty());
-        assert_eq!(
-            mkfs_args(Format::Ext4),
-            ["-m", "0", "-E", "lazy_itable_init=0,lazy_journal_init=0"]
-        );
-    }
-
-    #[test]
-    fn the_default_acl_gives_everyone_everything() {
-        let acl = default_acl();
-
-        assert_eq!(acl.len(), 4 + 3 * 8);
-        assert_eq!(&acl[..4], &[2, 0, 0, 0]);
-        let entries: Vec<_> = acl[4..].chunks(8).map(|entry| entry.to_vec()).collect();
-        assert_eq!(entries[0], [0x01, 0, 7, 0, 0xff, 0xff, 0xff, 0xff]);
-        assert_eq!(entries[1], [0x04, 0, 7, 0, 0xff, 0xff, 0xff, 0xff]);
-        assert_eq!(entries[2], [0x20, 0, 7, 0, 0xff, 0xff, 0xff, 0xff]);
     }
 
     #[test]

@@ -314,6 +314,13 @@ fn stick_snapshot(mounted: bool) -> Snapshot {
     }
 }
 
+/// The stick of [`stick_snapshot`], with no file system on it.
+fn blank_snapshot() -> Snapshot {
+    let mut snapshot = stick_snapshot(false);
+    snapshot.volumes.clear();
+    snapshot
+}
+
 #[test]
 fn a_listed_stick_is_not_unlisted() {
     assert_eq!(unlisted(&stick_snapshot(true)), None);
@@ -321,8 +328,9 @@ fn a_listed_stick_is_not_unlisted() {
 }
 
 #[test]
-fn a_stick_whose_file_system_is_not_opened_is_unlisted() {
-    assert_eq!(unlisted(&stick_snapshot(false)), Some(Unlisted::NotOpened));
+fn a_stick_whose_file_system_is_not_opened_is_neither_listed_nor_unlisted() {
+    assert_eq!(unprepared(&stick_snapshot(false)), []);
+    assert_eq!(unlisted(&stick_snapshot(false)), None);
 }
 
 #[test]
@@ -353,33 +361,13 @@ fn a_drive_that_is_not_a_usb_medium_is_never_unlisted() {
 }
 
 #[test]
-fn a_stick_that_isnt_opened_comes_before_one_that_cant_be_used() {
-    let mut snapshot = stick_snapshot(false);
-    let mut blank = medium("sdc", "BLANK").drive;
-    blank.id.push_str("-blank");
-    snapshot.blocks.push(crate::media::Block {
-        object_path: "/org/freedesktop/UDisks2/block_devices/sdc".to_owned(),
-        drive: blank.object_path.clone(),
-        size: 1,
-        ..crate::media::Block::default()
-    });
-    snapshot.drives.insert(0, blank);
-
-    assert_eq!(unlisted(&snapshot), Some(Unlisted::NotOpened));
-}
-
-#[test]
 fn the_empty_page_says_what_to_do() {
     assert_eq!(empty_text(false, true, None), (Text::NoUdisks, None));
     assert_eq!(
-        empty_text(true, true, Some(Unlisted::NotOpened)),
+        empty_text(true, true, Some(Unlisted::CantBeUsed)),
         (Text::ChooseMedium, None)
     );
     assert_eq!(empty_text(true, false, None), (Text::PlugIn, None));
-    assert_eq!(
-        empty_text(true, false, Some(Unlisted::NotOpened)),
-        (Text::StickNotOpened, Some(Text::StickNotOpenedAdvice))
-    );
     assert_eq!(
         empty_text(true, false, Some(Unlisted::CantBeUsed)),
         (Text::StickCantBeUsed, Some(Text::StickCantBeUsedAdvice))
@@ -390,32 +378,6 @@ fn the_empty_page_says_what_to_do() {
 fn a_listed_medium_is_not_listed_again_as_a_stick_that_cant_be_used() {
     assert_eq!(unprepared(&stick_snapshot(true)), []);
     assert_eq!(unprepared(&Snapshot::default()), []);
-}
-
-#[test]
-fn a_stick_that_isnt_opened_is_listed_by_its_name() {
-    let sticks = unprepared(&stick_snapshot(false));
-
-    assert_eq!(sticks.len(), 1);
-    assert_eq!(sticks[0].label(en()), "BACKUP-A");
-    let row = unprepared_row(&sticks[0], en());
-    assert_eq!(row.label, "BACKUP-A");
-    assert_eq!(row.tooltip, "The stick isn't opened");
-    assert!(!row.babawus);
-    assert!(!row.checking);
-    let details = unprepared_details(&sticks[0], en(), false);
-    assert_eq!(details.label, "BACKUP-A");
-    assert_eq!(details.mark, Some(Mark::Unusable));
-    assert_eq!(details.status, "The stick isn't opened");
-    assert_eq!(
-        details.about,
-        "Kingston DataTraveler 3.0 · 15.5 GB · BACKUP-A (exFAT), not mounted"
-    );
-    assert_eq!(
-        details.explanation.as_deref(),
-        Some("Press “Open”, or open it in the file manager. #1")
-    );
-    assert_eq!(details.start_backup, None);
 }
 
 #[test]
@@ -441,20 +403,6 @@ fn a_stick_without_a_file_system_is_listed_by_its_size() {
 }
 
 #[test]
-fn a_stick_that_isnt_opened_offers_open_always_and_prepare_under_advanced() {
-    let sticks = unprepared(&stick_snapshot(false));
-
-    assert_eq!(
-        actions(&unprepared_details(&sticks[0], en(), false)),
-        [Action::Open]
-    );
-    assert_eq!(
-        actions(&unprepared_details(&sticks[0], en(), true)),
-        [Action::Open, Action::Prepare]
-    );
-}
-
-#[test]
 fn a_stick_without_a_file_system_only_offers_prepare_and_only_under_advanced() {
     let mut snapshot = stick_snapshot(false);
     snapshot.volumes.clear();
@@ -465,22 +413,6 @@ fn a_stick_without_a_file_system_only_offers_prepare_and_only_under_advanced() {
         actions(&unprepared_details(&sticks[0], en(), true)),
         [Action::Prepare]
     );
-}
-
-#[test]
-fn a_stick_that_has_been_opened_is_selected_as_its_medium() {
-    let closed = stick_snapshot(false);
-    let stick = unprepared(&closed).remove(0);
-    let opened = stick_snapshot(true);
-    let media: Vec<_> = opened
-        .media()
-        .into_iter()
-        .map(|medium| (medium, None))
-        .collect();
-
-    let selected = selected_row(&media, &[], Some(&stick.drive.object_path));
-
-    assert_eq!(selected, Some(media[0].0.volume.object_path.clone()));
 }
 
 #[test]
@@ -510,7 +442,7 @@ fn prepare_is_only_offered_for_a_medium_whose_drive_may_be_formatted() {
 
 #[test]
 fn a_stick_that_cant_be_used_stays_selected_and_is_selected_when_alone() {
-    let sticks = unprepared(&stick_snapshot(false));
+    let sticks = unprepared(&blank_snapshot());
     let drive = sticks[0].drive.object_path.clone();
     let media = [(medium("sdc", "BACKUP-B"), None)];
 
@@ -526,7 +458,7 @@ fn a_stick_that_cant_be_used_stays_selected_and_is_selected_when_alone() {
 
 #[test]
 fn a_medium_is_selected_as_before_beside_a_stick_that_cant_be_used() {
-    let sticks = unprepared(&stick_snapshot(false));
+    let sticks = unprepared(&blank_snapshot());
     let media = [(medium("sdc", "BACKUP-B"), Some(ready(None)))];
     let path = media[0].0.volume.object_path.clone();
 

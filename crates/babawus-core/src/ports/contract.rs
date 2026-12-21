@@ -14,11 +14,10 @@ use super::{Changed, Clock, Identity, Locations, Locks, Randomness, Sticks, Take
 use crate::format::Refusal;
 use crate::identity::computer_id;
 use crate::ports::{EjectError, FormatError};
-use crate::versions::Format;
 
 mod files;
 
-pub use files::{files, files_ignoring_case, files_with_modes};
+pub use files::{files, files_ignoring_case};
 
 /// How long a change may take to be noticed.
 const NOTICE: Duration = Duration::from_secs(10);
@@ -184,9 +183,7 @@ pub fn sticks<T>(sticks: &dyn Sticks, change: impl FnOnce() -> T) -> T {
         sticks,
         &[
             ("a_drive_that_is_not_there_is_not_formatted", |sticks| {
-                let error = sticks
-                    .format(NO_DRIVE, Format::ExFat, "BACKUP-A")
-                    .unwrap_err();
+                let error = sticks.format(NO_DRIVE, "BACKUP-A").unwrap_err();
                 assert!(
                     matches!(error, FormatError::Refused(Refusal::Gone)),
                     "{error:?}"
@@ -194,17 +191,11 @@ pub fn sticks<T>(sticks: &dyn Sticks, change: impl FnOnce() -> T) -> T {
                 assert!(error.nothing_erased());
             }),
             ("an_invalid_label_is_refused_first", |sticks| {
-                let error = sticks
-                    .format(NO_DRIVE, Format::ExFat, "TOO-LONG-LABEL")
-                    .unwrap_err();
+                let error = sticks.format(NO_DRIVE, "TOO-LONG-LABEL").unwrap_err();
                 assert!(matches!(error, FormatError::InvalidLabel), "{error:?}");
             }),
             ("a_drive_that_is_not_there_is_not_ejected", |sticks| {
                 assert_eq!(sticks.eject(NO_DRIVE), Err(EjectError::Gone));
-            }),
-            ("a_drive_that_is_not_there_is_not_opened", |sticks| {
-                let error = sticks.open(NO_DRIVE).unwrap_err();
-                assert_eq!(error.kind(), crate::error::Kind::Gone, "{error:?}");
             }),
         ],
     );

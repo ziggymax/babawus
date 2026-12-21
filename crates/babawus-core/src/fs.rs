@@ -1,8 +1,9 @@
 //! The small file system interface that all logic runs against.
 //!
 //! This is the Files port. The platform layer has the real thing, `RealFs`. [`fake::FakeFs`]
-//! keeps everything in memory and can inject faults. `tests/fs_contract.rs` runs the same tests against both, and on real exFAT and Ext4,
-//! so that the fake can't drift away from how real file systems behave.
+//! keeps everything in memory and can inject faults. `tests/fs_contract.rs` runs the same tests
+//! against both, and on real exFAT, so that the fake can't drift away from how real file systems
+//! behave.
 
 use std::ffi::OsString;
 use std::path::Path;
@@ -26,7 +27,6 @@ pub struct Metadata {
     pub kind: FileKind,
     pub len: u64,
     pub modified: SystemTime,
-    pub mode: u32,
     /// Identifies the file system that holds the file, to tell when a folder is on another one.
     pub device: u64,
 }
@@ -52,9 +52,6 @@ pub trait FileSystem: Send + Sync {
     fn rename(&self, from: &Path, to: &Path) -> Result<()>;
 
     fn remove_file(&self, path: &Path) -> Result<()>;
-
-    /// Sets the mode exactly, whatever the umask. Only for Ext4: exFAT stores no permissions.
-    fn set_mode(&self, path: &Path, mode: u32) -> Result<()>;
 
     /// The bytes an ordinary user can still write to the file system that holds `path`.
     fn free_space(&self, path: &Path) -> Result<u64>;

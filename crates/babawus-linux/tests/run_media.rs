@@ -1,4 +1,4 @@
-//! Whole backups on real exFAT and Ext4.
+//! Whole backups on real exFAT.
 //!
 //! These use sudo and loop devices, so a plain `cargo test` ignores them. See `loop_media.rs`.
 
@@ -18,9 +18,9 @@ use babawus_core::log::{new_run_id, read_runs};
 use babawus_core::medium::{LOCK_FILE, TEMP_FOLDER};
 use babawus_core::run::{Backup, Ended, Message, Outcome, Progress};
 use babawus_core::verdict::Reason;
-use babawus_core::versions::{Format, version_folder};
+use babawus_core::versions::version_folder;
 use babawus_linux::{RealFs, System};
-use support::{LoopMedium, MediumFormat};
+use support::LoopMedium;
 
 const MIB: u64 = 1024 * 1024;
 const ID: &str = "0123456789abcdef0123456789abcdef";
@@ -45,26 +45,20 @@ impl Drop for Home {
 struct Test {
     medium: LoopMedium,
     home: Home,
-    format: Format,
 }
 
 impl Test {
-    fn new(format: Format) -> Self {
-        let medium_format = match format {
-            Format::ExFat => MediumFormat::ExFat,
-            Format::Ext4 => MediumFormat::Ext4,
-        };
-        let medium = LoopMedium::new(medium_format, 32 * MIB);
+    fn new() -> Self {
+        let medium = LoopMedium::new(32 * MIB);
         fs::create_dir(medium.path().join(".babawus")).unwrap();
         let mut config = Config::new();
         config.add_computer(ID, "pc", "mint", &[]).unwrap();
         config.add_account(ID, "usera").unwrap();
         config.computers[0].accounts[0].selected = vec!["Documents".to_owned()];
-        save(&RealFs, &System, medium.path(), format, &config).unwrap();
+        save(&RealFs, &System, medium.path(), &config).unwrap();
         Self {
             medium,
             home: Home::new(),
-            format,
         }
     }
 
@@ -80,7 +74,6 @@ impl Test {
         Backup {
             medium: Arc::new(RealFs),
             root: self.root().to_owned(),
-            format: self.format,
             system: Arc::new(RealFs),
             this: ThisProcess::read(&System, ID).unwrap(),
             username: "usera".to_owned(),
@@ -108,8 +101,10 @@ impl Test {
     }
 }
 
-fn runs_change_and_catch_up(format: Format) {
-    let test = Test::new(format);
+#[test]
+#[ignore = "uses sudo and a loop device"]
+fn runs_change_and_catch_up_on_exfat() {
+    let test = Test::new();
     test.write("Documents/a.txt", b"first");
     test.write("Documents/b.txt", &vec![7; 5 * MIB as usize]);
 
@@ -154,8 +149,10 @@ fn runs_change_and_catch_up(format: Format) {
     assert!(runs.iter().all(|run| run.counts_as_backup()));
 }
 
-fn a_worker_thread_runs_a_backup(format: Format) {
-    let test = Test::new(format);
+#[test]
+#[ignore = "uses sudo and a loop device"]
+fn a_worker_thread_runs_a_backup_on_exfat() {
+    let test = Test::new();
     test.write("Documents/a.txt", b"first");
 
     let running = test.backup().start();
@@ -170,8 +167,10 @@ fn a_worker_thread_runs_a_backup(format: Format) {
     assert!(test.copy_path("Documents/a.txt").exists());
 }
 
-fn a_new_hostname_is_saved(format: Format) {
-    let test = Test::new(format);
+#[test]
+#[ignore = "uses sudo and a loop device"]
+fn a_new_hostname_is_saved_on_exfat() {
+    let test = Test::new();
     test.write("Documents/a.txt", b"first");
     let mut backup = test.backup();
     backup.hostname = "new-name".to_owned();
@@ -183,40 +182,4 @@ fn a_new_hostname_is_saved(format: Format) {
         panic!("the configuration is not in order");
     };
     assert_eq!(config.computer(ID).unwrap().hostname, "new-name");
-}
-
-#[test]
-#[ignore = "uses sudo and a loop device"]
-fn a_new_hostname_is_saved_on_exfat() {
-    a_new_hostname_is_saved(Format::ExFat);
-}
-
-#[test]
-#[ignore = "uses sudo and a loop device"]
-fn a_new_hostname_is_saved_on_ext4() {
-    a_new_hostname_is_saved(Format::Ext4);
-}
-
-#[test]
-#[ignore = "uses sudo and a loop device"]
-fn runs_change_and_catch_up_on_exfat() {
-    runs_change_and_catch_up(Format::ExFat);
-}
-
-#[test]
-#[ignore = "uses sudo and a loop device"]
-fn runs_change_and_catch_up_on_ext4() {
-    runs_change_and_catch_up(Format::Ext4);
-}
-
-#[test]
-#[ignore = "uses sudo and a loop device"]
-fn a_worker_thread_runs_a_backup_on_exfat() {
-    a_worker_thread_runs_a_backup(Format::ExFat);
-}
-
-#[test]
-#[ignore = "uses sudo and a loop device"]
-fn a_worker_thread_runs_a_backup_on_ext4() {
-    a_worker_thread_runs_a_backup(Format::Ext4);
 }

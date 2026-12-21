@@ -11,7 +11,8 @@
 //!
 //! Real media lie between these two. The fake does not model them losing only some changes.
 //!
-//! Names behave as on Ext4, or with [`FakeFs::exfat`], as on exFAT, which ignores case.
+//! Names are case-sensitive, as on the computer's own disk, or with [`FakeFs::exfat`] they
+//! behave as on exFAT, which ignores case.
 
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
@@ -25,29 +26,21 @@ use crate::error::{Error, Kind, Result};
 use crate::names::fold;
 
 const DEFAULT_DEVICE: u64 = 1;
-const DEFAULT_FILE_MODE: u32 = 0o644;
-const DEFAULT_DIR_MODE: u32 = 0o755;
 
 #[derive(Clone, Debug)]
 struct Node {
     kind: FileKind,
     data: Vec<u8>,
     modified: SystemTime,
-    mode: u32,
     device: u64,
 }
 
 impl Node {
     fn new(kind: FileKind) -> Self {
-        let mode = match kind {
-            FileKind::Dir => DEFAULT_DIR_MODE,
-            _ => DEFAULT_FILE_MODE,
-        };
         Self {
             kind,
             data: Vec::new(),
             modified: SystemTime::now(),
-            mode,
             device: DEFAULT_DEVICE,
         }
     }
@@ -349,7 +342,6 @@ impl FileSystem for FakeFs {
             kind: node.kind,
             len: node.data.len() as u64,
             modified: node.modified,
-            mode: node.mode,
             device: node.device,
         })
     }
@@ -461,21 +453,6 @@ impl FileSystem for FakeFs {
             return Err(failed("is a directory"));
         }
         state.live.names.remove(path);
-        Ok(())
-    }
-
-    fn set_mode(&self, path: &Path, mode: u32) -> Result<()> {
-        let mut state = self.state();
-        let path = &state.resolve(path);
-        state.change(path)?;
-        state.node(path)?;
-        let id = state.live.names[path];
-        state
-            .live
-            .nodes
-            .get_mut(&id)
-            .expect("names point to nodes")
-            .mode = mode;
         Ok(())
     }
 

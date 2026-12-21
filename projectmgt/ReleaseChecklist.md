@@ -25,7 +25,7 @@ Everything below is what `vms/checklist.py` does and shows.
 
 ## What differs per distribution
 
-The script puts this VM's value in place of each `{{key}}` in the steps. It also reads "Opens Ext4" itself: after plugging in an Ext4 stick, it waits for the stick to be opened only where the desktop does that by itself.
+The script puts this VM's value in place of each `{{key}}` in the steps.
 
 | | Linux Mint 22.3 | Ubuntu 26.04 |
 | --- | --- | --- |
@@ -38,7 +38,6 @@ The script puts this VM's value in place of each `{{key}}` in the steps. It also
 | Update | open the file manager, go to Downloads and double-click `babawus_<newer version>-1_amd64.deb`: Captain opens. Press "Install Package" | in the terminal, run `$ cd ~/Downloads && sudo apt install ./babawus_<newer version>-1_amd64.deb` (App Center only shows "Installed" for a package that is installed already) |
 | Find | open the menu in the lower left, and type "Backup" | press the Super key (the one with the Windows logo), and type "Backup" |
 | Switch | open the menu in the lower left, press its "Log out" button, then "Switch User" | open the system menu in the top right, press the power button, then "Switch User…" |
-| Opens Ext4 | yes | no |
 | Mounted | /media/tester | /run/media/tester |
 | Editor | xed | gnome-text-editor |
 | Uninstall | `$ sudo apt remove babawus` | `$ sudo apt remove babawus` |
@@ -116,15 +115,14 @@ Start: `tester` logged in; Babawus closed; no stick in; a terminal open.
 - [ ] Choose Menu → Advanced. → "Turn on the advanced functions?" asks first, with "Cancel" and "Continue".
 - [ ] Press Esc. → Advanced stays off: no marker in the title bar.
 - [ ] Choose Menu → Advanced again, and press "Continue". → The title bar shows an orange "Advanced" marker, and "Prepare…" and, for a Babawus medium, "Change setup…" appear after the everyday buttons. At the start size of 700 wide they wrap onto a second line, and each line is centred.
-- [ ] With stick A selected, press "Prepare…". → "Prepare a stick" names stick A in a highlighted frame at the top, with its maker, size and what is on it; there is no list of drives to choose from. "BACKUP-A" is filled in, beside "Name for the stick:" (keep this name: later steps call stick A "BACKUP-A", and stick B "BACKUP-B"), and exFAT is chosen. The warning names the stick and what will be erased. "Erase and format" is greyed out. Nothing on the page needs scrolling.
+- [ ] With stick A selected, press "Prepare…". → "Prepare a stick" names stick A in a highlighted frame at the top, with its maker, size and what is on it; there is no list of drives to choose from. "BACKUP-A" is filled in, beside "Name for the stick:" (keep this name: later steps call stick A "BACKUP-A", and stick B "BACKUP-B"). There is no choice of file system. The warning names the stick and what will be erased. "Erase and format" is greyed out. Nothing on the page needs scrolling.
 - [ ] Type a name with a space in it. → "Use 1 to 11 letters, digits and dashes, with no spaces." shows, and the button stays greyed out.
 - [ ] Put the name back to exactly `BACKUP-A`. → The message goes away.
 - [ ] Tick "I understand that everything on this stick will be erased". → "Erase and format" turns red, and can be pressed.
 - [ ] Press "Erase and format". → "Formatting BACKUP-A…", with no way back, and the window can't be closed. After a few seconds: "BACKUP-A is ready", with a green tick.
 - [ ] Press "Back". → The start screen, with stick A selected, showing "Not set up for you" and an amber "!", and a greyed-out green "Start backup" below stick A's row, whose tooltip says why.
 - [ ] Stick B has been plugged in for you: the one with a grey stick and no name, below BACKUP-A. Select it, and press "Prepare…". → "BACKUP-B" is filled in as its name, since BACKUP-A is taken. <!-- vm: plug B -->
-- [ ] Keep the name, and choose Ext4. → "Ext4 asks for your password while formatting." shows below Ext4.
-- [ ] Tick "I understand…", and press "Erase and format". → It asks for your password, takes longer (about a minute for 16 GB), then "BACKUP-B is ready".
+- [ ] Keep the name, tick "I understand…", and press "Erase and format". → After a few seconds, "BACKUP-B is ready".
 - [ ] Press "Back". → The start screen, with BACKUP-A and BACKUP-B listed.
 - [ ] One Babawus per computer: with Babawus open, switch to the account `standard` without logging out: {{Switch}}, choose `standard`, and type its password (`w standard`). → `standard`'s desktop.
 - [ ] Start Babawus there ({{Find}}, and click "Backup"). → No second window, but a message with Babawus's logo: "Babawus is already open for <your user name> on this computer." and "Ask them to close it, or switch to their account. #4", with an OK button.
@@ -133,11 +131,10 @@ Start: `tester` logged in; Babawus closed; no stick in; a terminal open.
 - [ ] Switch back to `tester` the same way: {{Switch}}, choose `tester`, and type its password (`w`). → `tester`'s desktop, with Babawus open as you left it.
 - [ ] Without administrator rights: the script has ended every desktop session, `tester`'s and `standard`'s, which closed Babawus too, and logged the desktop in as `standard`, with both sticks still in. Start Babawus. → Both sticks show "Open for another account", with an amber "!", a grey stick, and only their Eject buttons: no "Start backup", and no buttons in the details. <!-- vm: login standard -->
 - [ ] Turn Advanced on: Menu → Advanced, and "Continue". → Still no "Start backup", and no buttons in the details.
-- [ ] Both sticks have been pulled out and plugged back in for you. → Stick A shows "Not set up for you", and so does stick B on Mint. On Ubuntu, which never opens an Ext4 stick by itself, stick B shows "The stick isn't opened", with "Press “Open”, or open it in the file manager. #1" and an "Open" button. <!-- vm: plug A; plug B -->
-- [ ] **Ubuntu only:** select stick B, and press "Open". → Stick B is listed as BACKUP-B, selected, with "Not set up for you".
-- [ ] Select stick A, and press "Prepare…". → Ext4 is greyed out, with "Only an administrator can choose Ext4, …" below it, and "I understand that everything on this stick will be erased" shows without scrolling, with both sticks in.
-- [ ] Keep exFAT and the name `BACKUP-A`, tick "I understand…", and press "Erase and format". → No password is asked for, and "BACKUP-A is ready".
-- [ ] Press "Back", and select stick B, which `tester` formatted with Ext4. → "Not set up for you", with "Change setup…".
+- [ ] Both sticks have been pulled out and plugged back in for you. → Both sticks show "Not set up for you". <!-- vm: plug A; plug B -->
+- [ ] Select stick A, and press "Prepare…". → "I understand that everything on this stick will be erased" shows without scrolling, with both sticks in.
+- [ ] Keep the name `BACKUP-A`, tick "I understand…", and press "Erase and format". → No password is asked for, and "BACKUP-A is ready".
+- [ ] Press "Back", and select stick B, which `tester` formatted. → "Not set up for you", with "Change setup…".
 - [ ] With stick B selected, press "Change setup…", and "Add this computer and your account". → Your backup profile shows as set up.
 - [ ] Press "Choose what to back up…", tick `StandardTest`, which holds `note.txt`, and press "Done". → The setup again, with `StandardTest` chosen.
 - [ ] Press "Save". → "Stick setup saved." The start screen shows stick B as "Ready", "No backup yet".
@@ -150,7 +147,7 @@ Start: `tester` logged in; Babawus closed; no stick in; a terminal open.
 
 ## Setting up
 
-Start: `tester` logged in; Babawus running, Advanced off; stick A (BACKUP-A, exFAT, no setup for `tester`) and stick B (BACKUP-B, Ext4, set up for `standard`) in.
+Start: `tester` logged in; Babawus running, Advanced off; stick A (BACKUP-A, exFAT, no setup for `tester`) and stick B (BACKUP-B, exFAT, set up for `standard`) in.
 
 - [ ] Turn Advanced on, select stick A, and press "Change setup…". → "Setup of this stick", with "This computer (…) isn't set up on this stick yet."
 - [ ] Press "Add this computer and your account". → Your backup profile shows as set up, the entry is listed with "(this computer)" and "(you)", with "Older versions to keep: 10" and "Remind after days without a backup: 7", and "Save" can be pressed.
@@ -196,14 +193,11 @@ Start: `tester` logged in; Babawus running, Advanced on; stick A (BACKUP-A, set 
 - [ ] Start Babawus again. → Advanced is off.
 - [ ] Select stick A, and press "What's backed up". → `BabawusTest`, then under "Left out:" the left-out folders, `BabawusTest/Letters/anna.txt`, and the name patterns.
 - [ ] Press "Back". Look for the left-out files on the stick: `$ find {{Mounted}}/BACKUP-A/backup -name anna.txt -o -name notes.tmp`. → No output: neither is on the stick.
-- [ ] Turn Advanced on, select stick A, and press "Change setup…". → No "Allow names Windows can't read" anywhere, as stick A is exFAT.
-- [ ] Press "Back", select stick B, and press "Change setup…". → Below the stick's details, "Allow names Windows can't read", not ticked, with "Only for an Ext4 stick that is used on Linux alone. …" below it.
-- [ ] Tick "Allow names Windows can't read", and press "Add “tester”": this computer is on stick B already, from `standard`. → Your backup profile shows as set up.
-- [ ] Press "Choose what to back up…", and tick `BabawusTest`. → The totals, with no line about names below them, as this stick can store them.
+- [ ] Turn Advanced on, select stick B, press "Change setup…", and press "Add “tester”": this computer is on stick B already, from `standard`. → Your backup profile shows as set up.
+- [ ] Press "Choose what to back up…", and tick `BabawusTest`. → The totals, and below them "2 files and folders have names this stick can't store", as on stick A.
 - [ ] Press "Done". → The setup again, with "tester (you) · 1 file or folder chosen".
 - [ ] Press "Save". → "Stick setup saved." The start screen shows stick B as "Ready", "No backup yet".
-- [ ] Press "Start backup", and wait for the verdict. → No list of names first, as stick B can store them. "Some files were skipped", with only `secret.txt`, "Couldn't be read: 1 file #19": `meeting: notes.txt` and `aux.txt` are backed up there.
-- [ ] Run `$ cat {{Mounted}}/BACKUP-B/.babawus/babawus_config`. → `allow_any_names = true` under `[medium]`.
+- [ ] Press "Start backup", "Back up the rest", and wait for the verdict. → "Some files were skipped", for the same three files as on stick A.
 - [ ] Press "Back". → The start screen, with stick B selected.
 
 ## Restoring
@@ -216,9 +210,9 @@ Start: `tester` logged in; Babawus running, Advanced on; stick A and stick B in,
 - [ ] Choose "Put them in another folder:", which shows a new folder such as `Restored from BACKUP-B` with the date and time, and press "Restore". → "1 file restored (", its size and ")." and "Open folder". The ticks are cleared, the folders stay open, and another folder is suggested.
 - [ ] Press "Open folder". → The file manager shows the folder, with `BabawusTest/Letters/old/draft.txt` in it, with its old modification date.
 - [ ] Close the file manager, and delete the folder: `$ rm -r ~/"Restored from BACKUP-B"*`. → No output.
-- [ ] In the Restore window, tick `meeting: notes.txt`, choose "Put them back in the folders they came from", and press "Restore". → "One of the files is already there", with "Replace them", "Keep both", "Skip them" and "Cancel".
-- [ ] Press "Keep both". → "1 file restored (", its size and ")." `BabawusTest` now also has `meeting: notes (` with a date and time `).txt`.
-- [ ] Delete that copy: `$ rm ~/BabawusTest/meeting:\ notes\ \(*`. → No output.
+- [ ] In the Restore window, tick `anna.txt` in `Letters`, choose "Put them back in the folders they came from", and press "Restore". → "One of the files is already there", with "Replace them", "Keep both", "Skip them" and "Cancel".
+- [ ] Press "Keep both". → "1 file restored (", its size and ")." `Letters` now also has `anna (` with a date and time `).txt`.
+- [ ] Delete that copy: `$ rm ~/BabawusTest/Letters/anna\ \(*`. → No output.
 - [ ] Empty the computer's file cache, or the 2 GB are read from it in a few seconds, too fast to press "Cancel": `$ sync; echo 3 | sudo tee /proc/sys/vm/drop_caches`. → It prints `3`.
 - [ ] Tick `big.bin`, choose "Put them in another folder:", press "Restore", and while it shows "Restoring… 0 of 1 files" and the bar, press "Cancel". → "The restore was stopped. Nothing was restored."
 - [ ] Look in the folder: `$ ls -A ~/"Restored from BACKUP-B"*`. → No `big.bin`, and no other file.
@@ -229,8 +223,7 @@ Start: `tester` logged in; Babawus running, Advanced on; stick A and stick B in,
 - [ ] In the main window, with stick B selected, press "Restore files…" again. → The whole window shows again, as the first time, not an empty frame.
 - [ ] While the Restore window is open, press stick B's Eject button in the main window. → The Restore window closes, and "You can pull out BACKUP-B now.", with OK.
 - [ ] Press OK. → Stick B has left the list.
-- [ ] Stick B has been pulled out and plugged back in for you. → It is listed again; on Ubuntu as "The stick isn't opened", with an "Open" button. <!-- vm: plug B -->
-- [ ] **Ubuntu only:** select stick B, and press "Open". → Stick B is listed as BACKUP-B, selected.
+- [ ] Stick B has been pulled out and plugged back in for you. → It is listed again, as BACKUP-B. <!-- vm: plug B -->
 
 ## Every screen in German and Danish
 
@@ -319,7 +312,7 @@ Start: `tester` logged in; Babawus running, showing the verdict of a backup to s
 - [ ] Press OK. → Stick A stays in the list. (A file manager window showing the stick doesn't keep it in use: it just closes when the stick is ejected.)
 - [ ] In the terminal, leave the stick: `$ cd ~`. Press stick A's Eject button again. → A pop-up: "You can pull out BACKUP-A now."
 - [ ] Press OK. → The start screen, without stick A.
-- [ ] Both sticks have been pulled out and plugged back in for you. Select stick A. → Both are listed, and stick A is selected, with "Start backup" below it. On Ubuntu, stick B shows as "The stick isn't opened"; it needn't be opened, as it is ejected next. <!-- vm: plug A; plug B -->
+- [ ] Both sticks have been pulled out and plugged back in for you. Select stick A. → Both are listed, and stick A is selected, with "Start backup" below it. <!-- vm: plug A; plug B -->
 - [ ] Press stick B's Eject button. → A pop-up: "You can pull out BACKUP-B now."
 - [ ] Press OK. → Stick B has left the list, and stick A is still selected, with "Start backup" below it.
 

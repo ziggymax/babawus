@@ -28,7 +28,6 @@ impl FileSystem for RealFs {
             kind,
             len: metadata.len(),
             modified: metadata.modified().map_err(domain)?,
-            mode: flush::mode(&metadata),
             device: flush::device(&metadata),
         })
     }
@@ -77,10 +76,6 @@ impl FileSystem for RealFs {
 
     fn remove_file(&self, path: &Path) -> Result<()> {
         fs::remove_file(path).map_err(domain)
-    }
-
-    fn set_mode(&self, path: &Path, mode: u32) -> Result<()> {
-        flush::set_mode(path, mode).map_err(domain)
     }
 
     fn free_space(&self, path: &Path) -> Result<u64> {

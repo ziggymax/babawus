@@ -1,6 +1,6 @@
 //! The Files port's contract, [`babawus_core::ports::contract::files`], on real file systems.
 //!
-//! A real folder is always tested. The tests on exFAT and Ext4 use sudo and loop devices, so a
+//! A real folder is always tested. The test on exFAT uses sudo and loop devices, so a
 //! plain `cargo test` ignores them. See `loop_media.rs`.
 
 #[allow(dead_code)]
@@ -10,9 +10,9 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
 use babawus_core::fs::{FileKind, FileSystem};
-use babawus_core::ports::contract::{files, files_ignoring_case, files_with_modes};
+use babawus_core::ports::contract::{files, files_ignoring_case};
 use babawus_linux::RealFs;
-use support::{LoopMedium, MediumFormat};
+use support::LoopMedium;
 
 /// A new folder below the test's temporary folder, removed when the test ends.
 struct TempDir(PathBuf);
@@ -37,7 +37,6 @@ fn real_folder() {
     let dir = TempDir::new("contract");
 
     files(&RealFs, &dir.0);
-    files_with_modes(&RealFs, &dir.0);
 }
 
 #[test]
@@ -52,17 +51,8 @@ fn real_symbolic_links_are_not_followed() {
 #[test]
 #[ignore = "needs sudo and loop devices"]
 fn exfat() {
-    let medium = LoopMedium::new(MediumFormat::ExFat, 32 * 1024 * 1024);
+    let medium = LoopMedium::new(32 * 1024 * 1024);
 
     files(&RealFs, medium.path());
     files_ignoring_case(&RealFs, medium.path());
-}
-
-#[test]
-#[ignore = "needs sudo and loop devices"]
-fn ext4() {
-    let medium = LoopMedium::new(MediumFormat::Ext4, 32 * 1024 * 1024);
-
-    files(&RealFs, medium.path());
-    files_with_modes(&RealFs, medium.path());
 }

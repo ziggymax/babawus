@@ -684,7 +684,7 @@ impl Medium {
     }
 
     fn save(&self, config: &Config) {
-        save(&self.fake, &UTC, &root(), Format::ExFat, config).unwrap();
+        save(&self.fake, &UTC, &root(), config).unwrap();
     }
 
     fn load(&self) -> Loaded {
@@ -706,16 +706,7 @@ impl Medium {
     }
 
     fn link(&self, config: &mut Config, old: &str, new: &str) -> Result<(), EntryError> {
-        link_account(
-            &self.fake,
-            &UTC,
-            &root(),
-            Format::ExFat,
-            config,
-            ID,
-            old,
-            new,
-        )
+        link_account(&self.fake, &UTC, &root(), config, ID, old, new)
     }
 }
 
@@ -762,7 +753,7 @@ fn an_invalid_configuration_is_never_saved() {
     let mut config = config();
     account_mut(&mut config).older_versions = 0;
 
-    let result = save(&medium.fake, &UTC, &root(), Format::ExFat, &config);
+    let result = save(&medium.fake, &UTC, &root(), &config);
 
     assert!(matches!(result, Err(EntryError::Invalid)));
     assert_eq!(medium.load(), Loaded::Missing);
@@ -786,7 +777,7 @@ fn pulling_the_medium_while_saving_never_damages_the_configuration() {
             medium.save(&old);
             medium.fake.pull_at_step(medium.fake.steps() + step);
 
-            assert!(save(&medium.fake, &UTC, &root(), Format::ExFat, &new).is_err());
+            assert!(save(&medium.fake, &UTC, &root(), &new).is_err());
 
             if lose_unflushed {
                 medium.fake.reinsert_losing_unflushed();
@@ -992,22 +983,7 @@ fn a_file_in_format_1_reads_as_having_no_excluded_files_and_is_written_in_the_ne
 }
 
 #[test]
-fn allowing_any_names_is_written_only_when_on() {
-    let mut config = config();
-    assert!(!text_of(&config).contains("[medium]"));
-
-    config.allow_any_names = true;
-    let written = text_of(&config);
-
-    assert!(
-        written.contains("\n[medium]\nallow_any_names = true\n"),
-        "{written}"
-    );
-    assert_eq!(parse_text(&written), Loaded::Ready(config));
-}
-
-#[test]
-fn the_medium_table_needs_format_3() {
+fn the_medium_table_of_ext4_sticks_makes_the_file_damaged() {
     let account = account_table("exclude_files = []\n");
     let with_medium = |format| {
         sealed(&format!(
@@ -1017,15 +993,8 @@ fn the_medium_table_needs_format_3() {
         ))
     };
 
-    assert!(matches!(parse_text(&with_medium(3)), Loaded::Ready(config) if config.allow_any_names));
-    assert_eq!(parse_text(&with_medium(2)), Loaded::Damaged(None));
-}
-
-#[test]
-fn an_unknown_setting_in_the_medium_table_makes_the_file_damaged() {
-    let text = sealed(&format!("{}\n[medium]\ncolour = \"red\"\n", header_table()));
-
-    assert_eq!(parse_text(&text), Loaded::Damaged(None));
+    assert!(matches!(parse_text(&with_medium(3)), Loaded::Damaged(_)));
+    assert!(matches!(parse_text(&with_medium(2)), Loaded::Damaged(_)));
 }
 
 #[test]

@@ -47,8 +47,6 @@ texts! {
     Logo,
     PlugIn,
     ChooseMedium,
-    StickNotOpened,
-    StickNotOpenedAdvice,
     StickCantBeUsed,
     StickCantBeUsedAdvice,
     AlreadyOpenDetail,
@@ -87,8 +85,6 @@ texts! {
     WhatsBackedUp,
     WhatsBackedUpTooltip,
     EjectTooltip,
-    Open,
-    OpenTooltip,
     Prepare,
     PrepareTooltip,
     ChangeSetup,
@@ -173,8 +169,6 @@ texts! {
     EjectBusy,
     EjectGone,
     EjectFailed,
-    Opening,
-    OpenFailed,
 
     HistoryHeading,
     HistoryEmpty,
@@ -217,13 +211,6 @@ texts! {
     FormatNotMounted,
     FormatLabel,
     FormatLabelRule,
-    FormatFileSystem,
-    FormatExFat,
-    FormatExFatDetail,
-    FormatExt4,
-    FormatExt4Detail,
-    FormatExt4AsksPassword,
-    FormatExt4NeedsAdministrator,
     FormatWarning,
     FormatUnderstood,
     FormatErase,
@@ -257,8 +244,6 @@ texts! {
     SetupRunCheckDays,
     SetupRunCheckDaysDetail,
     SetupOlderVersionsDetail,
-    SetupAllowAnyNames,
-    SetupAllowAnyNamesDetail,
     SetupHere,
     SetupNoComputerId,
     SetupComputerMissing,
@@ -425,10 +410,9 @@ texts! {
 impl Text {
     /// The number of a message that tells of a problem, which Babawus shows after it, as in
     /// "The stick is full. #14", so that it can be looked up in Help. The numbers never change
-    /// and are never reused (issues 151 and 153).
+    /// and are never reused (issues 151 and 153); 1, 40 and 65 are retired (I-207).
     pub fn number(self) -> Option<u16> {
         Some(match self {
-            Self::StickNotOpenedAdvice => 1,
             Self::StickCantBeUsedAdvice => 2,
             Self::NoUdisks => 3,
             Self::AlreadyOpenDetail => 4,
@@ -467,7 +451,6 @@ impl Text {
             Self::CoverageNothing => 37,
             Self::CoverageUnreadable => 38,
             Self::FormatNoDrives => 39,
-            Self::FormatExt4NeedsAdministrator => 40,
             Self::FormatGone => 41,
             Self::FormatNotAllowed => 42,
             Self::FormatNotPrepared => 43,
@@ -492,7 +475,6 @@ impl Text {
             Self::RestoreCantRead => 62,
             Self::ReminderSwitchFailed => 63,
             Self::SkipNameReserved => 64,
-            Self::OpenFailed => 65,
             _ => return None,
         })
     }
@@ -511,7 +493,6 @@ impl Text {
     /// numbered text alone; for a few, a headline shown above it (issue 158).
     pub fn message(number: u16) -> Vec<Self> {
         match number {
-            1 => vec![Self::StickNotOpened, Self::StickNotOpenedAdvice],
             2 => vec![Self::StickCantBeUsed, Self::StickCantBeUsedAdvice],
             4 => vec![Self::AlreadyOpen, Self::AlreadyOpenDetail],
             _ => Self::ALL
@@ -646,11 +627,19 @@ mod tests {
     use crate::language::testing::{english, german};
 
     #[test]
-    fn the_numbers_run_from_1_to_65_with_none_twice() {
+    fn the_numbers_run_from_1_to_65_with_none_twice_and_none_retired() {
         let mut numbers: Vec<u16> = Text::ALL.iter().filter_map(|text| text.number()).collect();
         numbers.sort_unstable();
+        // 1, 40 and 65 were for sticks that weren't opened and for Ext4, which went in 2.0.0
+        // (I-207). A number is never used again.
+        let retired = [1, 40, 65];
 
-        assert_eq!(numbers, (1..=65).collect::<Vec<_>>());
+        assert_eq!(
+            numbers,
+            (1..=65)
+                .filter(|number| !retired.contains(number))
+                .collect::<Vec<_>>()
+        );
     }
 
     #[test]

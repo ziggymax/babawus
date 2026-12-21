@@ -34,7 +34,7 @@ fn medium_with(config: Option<&Config>) -> FakeFs {
     let files = FakeFs::exfat();
     files.add_dir_on_device(root().join(".babawus"), 1);
     if let Some(config) = config {
-        save(&files, &UTC, &root(), Format::ExFat, config).unwrap();
+        save(&files, &UTC, &root(), config).unwrap();
     }
     files
 }
@@ -86,7 +86,6 @@ impl Setup {
         Medium {
             files: &self.files,
             root: Path::new(ROOT),
-            format: Format::ExFat,
         }
     }
 

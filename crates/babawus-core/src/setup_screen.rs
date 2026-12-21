@@ -16,7 +16,6 @@ use crate::log::{account_name, new_run_id};
 use crate::media::user_of;
 use crate::ports::{Clock, Locks, Randomness};
 use crate::text::Text;
-use crate::versions::Format;
 
 /// Who is changing the setup: this computer and the account running Babawus.
 pub struct Here<'a> {
@@ -36,7 +35,6 @@ pub struct Here<'a> {
 pub struct Medium<'a> {
     pub files: &'a dyn FileSystem,
     pub root: &'a Path,
-    pub format: Format,
 }
 
 /// What opening the editor found.
@@ -131,11 +129,6 @@ impl Editor {
         self.saved.as_ref() != Some(&self.config)
     }
 
-    /// Sets whether an Ext4 stick takes names Windows can't read.
-    pub fn set_allow_any_names(&mut self, allow: bool) {
-        self.config.allow_any_names = allow;
-    }
-
     /// Sets N for the account `username` on the computer `id` (issue 136).
     pub fn set_older_versions(&mut self, id: &str, username: &str, older_versions: u32) {
         if let Some(account) = self.config.account_mut(id, username) {
@@ -215,13 +208,7 @@ impl Editor {
         let mut config = self.config.clone();
         config.note_hostname(&here.this.computer_id, here.hostname);
         let _lock = self.lock(medium, here)?;
-        config::save(
-            medium.files,
-            here.clock,
-            medium.root,
-            medium.format,
-            &config,
-        )?;
+        config::save(medium.files, here.clock, medium.root, &config)?;
         self.config = config.clone();
         self.saved = Some(config);
         self.damaged = false;
@@ -244,7 +231,6 @@ impl Editor {
             medium.files,
             here.clock,
             medium.root,
-            medium.format,
             &mut config,
             &here.this.computer_id,
             old_username,
@@ -269,7 +255,6 @@ impl Editor {
         let lock = MediumLock::take(
             medium.files,
             medium.root,
-            medium.format,
             here.locks,
             here.this,
             &new_run_id(here.randomness),

@@ -23,7 +23,6 @@ use crate::restore_screen::{
 };
 use crate::text::Text;
 use crate::time::local_clock;
-use crate::versions::Format;
 use crate::work::{Job, Polled};
 
 use super::{App, Effect, Question};
@@ -172,7 +171,6 @@ pub(super) struct RestoreModel {
     label: String,
     /// The profile's folder on the stick.
     root: PathBuf,
-    format: Format,
     home: PathBuf,
     choice: Choice,
     /// The file whose versions are shown, and its versions.
@@ -194,13 +192,12 @@ pub(super) struct RestoreModel {
 }
 
 impl RestoreModel {
-    fn new(ports: Arc<Ports>, label: String, root: PathBuf, format: Format) -> Self {
+    fn new(ports: Arc<Ports>, label: String, root: PathBuf) -> Self {
         let mut model = Self {
             home: ports.locations.home_folder(),
             ports,
             label,
             root,
-            format,
             choice: Choice::default(),
             selected: None,
             counting: None,
@@ -224,7 +221,6 @@ impl RestoreModel {
         Backup {
             medium: &*self.ports.files,
             root: self.root.clone(),
-            format: self.format,
             system: &*self.ports.files,
             home: self.home.clone(),
         }
@@ -366,12 +362,11 @@ impl RestoreModel {
         let cancel = Arc::new(AtomicBool::new(false));
         let choice = self.choice.clone();
         let ports = Arc::clone(&self.ports);
-        let (root, format, home) = (self.root.clone(), self.format, self.home.clone());
+        let (root, home) = (self.root.clone(), self.home.clone());
         let job = Job::with_cancel(Arc::clone(&cancel), move |cancel| {
             Backup {
                 medium: &*ports.files,
                 root,
-                format,
                 system: &*ports.files,
                 home,
             }
@@ -388,7 +383,6 @@ impl RestoreModel {
         let running = Restoring {
             medium: Arc::clone(&self.ports.files),
             root: self.root.clone(),
-            format: self.format,
             system: Arc::clone(&self.ports.files),
             home: self.home.clone(),
             clock: Arc::clone(&self.ports.clock),
@@ -431,12 +425,11 @@ impl RestoreModel {
         self.totals = None;
         let choice = self.choice.clone();
         let ports = Arc::clone(&self.ports);
-        let (root, format, home) = (self.root.clone(), self.format, self.home.clone());
+        let (root, home) = (self.root.clone(), self.home.clone());
         self.counting = Some(Job::start(move |cancel| {
             Backup {
                 medium: &*ports.files,
                 root,
-                format,
                 system: &*ports.files,
                 home,
             }
@@ -747,15 +740,9 @@ impl RestoreModel {
 impl App {
     /// Opens the Restore window of the medium named `name` in the folder `root`, or brings it to
     /// the front.
-    pub(super) fn open_restore_window(
-        &mut self,
-        name: String,
-        label: String,
-        root: PathBuf,
-        format: Format,
-    ) {
+    pub(super) fn open_restore_window(&mut self, name: String, label: String, root: PathBuf) {
         if !self.restores.contains_key(&name) {
-            let mut model = RestoreModel::new(Arc::clone(&self.ports), label, root, format);
+            let mut model = RestoreModel::new(Arc::clone(&self.ports), label, root);
             model.suggest_folder(self.language);
             self.restores.insert(name.clone(), model);
         }

@@ -21,7 +21,7 @@
   <description>
     <p>Babawus backs up your important files to a USB stick, with one button.</p>
     <p>It copies only what has changed, keeps older versions of each file, and says in plain words whether the backup worked. One stick can hold the backups of several computers and accounts.</p>
-    <p>Preparing a stick and choosing what is backed up are advanced functions, under Advanced in the menu. Sticks are formatted as exFAT, which also works on Windows and Mac, or Ext4.</p>
+    <p>Preparing a stick and choosing what is backed up are advanced functions, under Advanced in the menu. Sticks are formatted as exFAT, which also works on Windows and Mac.</p>
   </description>
 
   <launchable type="desktop-id">io.github.ziggymax.Babawus.desktop</launchable>

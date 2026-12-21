@@ -15,11 +15,10 @@ use babawus_core::identity::this_computer_id;
 use babawus_core::lock::ThisProcess;
 use babawus_core::media::{Drive, Medium, Snapshot, Status, Viewer, Volume};
 use babawus_core::ports::Sticks;
-use babawus_core::versions::Format;
 use babawus_linux::RealSticks;
 use babawus_linux::{RealFs, System};
 use gio::glib;
-use support::{LoopMedium, MediumFormat};
+use support::LoopMedium;
 
 const MIB: u64 = 1024 * 1024;
 const WAIT: Duration = Duration::from_secs(20);
@@ -64,9 +63,9 @@ fn reported(udisks: &RealSticks, root: &Path) -> String {
     }
 }
 
-fn reports_the_file_system(format: MediumFormat, name: &str) {
+fn reports_the_file_system(name: &str) {
     with_udisks(|udisks| {
-        let medium = LoopMedium::new(format, 32 * MIB);
+        let medium = LoopMedium::new(32 * MIB);
 
         // udisks2 reads the mount table on its own schedule, and can list the mount before it
         // has probed the label and file system, so wait for those too.
@@ -100,13 +99,7 @@ fn reports_the_file_system(format: MediumFormat, name: &str) {
 #[test]
 #[ignore = "needs sudo, loop devices and udisks2"]
 fn exfat_is_reported() {
-    reports_the_file_system(MediumFormat::ExFat, "exfat");
-}
-
-#[test]
-#[ignore = "needs sudo, loop devices and udisks2"]
-fn ext4_is_reported() {
-    reports_the_file_system(MediumFormat::Ext4, "ext4");
+    reports_the_file_system("exfat");
 }
 
 /// The connection's thread spawns tasks that may only be dropped on that thread, so dropping
@@ -139,7 +132,7 @@ fn changes_are_reported() {
     with_udisks(|udisks| {
         let changes = udisks.changes();
 
-        let medium = LoopMedium::new(MediumFormat::ExFat, 32 * MIB);
+        let medium = LoopMedium::new(32 * MIB);
         let mut notices = 0;
         wait_until(|| {
             notices += changes.try_iter().count();
@@ -159,65 +152,53 @@ fn changes_are_reported() {
 #[test]
 #[ignore = "needs sudo, loop devices and udisks2"]
 fn a_real_babawus_medium_is_ready() {
-    for (format, real_format) in [
-        (MediumFormat::ExFat, Format::ExFat),
-        (MediumFormat::Ext4, Format::Ext4),
-    ] {
-        with_udisks(|udisks| {
-            let loop_medium = LoopMedium::new(format, 32 * MIB);
-            let root = loop_medium.path();
-            let computer_id = this_computer_id(&System).unwrap().expect("a computer ID");
-            let this = ThisProcess::read(&System, &computer_id).unwrap();
-            let username = glib::user_name().to_string_lossy().into_owned();
+    with_udisks(|udisks| {
+        let loop_medium = LoopMedium::new(32 * MIB);
+        let root = loop_medium.path();
+        let computer_id = this_computer_id(&System).unwrap().expect("a computer ID");
+        let this = ThisProcess::read(&System, &computer_id).unwrap();
+        let username = glib::user_name().to_string_lossy().into_owned();
 
-            std::fs::create_dir(root.join(".babawus")).unwrap();
-            let mut config = Config::new();
-            config
-                .add_computer(&computer_id, "pc", "mint", &[])
-                .unwrap();
-            config.add_account(&computer_id, &username).unwrap();
-            save(&RealFs, &System, root, real_format, &config).unwrap();
+        std::fs::create_dir(root.join(".babawus")).unwrap();
+        let mut config = Config::new();
+        config
+            .add_computer(&computer_id, "pc", "mint", &[])
+            .unwrap();
+        config.add_account(&computer_id, &username).unwrap();
+        save(&RealFs, &System, root, &config).unwrap();
 
-            // The status depends on the file system, which udisks2 can report after the mount.
-            let mut snapshot = Snapshot::default();
-            wait_for(
-                || {
-                    snapshot = udisks.snapshot();
-                    volume_at(&snapshot, root).is_some_and(|volume| !volume.file_system.is_empty())
-                },
-                || reported(udisks, root),
-            );
-            let medium = Medium {
-                drive: Drive::default(),
-                volume: volume_at(&snapshot, root).unwrap().clone(),
-                root: root.to_owned(),
-            };
-            let viewer = Viewer {
-                system: &RealFs,
-                locks: &System,
-                this: &this,
-                username: &username,
-            };
+        // The status depends on the file system, which udisks2 can report after the mount.
+        let mut snapshot = Snapshot::default();
+        wait_for(
+            || {
+                snapshot = udisks.snapshot();
+                volume_at(&snapshot, root).is_some_and(|volume| !volume.file_system.is_empty())
+            },
+            || reported(udisks, root),
+        );
+        let medium = Medium {
+            drive: Drive::default(),
+            volume: volume_at(&snapshot, root).unwrap().clone(),
+            root: root.to_owned(),
+        };
+        let viewer = Viewer {
+            system: &RealFs,
+            locks: &System,
+            this: &this,
+            username: &username,
+        };
 
-            assert_eq!(
-                viewer.status(&RealFs, &medium),
-                Status::Ready { last_backup: None },
-                "{format:?}"
-            );
+        assert_eq!(
+            viewer.status(&RealFs, &medium),
+            Status::Ready { last_backup: None }
+        );
 
-            loop_medium.remount_read_only();
-            wait_until(|| {
-                volume_at(&udisks.snapshot(), root).is_some_and(|volume| volume.read_only)
-            });
-            let medium = Medium {
-                volume: volume_at(&udisks.snapshot(), root).unwrap().clone(),
-                ..medium
-            };
-            assert_eq!(
-                viewer.status(&RealFs, &medium),
-                Status::WriteProtected,
-                "{format:?}"
-            );
-        });
-    }
+        loop_medium.remount_read_only();
+        wait_until(|| volume_at(&udisks.snapshot(), root).is_some_and(|volume| volume.read_only));
+        let medium = Medium {
+            volume: volume_at(&udisks.snapshot(), root).unwrap().clone(),
+            ..medium
+        };
+        assert_eq!(viewer.status(&RealFs, &medium), Status::WriteProtected);
+    });
 }

@@ -1,8 +1,8 @@
-//! Ejecting and opening through udisks2, on loop devices that the tests create themselves.
+//! Ejecting through udisks2, on loop devices that the tests create themselves.
 //!
-//! A loop device has no drive, so it can't be powered off or opened as a drive: these tests
-//! check unmounting with [`RealSticks::unmount_all`] and mounting with
-//! [`RealSticks::mount_all`], and powering off and opening a stick are tested by hand.
+//! A loop device has no drive, so it can't be powered off: these tests check unmounting with
+//! [`RealSticks::unmount_all`], and mount again with [`RealSticks::mount_all`]. Powering off a
+//! stick is tested by hand.
 
 #[allow(dead_code)]
 mod support;
@@ -14,7 +14,6 @@ use std::time::{Duration, Instant};
 use babawus_core::format::{Table, Target};
 use babawus_core::media::{Drive, Snapshot};
 use babawus_core::ports::{EjectError, Sticks};
-use babawus_core::versions::Format;
 use babawus_linux::RealSticks;
 use support::BlankLoop;
 
@@ -43,7 +42,7 @@ fn mounted_medium(udisks: &RealSticks, label: &str) -> (BlankLoop, String) {
         partitions: Vec::new(),
     };
     udisks
-        .format_target(&target, Format::ExFat, label)
+        .format_target(&target, label)
         .expect("formatting works");
     // So that unmounting doesn't detach the loop device before the test is done with it.
     blank.keep_attached();

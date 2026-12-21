@@ -18,13 +18,11 @@ use crate::copy::{FileCopier, Pruned, Visit, stop_for};
 use crate::fs::FileSystem;
 use crate::lock::{Holder, LockError, MediumLock, ThisProcess};
 use crate::log::{PRUNE_FAILED, RunLog, Runner, Stats, account_name, new_run_id};
-use crate::names::NameRules;
 use crate::ports::{Clock, Locks, Randomness};
 use crate::reminder::{self, Noted};
 use crate::scan::{Destination, Entry, Scan, Selection, Skipped, account_folder, scan};
 use crate::time::{log_timestamp, parse_log_timestamp, version_timestamp};
 use crate::verdict::{Reason, Verdict, worst};
-use crate::versions::Format;
 
 /// How often a run that waits for an answer checks that the medium is still there.
 const STILL_THERE: Duration = Duration::from_secs(1);
@@ -103,7 +101,6 @@ pub struct Backup {
     pub medium: Arc<dyn FileSystem>,
     /// The root folder of the medium.
     pub root: PathBuf,
-    pub format: Format,
     /// The computer's own file system, with the source files.
     pub system: Arc<dyn FileSystem>,
     /// If this computer has no computer ID, `computer_id` is empty, and it counts as not added.
@@ -129,7 +126,6 @@ struct Plan {
     /// N for this account (issue 136).
     older_versions: u32,
     run_check_days: u32,
-    names: NameRules,
 }
 
 impl Backup {
@@ -146,7 +142,6 @@ impl Backup {
             selection: account.selection(&self.home),
             older_versions: account.older_versions,
             run_check_days: account.run_check_days,
-            names: NameRules::of(self.format, config.allow_any_names),
         };
         (account_name(&self.username, &computer.folder), Some(plan))
     }
@@ -183,7 +178,6 @@ impl Backup {
         let lock = MediumLock::take(
             medium,
             &self.root,
-            self.format,
             &*self.locks,
             &self.this,
             &run_id,
@@ -201,7 +195,6 @@ impl Backup {
             &*self.system,
             medium,
             self.root.clone(),
-            self.format,
             // An account that hasn't been added stops before anything is copied or pruned.
             plan.as_ref()
                 .map_or(DEFAULT_OLDER_VERSIONS, |plan| plan.older_versions) as usize,
@@ -214,7 +207,6 @@ impl Backup {
         let log = RunLog::start(
             medium,
             &self.root,
-            self.format,
             run_id,
             &Runner {
                 account: &account,
@@ -231,7 +223,7 @@ impl Backup {
         // The hostname is for display only, so this must not change the verdict. If the medium
         // has a problem, the next step finds out, and the next run tries again.
         if config.note_hostname(&self.this.computer_id, &self.hostname) {
-            let _ = save(medium, &*self.clock, &self.root, self.format, &config);
+            let _ = save(medium, &*self.clock, &self.root, &config);
         }
 
         let mut pass = Pass {
@@ -370,8 +362,6 @@ impl Pass<'_> {
             medium: Some(&*backup.medium),
             root: backup.root.clone(),
             account: plan.folder.clone(),
-            format: backup.format,
-            names: plan.names,
         };
         let Some(found) = scan(&*backup.system, &plan.selection, &destination, self.cancel) else {
             return Some(Reason::Cancelled);

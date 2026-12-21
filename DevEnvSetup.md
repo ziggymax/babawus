@@ -45,7 +45,7 @@ The host is a computer that matters, so it has no passwordless `sudo` and no pol
 Ubuntu's desktop install already has most of what is needed. Install what is missing:
 
 ```bash
-sudo apt-get install -y build-essential pkg-config libgtk-4-dev exfatprogs e2fsprogs acl udisks2 podman git gh
+sudo apt-get install -y build-essential pkg-config libgtk-4-dev exfatprogs udisks2 podman git gh
 ```
 
 ### 2. Sign in to GitHub (You)
@@ -144,7 +144,7 @@ An image keeps what the guest wrote to it, so the same image gives the same stic
 
 **Checking a guest.** `vms/driver.py check <name>` reports, item by item, what the guest has and lacks of what a test VM needs, and for each gap the step of "Making a guest by hand" below, or the command, that mends it. It changes nothing in the guest, and ends with exit code 1 if anything is lacking. It checks: a `clean` snapshot, taken of the running guest; the stick images `<name>-a.img` and `<name>-b.img` in the images folder, stick A and B for testing by hand; the 1280×800 screen; the host's forward of the SSH port; SSH with the host's key as every account in `vms/accounts.toml`; that the accounts are exactly those, each an administrator or not as the file says; `sudo` without a password for `tester`, and none for `standard`; `tester` logged in automatically, and on the screen; the desktop's defaults that `vms/setup.py` sets, as each account sees them; a US keyboard, for the system and for each account; and that Babawus isn't installed. It looks at the guest as it runs now, so to check what `clean` holds, revert to it first. It doesn't look at what is on the stick images, the package lists or `clean-previous`.
 
-**Accounts.** `vms/accounts.toml` lists the accounts every guest has, with their test passwords, and `vms/setup.py` makes a guest have exactly those. Commands go over SSH as `tester` unless `--as standard` is given to `run`, `launch` or `copy`, and no password is needed for either. `vms/driver.py login <name> standard` logs the desktop in as `standard`: it changes the display manager's automatic login (GDM's `custom.conf`, LightDM's `lightdm.conf`) and restarts it, so the session on the screen ends without asking and nothing is typed at a login screen; `login <name> tester` goes back. Where a guest asks for a password, such as for Ext4 or `standard`'s `sudo`, `vms/driver.py password <name> <account>` types it from the file. Claude never runs that one, nor types a password itself; the user does, or a script the user starts.
+**Accounts.** `vms/accounts.toml` lists the accounts every guest has, with their test passwords, and `vms/setup.py` makes a guest have exactly those. Commands go over SSH as `tester` unless `--as standard` is given to `run`, `launch` or `copy`, and no password is needed for either. `vms/driver.py login <name> standard` logs the desktop in as `standard`: it changes the display manager's automatic login (GDM's `custom.conf`, LightDM's `lightdm.conf`) and restarts it, so the session on the screen ends without asking and nothing is typed at a login screen; `login <name> tester` goes back. Where a guest asks for a password, such as for `standard`'s `sudo`, `vms/driver.py password <name> <account>` types it from the file. Claude never runs that one, nor types a password itself; the user does, or a script the user starts.
 
 **Real sticks.** For hardware steps, such as speed or pulling out a stick during a backup, a real stick is passed through from the host. `vms/driver.py sticks` lists the USB sticks on the host by serial number, `vms/driver.py pass <name> <serial>` hands that stick's USB device to the guest, and `vms/driver.py unpass <name>` gives it back. While the guest has it, the host doesn't see it. Only one real stick, and one guest, at a time. It needs the udev rule below, since QEMU runs as the user and must open the stick's USB device.
 
@@ -414,9 +414,7 @@ Most of these were found on the Linux Mint VM in VirtualBox that was the test ma
 
 ### File systems
 
-- **Ext4 ACLs:** `/etc/mke2fs.conf` sets `default_mntopts = acl,user_xattr`, and a new file system reports `acl` as a default mount option. A format through udisks2 on a real stick confirmed this, so the `tune2fs -o acl` step and its `pkexec` fallback aren't needed on Mint 22.
-- **Ownership comes first:** `setfacl` on the root folder of a new Ext4 file system fails with `Operation not permitted` while root owns it, and works after a change of owner. This matches the order in Requirements.md, where `take-ownership` comes first.
-- **Full media:** tiny images really do fill up, and writes fail with `StorageFull` on both exFAT and Ext4.
+- **Full media:** tiny images really do fill up, and writes fail with `StorageFull` on exFAT.
 - **exFAT names:** a trailing dot is silently dropped, and a trailing space is kept. Only control characters below `0x20` are refused.
 - **exFAT case:** comparing names uses a table stored on the medium, not Unicode. Of 1,052 related pairs tested, 275 did not count as the same (for example `ı` and `I`), and 27 Greek pairs count as the same although simple upper-casing keeps them apart. `tests/exfat_case.rs` reads the table that `mkfs.exfat` writes, and checks all 65,536 characters.
 - **exFAT dates:** exFAT silently moves times before 1980 to 1980-01-01 00:00:00 UTC (315532800), and times after 2107 to 2107-12-31 23:59:59 UTC (4354819199). Only tests on real exFAT showed this.
@@ -425,21 +423,16 @@ Most of these were found on the Linux Mint VM in VirtualBox that was the test ma
 
 These results come from the Kingston stick, using the `Format` and `CreatePartition` D-Bus methods.
 
-- **`mkfs` options:** the `mkfs-args` option of `Format` passes arguments on to `mkfs.ext4`. With `-m 0` and the initialisation options, the file system had 0 reserved blocks, and all 116 block groups were marked `ITABLE_ZEROED`. Without them, it had 189,222 reserved blocks and no zeroed groups.
-- **Background initialisation:** no `ext4lazyinit` thread appeared in the controlled check, right after mounting or 20 seconds later. One thread was counted in an earlier, less controlled run, and that wasn't explained.
-- **Ownership:** `take-ownership` leaves the root folder owned by the user with mode `0700`. The user can then set `0777` and the default ACL without root.
-- **Format times:** Ext4 took 50–62 seconds with the options and 29 seconds without, and exFAT took 0.3 seconds.
-- **D-Bus timeout:** GIO's default call timeout is 25 seconds, which is shorter than every Ext4 format here, so Babawus sets a long timeout on the call.
-- **Partition types:** `0x83` for Ext4 and `0x07` for exFAT on the MBR were checked on the stick, and both GPT types on loop devices by the integration tests.
+- **Format times:** exFAT took 0.3 seconds. (Ext4, which Babawus 1.x could also format, took up to a minute.)
+- **D-Bus timeout:** GIO's default call timeout is 25 seconds, which formatting or unmounting a large stick can take longer than, so Babawus sets a long timeout on the call.
+- **Partition types:** `0x07` for exFAT on the MBR was checked on the stick, and the GPT type on loop devices by the integration tests.
 - **No automount after formatting:** Cinnamon didn't mount the stick after a format, so Babawus has to mount it itself.
-- **Finding block groups:** when counting groups in `dumpe2fs` output, match `^Group [0-9]`. A plain `^Group ` also matches the "Group descriptor size" line.
 
 ### Formatting in Babawus
 
 Babawus's own formatting, through udisks2, on the 16 GB Kingston stick:
 
-- **Times:** Ext4 took 57.7 seconds and exFAT 3.0 seconds, including unmounting, partitioning, mounting and creating the configuration.
-- **Ext4 result:** the root folder, `.babawus` and `backup` were owned by the user with mode `0777`, the default ACL was set, there were no reserved blocks, and every block group was initialised. No `ext4lazyinit` thread was running afterwards.
+- **Times:** exFAT took 3.0 seconds, including unmounting, partitioning, mounting and creating the configuration.
 - **The old file system came back:** when an old partition started where the new one did, the new one showed the old file system, and Cinnamon mounted it while udisks2 was wiping it. Babawus now wipes the old partitions first.
 - **Loop devices detach themselves:** when udisks2 mounts a loop device for the user who set it up, it sets the device to detach itself once unmounted. Reformatting one in a test then fails, because unmounting it removes the device. The test turns that off again with the `SetAutoclear` method.
 - **Setting up loop devices at once:** two `udisksctl loop-setup` calls at the same time can pick the same free device, and one fails with "Device or resource busy". The test helper sets them up one at a time.
@@ -450,18 +443,17 @@ Babawus's own formatting, through udisks2, on the 16 GB Kingston stick:
 
 Measured once on the 16 GB Kingston stick, copying through `.babawus/tmp/` and renaming, as Babawus does. Directories weren't synced, so a real run may be a little slower.
 
-| Test | Ext4 | exFAT |
-| --- | --- | --- |
-| 4 KiB files, `fsync` per file | 59 files/s | 67 files/s |
-| 4 KiB files, one sync at the end | 78 files/s | 228 files/s |
-| 64 KiB files, `fsync` per file | 31 files/s | 54 files/s |
-| 64 KiB files, one sync at the end | 38 files/s | 125 files/s |
-| One 512 MiB file | 16.6 MiB/s | 21.8 MiB/s |
+| Test | exFAT |
+| --- | --- |
+| 4 KiB files, `fsync` per file | 67 files/s |
+| 4 KiB files, one sync at the end | 228 files/s |
+| 64 KiB files, `fsync` per file | 54 files/s |
+| 64 KiB files, one sync at the end | 125 files/s |
+| One 512 MiB file | 21.8 MiB/s |
 
 Two further results show that writes mostly reach memory first, not the stick:
 
 - **Large files:** on exFAT, all 512 MiB were "written" in 0.6 seconds, and `fsync` then took 20.1 seconds.
-- **After `fsync`:** on Ext4, a final sync still took 8.6 seconds after 1000 files had each had their own `fsync`. On exFAT it took no time.
 
 Flushing in chunks costs nothing measurable. Copying 256 MiB to exFAT, twice for the smaller sizes:
 
@@ -500,7 +492,7 @@ Flushing in chunks costs nothing measurable. Copying 256 MiB to exFAT, twice for
 - **Guest Additions:** the Guest Additions packages aren't installed. The kernel's own `vboxguest` module is loaded, and nothing so far has needed more.
 - **Slow package mirror in CI:** Ubuntu's mirror once delivered at 24 kB/s, which took a run from one minute to nearly thirteen. CI now caches the downloaded packages and uses a short `apt` timeout. `apt-get update` still needs the mirror.
 - **Graphics warnings:** the app prints `libEGL warning: DRI3 error` on this VM, and its window still works. This is probably because the VM has no accelerated graphics, but that hasn't been confirmed.
-- **Polkit:** the VM has a rule, `/etc/polkit-1/rules.d/49-babawus-dev.rules`, that lets `steen` use every udisks2 action without a password, so that tests and Claude's sessions over SSH can format and unmount. That, not SSH, is why formatting the real stick never asked for a password here, Ext4 included. Without the rule, Mint asks the desktop user for nothing on exFAT, and asks for an administrator's password on Ext4 and for unmounting another account's stick. To see what an ordinary computer would ask, move the rule away for a moment, ask `pkcheck --action-id <action> --process <pid>` about a Babawus started from the desktop menu (one started over SSH belongs to the SSH session), and put the rule back. The rule:
+- **Polkit:** the VM has a rule, `/etc/polkit-1/rules.d/49-babawus-dev.rules`, that lets `steen` use every udisks2 action without a password, so that tests and Claude's sessions over SSH can format and unmount. That, not SSH, is why formatting the real stick never asked for a password here. Without the rule, Mint asks the desktop user for nothing when formatting, and asks for an administrator's password for unmounting another account's stick. To see what an ordinary computer would ask, move the rule away for a moment, ask `pkcheck --action-id <action> --process <pid>` about a Babawus started from the desktop menu (one started over SSH belongs to the SSH session), and put the rule back. The rule:
 
   ```js
   // Development VM only: let the dev account use udisks2 from SSH sessions.

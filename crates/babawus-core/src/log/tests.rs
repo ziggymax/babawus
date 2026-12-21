@@ -85,28 +85,19 @@ impl Setup {
         read_runs(&self.medium, &root()).unwrap()
     }
 
-    fn with_run<T>(&self, format: Format, action: impl FnOnce(RunLog) -> error::Result<T>) -> T {
+    fn with_run<T>(&self, action: impl FnOnce(RunLog) -> error::Result<T>) -> T {
         let now = || self.clock.lock().unwrap().clone();
         let root = root();
-        let log = RunLog::start(
-            &self.medium,
-            &root,
-            format,
-            RUN.to_owned(),
-            &RUNNER,
-            &now,
-            None,
-        )
-        .unwrap();
+        let log = RunLog::start(&self.medium, &root, RUN.to_owned(), &RUNNER, &now, None).unwrap();
         action(log).unwrap()
     }
 
     fn start_only(&self) {
-        self.with_run(Format::ExFat, |_| Ok(()));
+        self.with_run(|_| Ok(()));
     }
 
     fn whole_run(&self) {
-        self.with_run(Format::ExFat, |log| log.end(Reason::None, Stats::default()));
+        self.with_run(|log| log.end(Reason::None, Stats::default()));
     }
 }
 
@@ -118,7 +109,7 @@ fn os_path(bytes: &[u8]) -> PathBuf {
 fn a_run_writes_the_entries_in_the_requirements() {
     let setup = Setup::new();
 
-    setup.with_run(Format::ExFat, |mut log| {
+    setup.with_run(|mut log| {
         log.error("UNREADABLE", Path::new("Documents/a.txt"), 1)?;
         log.error("CASE_CLASH", Path::new("Bilder"), 12)?;
         let stats = Stats {
@@ -150,7 +141,7 @@ fn a_run_writes_the_entries_in_the_requirements() {
 fn what_is_written_reads_back() {
     let setup = Setup::new();
 
-    setup.with_run(Format::ExFat, |mut log| {
+    setup.with_run(|mut log| {
         log.error("UNREADABLE", Path::new("a.txt"), 1)?;
         log.error("CASE_CLASH", Path::new("Bilder"), 12)?;
         let stats = Stats {
@@ -202,32 +193,13 @@ fn the_start_entry_reaches_the_medium_at_once() {
 fn every_entry_reaches_the_medium_at_once() {
     let setup = Setup::new();
 
-    setup.with_run(Format::ExFat, |mut log| {
+    setup.with_run(|mut log| {
         log.error("UNREADABLE", Path::new("a"), 1)?;
         assert!(setup.medium.content_is_flushed(log_path()));
         log.end(Reason::None, Stats::default())
     });
 
     assert!(setup.medium.content_is_flushed(log_path()));
-}
-
-#[test]
-fn on_ext4_everyone_can_read_and_write_a_new_log() {
-    let setup = Setup::new();
-
-    setup.with_run(Format::Ext4, |_| Ok(()));
-
-    assert_eq!(setup.medium.metadata(&log_path()).unwrap().mode, FILE_MODE);
-}
-
-#[test]
-fn an_existing_log_keeps_its_mode() {
-    let setup = Setup::with_log(&run_lines(1, ACCOUNT, "ALL_GOOD", "NONE"));
-    let mode = setup.medium.metadata(&log_path()).unwrap().mode;
-
-    setup.with_run(Format::Ext4, |_| Ok(()));
-
-    assert_eq!(setup.medium.metadata(&log_path()).unwrap().mode, mode);
 }
 
 #[test]
@@ -239,7 +211,7 @@ fn a_medium_with_no_log_has_no_runs() {
 fn the_first_100_errors_are_logged_and_the_rest_only_counted() {
     let setup = Setup::new();
 
-    setup.with_run(Format::ExFat, |mut log| {
+    setup.with_run(|mut log| {
         for number in 0..105 {
             log.error("UNREADABLE", Path::new(&format!("file-{number}")), 1)?;
         }
@@ -266,7 +238,7 @@ fn the_first_100_errors_are_logged_and_the_rest_only_counted() {
 fn exactly_100_errors_need_no_note_about_further_errors() {
     let setup = Setup::new();
 
-    setup.with_run(Format::ExFat, |mut log| {
+    setup.with_run(|mut log| {
         for _ in 0..100 {
             log.error("UNREADABLE", Path::new("file"), 1)?;
         }
@@ -331,9 +303,7 @@ fn any_file_name_gets_through_the_log() {
     let setup = Setup::new();
     let name = b"Docs/a\tb\nc=d\\e\xff.txt";
 
-    setup.with_run(Format::ExFat, |mut log| {
-        log.error("UNREADABLE", &os_path(name), 1)
-    });
+    setup.with_run(|mut log| log.error("UNREADABLE", &os_path(name), 1));
 
     assert!(str::from_utf8(&setup.contents()).is_ok());
     assert_eq!(setup.text().lines().count(), 2);
@@ -523,7 +493,6 @@ fn a_run_with_a_live_lock_is_never_closed() {
     let log = RunLog::start(
         &setup.medium,
         &root,
-        Format::ExFat,
         RUN.to_owned(),
         &RUNNER,
         &now,
@@ -814,15 +783,7 @@ fn pulling_the_medium_at_any_step_of_a_run_never_loses_earlier_runs() {
     let run = |setup: &Setup| -> error::Result<()> {
         let now = || LATER.to_owned();
         let root = root();
-        let mut log = RunLog::start(
-            &setup.medium,
-            &root,
-            Format::Ext4,
-            RUN.to_owned(),
-            &RUNNER,
-            &now,
-            None,
-        )?;
+        let mut log = RunLog::start(&setup.medium, &root, RUN.to_owned(), &RUNNER, &now, None)?;
         log.error("UNREADABLE", Path::new("a"), 1)?;
         log.end(Reason::None, Stats::default()).map(drop)
     };
@@ -865,15 +826,7 @@ fn an_error_while_writing_is_reported() {
         .medium
         .fail_path(log_path(), error::Kind::NoPermission);
 
-    let result = RunLog::start(
-        &setup.medium,
-        &root,
-        Format::ExFat,
-        RUN.to_owned(),
-        &RUNNER,
-        &now,
-        None,
-    );
+    let result = RunLog::start(&setup.medium, &root, RUN.to_owned(), &RUNNER, &now, None);
 
     assert!(result.is_err());
 }
@@ -888,25 +841,17 @@ fn renaming_an_account_changes_only_its_start_entries() {
     );
     let setup = Setup::with_log(&log);
 
-    rename_account(
-        &setup.medium,
-        &root(),
-        Format::Ext4,
-        "usera@mint",
-        "anna@mint",
-    )
-    .unwrap();
+    rename_account(&setup.medium, &root(), "usera@mint", "anna@mint").unwrap();
 
     let expected = log.replacen("usera@mint\t", "anna@mint\t", 1);
     assert_eq!(setup.text(), expected);
-    assert_eq!(setup.medium.metadata(&log_path()).unwrap().mode, FILE_MODE);
 }
 
 #[test]
 fn renaming_keeps_the_accounts_last_backup() {
     let setup = Setup::with_log(&run_lines(1, ACCOUNT, "ALL_GOOD", "NONE"));
 
-    rename_account(&setup.medium, &root(), Format::ExFat, ACCOUNT, "anna@mint").unwrap();
+    rename_account(&setup.medium, &root(), ACCOUNT, "anna@mint").unwrap();
 
     assert!(last_backup(&setup.runs(), "anna@mint").is_some());
     assert!(last_backup(&setup.runs(), ACCOUNT).is_none());
@@ -920,7 +865,7 @@ fn renaming_keeps_lines_it_does_not_understand() {
     );
     let setup = Setup::with_log(&log);
 
-    rename_account(&setup.medium, &root(), Format::ExFat, ACCOUNT, "anna@mint").unwrap();
+    rename_account(&setup.medium, &root(), ACCOUNT, "anna@mint").unwrap();
 
     let text = setup.text();
     assert!(text.starts_with("garbage account=usera@mint\n"));
@@ -934,7 +879,7 @@ fn renaming_keeps_lines_that_are_not_utf8() {
     log.extend_from_slice(run_lines(1, ACCOUNT, "ALL_GOOD", "NONE").as_bytes());
     let setup = Setup::with_log_bytes(&log);
 
-    rename_account(&setup.medium, &root(), Format::ExFat, ACCOUNT, "anna@mint").unwrap();
+    rename_account(&setup.medium, &root(), ACCOUNT, "anna@mint").unwrap();
 
     assert!(setup.contents().starts_with(b"\xff\xfe\n"));
     assert!(last_backup(&setup.runs(), "anna@mint").is_some());
@@ -947,7 +892,7 @@ fn a_path_that_looks_like_an_account_is_not_renamed() {
     let setup = Setup::with_log(&log);
     let steps = setup.medium.steps();
 
-    rename_account(&setup.medium, &root(), Format::ExFat, ACCOUNT, "anna@mint").unwrap();
+    rename_account(&setup.medium, &root(), ACCOUNT, "anna@mint").unwrap();
 
     assert_eq!(setup.text(), log);
     assert_eq!(setup.medium.steps(), steps, "nothing to write");
@@ -957,7 +902,7 @@ fn a_path_that_looks_like_an_account_is_not_renamed() {
 fn renaming_on_a_medium_with_no_log_does_nothing() {
     let setup = Setup::new();
 
-    rename_account(&setup.medium, &root(), Format::ExFat, ACCOUNT, "anna@mint").unwrap();
+    rename_account(&setup.medium, &root(), ACCOUNT, "anna@mint").unwrap();
 
     assert!(setup.medium.metadata(&log_path()).is_err());
 }
@@ -978,7 +923,7 @@ fn every_skip_code_is_a_valid_error_code() {
     use crate::copy::Skip;
 
     let setup = Setup::new();
-    setup.with_run(Format::ExFat, |mut log| {
+    setup.with_run(|mut log| {
         log.error(Skip::VersionNameTooLong.code(), Path::new("a"), 1)?;
         log.error(PRUNE_FAILED, Path::new("b"), 1)
     });

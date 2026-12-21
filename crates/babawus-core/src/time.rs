@@ -293,14 +293,14 @@ mod tests {
     fn pruning_understands_version_timestamps() {
         use std::ffi::{OsStr, OsString};
 
-        use crate::versions::{Format, older_version, versions_to_remove};
+        use crate::versions::{older_version, versions_to_remove};
 
         let name = OsStr::new("report.pdf");
         let older = older_version(name, &version_timestamp(at(1_792_888_200)), 1);
         let newer = older_version(name, &version_timestamp(at(1_792_891_800)), 1);
         let entries: Vec<OsString> = vec![newer, older.clone()];
 
-        assert_eq!(versions_to_remove(&entries, name, 1, Format::Ext4), [older]);
+        assert_eq!(versions_to_remove(&entries, name, 1), [older]);
     }
 
     #[test]

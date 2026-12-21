@@ -9,7 +9,6 @@ use std::sync::mpsc::Receiver;
 use super::unsupported;
 use babawus_core::media::Snapshot;
 use babawus_core::ports::{Changed, EjectError, Ejected, FormatError, Sticks};
-use babawus_core::versions::Format;
 
 pub struct RealSticks {
     never: Infallible,
@@ -30,20 +29,11 @@ impl Sticks for RealSticks {
         match self.never {}
     }
 
-    fn format(
-        &self,
-        _drive_id: &str,
-        _format: Format,
-        _label: &str,
-    ) -> Result<PathBuf, FormatError> {
+    fn format(&self, _drive_id: &str, _label: &str) -> Result<PathBuf, FormatError> {
         match self.never {}
     }
 
     fn eject(&self, _drive_id: &str) -> Result<Ejected, EjectError> {
-        match self.never {}
-    }
-
-    fn open(&self, _drive_id: &str) -> error::Result<()> {
         match self.never {}
     }
 }

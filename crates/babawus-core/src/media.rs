@@ -12,7 +12,6 @@ use crate::fs::FileSystem;
 use crate::lock::{ThisProcess, live_holder};
 use crate::log::{LastBackup, account_name, last_backup, read_runs};
 use crate::ports::Locks;
-use crate::versions::Format;
 
 /// The `ConnectionBus` of a USB drive.
 const USB: &str = "usb";
@@ -60,13 +59,9 @@ pub struct Volume {
 }
 
 impl Volume {
-    /// The file system as a format Babawus can use.
-    pub fn format(&self) -> Option<Format> {
-        match self.file_system.as_str() {
-            "exfat" => Some(Format::ExFat),
-            "ext4" => Some(Format::Ext4),
-            _ => None,
-        }
+    /// Whether the file system is exFAT, the only one Babawus uses.
+    pub fn is_exfat(&self) -> bool {
+        self.file_system == "exfat"
     }
 }
 
@@ -167,23 +162,6 @@ impl Snapshot {
             mounted,
         })
     }
-
-    /// The object paths of the file systems on the drive with the udisks2 drive ID `id` that
-    /// aren't mounted, which opening it mounts, or nothing if it has gone or isn't a USB medium
-    /// (I-205).
-    pub fn unopened(&self, id: &str) -> Option<Vec<String>> {
-        let drive = self
-            .drives
-            .iter()
-            .find(|drive| !id.is_empty() && drive.id == id && drive.is_usb_medium())?;
-        Some(
-            self.volumes
-                .iter()
-                .filter(|volume| volume.drive == drive.object_path && volume.mount_point.is_none())
-                .map(|volume| volume.object_path.clone())
-                .collect(),
-        )
-    }
 }
 
 /// What a medium in the list is ready for.
@@ -231,7 +209,7 @@ impl Viewer<'_> {
     /// Works out the status of `medium`, whose file system is reached through `files`. This only
     /// reads, so it is safe to do for every medium in the list, as often as needed.
     pub fn status(&self, files: &dyn FileSystem, medium: &Medium) -> Status {
-        if medium.volume.format().is_none() {
+        if !medium.volume.is_exfat() {
             return Status::NotBackupMedium;
         }
         let root = &medium.root;

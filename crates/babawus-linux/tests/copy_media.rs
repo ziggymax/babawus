@@ -1,4 +1,4 @@
-//! The safe copy and versioning on real exFAT and Ext4.
+//! The safe copy and versioning on real exFAT.
 //!
 //! These use sudo and loop devices, so a plain `cargo test` ignores them. See `loop_media.rs`.
 
@@ -13,9 +13,8 @@ use std::time::{Duration, SystemTime};
 
 use babawus_core::copy::{CHUNK_SIZE, FileCopier, Pruned, Stop, Visit};
 use babawus_core::fs::FileSystem;
-use babawus_core::versions::Format;
 use babawus_linux::RealFs;
-use support::{LoopMedium, MediumFormat};
+use support::LoopMedium;
 
 const MIB: u64 = 1024 * 1024;
 const TARGET: &str = "backup/mint/user/report.pdf";
@@ -30,7 +29,6 @@ const UNCHANGED: Visit = Visit::Unchanged(Pruned {
 
 struct Test {
     medium: LoopMedium,
-    format: Format,
     source_dir: PathBuf,
     clock: Mutex<String>,
     /// The number of older versions to keep.
@@ -38,18 +36,13 @@ struct Test {
 }
 
 impl Test {
-    fn new(format: Format) -> Self {
-        let medium_format = match format {
-            Format::ExFat => MediumFormat::ExFat,
-            Format::Ext4 => MediumFormat::Ext4,
-        };
-        let medium = LoopMedium::new(medium_format, 32 * MIB);
+    fn new() -> Self {
+        let medium = LoopMedium::new(32 * MIB);
         fs::create_dir(medium.path().join(".babawus")).unwrap();
         let source_dir = medium.path().with_file_name("source");
         fs::create_dir(&source_dir).unwrap();
         Self {
             medium,
-            format,
             source_dir,
             clock: Mutex::new("2026-11-03_175400".to_owned()),
             keep: 2,
@@ -70,15 +63,7 @@ impl Test {
         let now = || self.clock.lock().unwrap().clone();
         let cancel = AtomicBool::new(false);
         let root = self.medium.path().to_owned();
-        let mut copier = FileCopier::new(
-            &RealFs,
-            &RealFs,
-            root,
-            self.format,
-            self.keep,
-            &now,
-            &cancel,
-        );
+        let mut copier = FileCopier::new(&RealFs, &RealFs, root, self.keep, &now, &cancel);
         copier.empty_temp_folder()?;
         let visit = copier.visit(&self.source(), Path::new(TARGET), &mut |_| {})?;
         copier.flush_medium()?;
@@ -103,8 +88,10 @@ fn time(seconds: u64) -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_secs(seconds)
 }
 
-fn copies_and_keeps_versions(format: Format) {
-    let test = Test::new(format);
+#[test]
+#[ignore = "needs sudo and loop devices"]
+fn copies_and_keeps_versions() {
+    let test = Test::new();
 
     test.write_source(b"first", time(1_600_000_000));
     assert_eq!(test.visit(), Ok(COPIED));
@@ -122,8 +109,10 @@ fn copies_and_keeps_versions(format: Format) {
     assert_eq!(fs::read(version).unwrap(), b"first");
 }
 
-fn prunes_to_the_limit(format: Format) {
-    let test = Test::new(format);
+#[test]
+#[ignore = "needs sudo and loop devices"]
+fn prunes_to_the_limit() {
+    let test = Test::new();
     test.write_source(b"0", time(1_600_000_000));
     test.visit().unwrap();
 
@@ -142,8 +131,10 @@ fn prunes_to_the_limit(format: Format) {
     );
 }
 
-fn copies_a_file_of_several_chunks(format: Format) {
-    let test = Test::new(format);
+#[test]
+#[ignore = "needs sudo and loop devices"]
+fn copies_a_file_of_several_chunks() {
+    let test = Test::new();
     let data = vec![7; CHUNK_SIZE * 2 + 10];
     test.write_source(&data, time(1_600_000_000));
 
@@ -153,8 +144,10 @@ fn copies_a_file_of_several_chunks(format: Format) {
     assert_eq!(test.visit(), Ok(UNCHANGED));
 }
 
-fn stops_when_a_file_does_not_fit(format: Format) {
-    let test = Test::new(format);
+#[test]
+#[ignore = "needs sudo and loop devices"]
+fn stops_when_a_file_does_not_fit() {
+    let test = Test::new();
     test.write_source(&vec![7; 40 * MIB as usize], time(1_600_000_000));
 
     assert_eq!(test.visit(), Err(Stop::MediumFull));
@@ -162,9 +155,11 @@ fn stops_when_a_file_does_not_fit(format: Format) {
     assert!(!test.newest().exists());
 }
 
-fn a_lowered_limit_makes_room_on_a_full_medium(format: Format) {
+#[test]
+#[ignore = "needs sudo and loop devices"]
+fn a_lowered_limit_makes_room_on_a_full_medium() {
     // Issue 177: the versions beyond the limit go before the new copy is checked to fit.
-    let mut test = Test::new(format);
+    let mut test = Test::new();
     test.keep = 10;
     for version in 0..3_u64 {
         test.write_source(
@@ -191,8 +186,10 @@ fn a_lowered_limit_makes_room_on_a_full_medium(format: Format) {
     assert_eq!(test.versions(), ["report[2026-11-04_080000].pdf"]);
 }
 
-fn a_file_from_before_1980_is_not_copied_again(format: Format) {
-    let test = Test::new(format);
+#[test]
+#[ignore = "needs sudo and loop devices"]
+fn a_file_from_before_1980_is_not_copied_again() {
+    let test = Test::new();
     test.write_source(b"old file", time(1000));
 
     assert_eq!(test.visit(), Ok(COPIED));
@@ -200,61 +197,14 @@ fn a_file_from_before_1980_is_not_copied_again(format: Format) {
     assert_eq!(test.visit(), Ok(UNCHANGED));
 }
 
-fn a_file_from_the_far_future_is_not_copied_again(format: Format) {
-    let test = Test::new(format);
+#[test]
+#[ignore = "needs sudo and loop devices"]
+fn a_file_from_the_far_future_is_not_copied_again() {
+    let test = Test::new();
     // The year 2200.
     test.write_source(b"future file", time(7_258_118_400));
 
     assert_eq!(test.visit(), Ok(COPIED));
 
     assert_eq!(test.visit(), Ok(UNCHANGED));
-}
-
-macro_rules! on_both_file_systems {
-    ($($test:ident: $exfat:ident, $ext4:ident;)*) => {
-        $(
-            #[test]
-            #[ignore = "needs sudo and loop devices"]
-            fn $exfat() {
-                $test(Format::ExFat);
-            }
-
-            #[test]
-            #[ignore = "needs sudo and loop devices"]
-            fn $ext4() {
-                $test(Format::Ext4);
-            }
-        )*
-    };
-}
-
-on_both_file_systems! {
-    copies_and_keeps_versions: exfat_keeps_versions, ext4_keeps_versions;
-    prunes_to_the_limit: exfat_prunes, ext4_prunes;
-    copies_a_file_of_several_chunks: exfat_copies_chunks, ext4_copies_chunks;
-    stops_when_a_file_does_not_fit: exfat_stops_when_full, ext4_stops_when_full;
-    a_lowered_limit_makes_room_on_a_full_medium: exfat_lowered_limit_makes_room, ext4_lowered_limit_makes_room;
-    a_file_from_before_1980_is_not_copied_again: exfat_old_file, ext4_old_file;
-    a_file_from_the_far_future_is_not_copied_again: exfat_future_file, ext4_future_file;
-}
-
-#[test]
-#[ignore = "needs sudo and loop devices"]
-fn ext4_files_and_folders_are_open_to_everyone() {
-    let test = Test::new(Format::Ext4);
-    test.write_source(b"first", time(1_600_000_000));
-    test.visit().unwrap();
-    test.write_source(b"second", time(1_600_000_100));
-    test.visit().unwrap();
-
-    let folder = test.newest().with_file_name("report[]pdf");
-    assert_eq!(RealFs.metadata(&test.newest()).unwrap().mode, 0o666);
-    assert_eq!(RealFs.metadata(&folder).unwrap().mode, 0o777);
-    assert_eq!(
-        RealFs
-            .metadata(test.newest().parent().unwrap())
-            .unwrap()
-            .mode,
-        0o777
-    );
 }

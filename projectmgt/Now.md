@@ -15,10 +15,7 @@ In the order to do them. Ext4 and Fedora go one pull request at a time, each lea
 
 | ID | Task, and when it is done | State | Links |
 | --- | --- | --- | --- |
-| T-237 | Drop Ext4 from `babawus-core`: the choice of format, "Allow names Windows can't read", and owners and permissions where only Ext4 needed them; done when the core knows only exFAT and its tests pass | Pending | |
-| T-238 | Drop Ext4 from `babawus-linux` and `babawus-gtk`: formatting, mounting, the window's choices and the real-system tests; done when nothing outside the history names Ext4, and the smoke test passes on both guests | Pending | |
-| T-239 | Simplify what Ext4 forced on the rest, such as case-sensitive names, ownership and the configuration's fields; each simplification found in T-237 and T-238 gets a line here first | Pending | |
-| T-240 | Bring Requirements.md, the design document, Concept.md, README.md, UserGuide.md and the release test to exFAT only; done when none of them describes Ext4 | Pending | |
+| T-239 | Simplify what Ext4 forced on the rest, each simplification a line here first. Found in T-237: `Unlisted` has one kind left and can be a yes or no; `Unprepared` holds only a drive; `FakeFs::new` is case-sensitive while every medium is exFAT, so most medium tests could use the exFAT fake | Pending | |
 | T-241 | Version 2.0.0, then the smoke test and the release test on `mint-22.3` and `ubuntu-26.04`, on CI's packages for that commit; done when they pass, or each failure has a task | Pending | |
 | T-242 | Release 2.0.0: tag `v2.0.0` on the tested commit and a GitHub release with the same files, and notes the user has reviewed | Pending | |
 

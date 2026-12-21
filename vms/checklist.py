@@ -283,16 +283,14 @@ def sticks_seen():
 
 def wait_for_stick(slot):
     """Waits until the VM sees the stick just plugged in, and has opened it if it has a file
-    system the desktop opens by itself ("Opens Ext4" in the table), so that the next "Now:" line
-    shows it."""
-    opens_ext4 = TABLE["Opens Ext4"] == "yes"
+    system, so that the next "Now:" line shows it."""
     for _ in range(15):
         time.sleep(1)
         stick = sticks_seen()[0].get(slot)
         if stick is None:
             continue
         fstype = stick.get("fstype")
-        if not fstype or stick.get("mountpoint") or (fstype == "ext4" and not opens_ext4):
+        if not fstype or stick.get("mountpoint"):
             return
     if stick is None:
         raise Stop(f"the VM doesn't see stick {slot.upper()}")

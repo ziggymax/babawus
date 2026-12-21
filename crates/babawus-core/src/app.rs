@@ -24,7 +24,6 @@ use crate::settings::Settings;
 use crate::start_screen::Action;
 use crate::text::Text;
 use crate::time::{ClockTime, local_clock};
-use crate::versions::Format;
 
 mod backup;
 mod choose;
@@ -86,7 +85,6 @@ pub enum Intent {
     ShowInLog(String),
     /// The format view's label, as typed.
     FormatLabel(String),
-    FormatFileSystem(Format),
     /// "I understand that everything on it will be erased."
     FormatUnderstood(bool),
     /// "Erase and format".
@@ -371,7 +369,6 @@ impl App {
             Intent::Back => self.back(),
             Intent::ShowInLog(run_id) => self.show_in_log(run_id),
             Intent::FormatLabel(label) => self.set_format_label(label),
-            Intent::FormatFileSystem(format) => self.set_format_file_system(format),
             Intent::FormatUnderstood(understood) => self.set_format_understood(understood),
             Intent::Erase => self.start_format(),
             Intent::FormatAgain => self.format_again(),

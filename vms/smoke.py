@@ -47,7 +47,7 @@ INSTALL = {
     "deb": "sudo DEBIAN_FRONTEND=noninteractive "
            "apt-get install -y -qq -o DPkg::Lock::Timeout=600 {}",
 }
-TEST_TOOLS = "exfatprogs e2fsprogs acl udisks2 util-linux"
+TEST_TOOLS = "exfatprogs udisks2 util-linux"
 
 # Lets tester use udisks2 from SSH, outside the desktop session, as CI lets its runner.
 POLKIT_RULE = """polkit.addRule(function (action, subject) {

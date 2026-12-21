@@ -19,5 +19,5 @@ administrator = true
 [standard]
 name = "Standard"
 password = "fx23ltzeyifx"
-# Not an administrator: Babawus greys out Ext4 for this account, and it has no sudo.
+# Not an administrator, and it has no sudo.
 administrator = false

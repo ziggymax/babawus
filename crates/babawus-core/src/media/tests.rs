@@ -182,15 +182,14 @@ fn a_medium_that_is_not_mounted_can_still_be_powered_off() {
 }
 
 #[test]
-fn only_exfat_and_ext4_are_formats_babawus_uses() {
+fn only_exfat_is_a_file_system_babawus_uses() {
     let with = |file_system: &str| Volume {
         file_system: file_system.to_owned(),
         ..Volume::default()
     };
-    assert_eq!(with("exfat").format(), Some(Format::ExFat));
-    assert_eq!(with("ext4").format(), Some(Format::Ext4));
-    for other in ["vfat", "ntfs", "ext3", "btrfs", ""] {
-        assert_eq!(with(other).format(), None, "{other}");
+    assert!(with("exfat").is_exfat());
+    for other in ["ext4", "vfat", "ntfs", "ext3", "btrfs", ""] {
+        assert!(!with(other).is_exfat(), "{other}");
     }
 }
 
@@ -238,7 +237,7 @@ impl Setup {
     fn new() -> Self {
         let setup = Self::blank();
         setup.files.create_dir(&root().join(".babawus")).unwrap();
-        save(&setup.files, &UTC, &root(), Format::ExFat, &config()).unwrap();
+        save(&setup.files, &UTC, &root(), &config()).unwrap();
         setup
     }
 
@@ -292,7 +291,6 @@ impl Setup {
         let log = RunLog::start(
             &self.files,
             &root,
-            Format::ExFat,
             new_run_id(&RANDOMNESS),
             &Runner {
                 account,
@@ -465,14 +463,6 @@ fn other_file_systems_are_not_backup_media_and_are_not_read() {
         .fail_path(root().join(CONFIG_FILE), error::Kind::Failed);
 
     assert_eq!(setup.status(), Status::NotBackupMedium);
-}
-
-#[test]
-fn ext4_media_work_too() {
-    let mut setup = Setup::new();
-    setup.medium = medium("ext4");
-
-    assert_eq!(setup.status(), Status::Ready { last_backup: None });
 }
 
 #[test]

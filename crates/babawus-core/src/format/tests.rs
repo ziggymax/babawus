@@ -168,16 +168,11 @@ fn a_device_over_2_tib_gets_gpt() {
 }
 
 #[test]
-fn partition_types_match_the_file_system() {
-    assert_eq!(Table::Mbr.partition_type(Format::ExFat), "0x07");
-    assert_eq!(Table::Mbr.partition_type(Format::Ext4), "0x83");
+fn partition_types_are_for_exfat() {
+    assert_eq!(Table::Mbr.partition_type(), "0x07");
     assert_eq!(
-        Table::Gpt.partition_type(Format::ExFat),
+        Table::Gpt.partition_type(),
         "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7"
-    );
-    assert_eq!(
-        Table::Gpt.partition_type(Format::Ext4),
-        "0fc63daf-8483-4772-8e79-3d69d8477de4"
     );
 }
 
@@ -219,33 +214,16 @@ fn root() -> PathBuf {
 }
 
 fn new_medium() -> FakeFs {
-    let medium = FakeFs::new();
+    let medium = FakeFs::exfat();
     medium.add_dir_on_device(root(), 0);
-    medium.set_mode(&root(), 0o700).unwrap();
     medium
 }
 
 #[test]
-fn a_prepared_ext4_medium_is_open_to_everyone_and_has_a_new_configuration() {
+fn a_prepared_medium_has_the_folders_and_a_new_configuration() {
     let medium = new_medium();
 
-    prepare(&medium, &UTC, &root(), Format::Ext4).unwrap();
-
-    for path in [root(), root().join(".babawus"), root().join("backup")] {
-        assert_eq!(medium.metadata(&path).unwrap().mode, DIR_MODE, "{path:?}");
-    }
-    assert_eq!(
-        config::load(&medium, &root()).unwrap(),
-        Loaded::Ready(Config::new())
-    );
-}
-
-#[test]
-fn a_prepared_exfat_medium_has_the_folders_and_a_new_configuration() {
-    let medium = FakeFs::exfat();
-    medium.add_dir_on_device(root(), 0);
-
-    prepare(&medium, &UTC, &root(), Format::ExFat).unwrap();
+    prepare(&medium, &UTC, &root()).unwrap();
 
     assert!(medium.metadata(&root().join("backup")).is_ok());
     assert_eq!(
@@ -259,7 +237,7 @@ fn preparing_reports_a_failure() {
     let medium = new_medium();
     medium.add_file(root().join("backup"), b"", SystemTime::UNIX_EPOCH);
 
-    let error = prepare(&medium, &UTC, &root(), Format::Ext4).unwrap_err();
+    let error = prepare(&medium, &UTC, &root()).unwrap_err();
 
     assert_eq!(error.kind(), error::Kind::AlreadyExists);
     assert!(medium.metadata(&root().join(CONFIG_FILE)).is_err());

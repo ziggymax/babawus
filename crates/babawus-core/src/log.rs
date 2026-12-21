@@ -12,11 +12,10 @@ use std::time::SystemTime;
 
 use crate::fs::FileSystem;
 use crate::identity::hex;
-use crate::medium::{FILE_MODE, LOG_FILE, read_file, replace_file, set_mode};
+use crate::medium::{LOG_FILE, read_file, replace_file};
 use crate::ports::Randomness;
 use crate::time::parse_log_timestamp;
 use crate::verdict::{Reason, Verdict};
-use crate::versions::Format;
 
 /// A longer log is trimmed to this at the start of a run, which leaves room for the run itself
 /// below the limit of 1,000,000 bytes.
@@ -412,13 +411,10 @@ fn trimmed(contents: &[u8], live_run: Option<&str>) -> Option<Vec<u8>> {
 }
 
 /// Adds to the end of the log and flushes it.
-fn append(medium: &dyn FileSystem, root: &Path, format: Format, text: &str) -> error::Result<()> {
+fn append(medium: &dyn FileSystem, root: &Path, text: &str) -> error::Result<()> {
     let path = root.join(LOG_FILE);
     let mut file = match medium.create_new(&path) {
-        Ok(file) => {
-            set_mode(medium, format, &path, FILE_MODE)?;
-            file
-        }
+        Ok(file) => file,
         Err(error) if error.kind() == error::Kind::AlreadyExists => medium.open_append(&path)?,
         Err(error) => return Err(error),
     };
@@ -437,7 +433,6 @@ fn split_field(field: &str) -> (&str, &str) {
 pub(crate) fn rename_account(
     medium: &dyn FileSystem,
     root: &Path,
-    format: Format,
     old: &str,
     new: &str,
 ) -> error::Result<()> {
@@ -465,14 +460,13 @@ pub(crate) fn rename_account(
     if renamed == contents {
         return Ok(());
     }
-    replace_file(medium, root, format, LOG_FILE, &renamed)
+    replace_file(medium, root, LOG_FILE, &renamed)
 }
 
 /// Writes the log of a run. The caller holds the medium's lock until after [`end`](Self::end).
 pub struct RunLog<'a> {
     medium: &'a dyn FileSystem,
     root: &'a Path,
-    format: Format,
     run_id: String,
     /// The current time for the log. See [`log_timestamp`](crate::time::log_timestamp).
     now: &'a dyn Fn() -> String,
@@ -486,7 +480,6 @@ impl<'a> RunLog<'a> {
     pub fn start(
         medium: &'a dyn FileSystem,
         root: &'a Path,
-        format: Format,
         run_id: String,
         runner: &Runner,
         now: &'a dyn Fn() -> String,
@@ -499,18 +492,17 @@ impl<'a> RunLog<'a> {
         }
         addition.push_str(&closing_entries(&contents, &now(), live_run));
         if !addition.is_empty() {
-            append(medium, root, format, &addition)?;
+            append(medium, root, &addition)?;
             contents.extend_from_slice(addition.as_bytes());
         }
         if let Some(trimmed) = trimmed(&contents, live_run) {
             // Trimming is housekeeping. If it fails, for example on a full medium, the next run
             // tries again. If the medium is gone, the start entry below finds out.
-            let _ = replace_file(medium, root, format, LOG_FILE, &trimmed);
+            let _ = replace_file(medium, root, LOG_FILE, &trimmed);
         }
         let log = Self {
             medium,
             root,
-            format,
             run_id,
             now,
             errors: 0,
@@ -533,7 +525,7 @@ impl<'a> RunLog<'a> {
     ) -> error::Result<String> {
         let time = (self.now)();
         let line = entry(&time, &self.run_id, kind, pairs, text);
-        append(self.medium, self.root, self.format, &line)?;
+        append(self.medium, self.root, &line)?;
         Ok(time)
     }
 

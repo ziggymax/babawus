@@ -37,7 +37,6 @@ fn names(fs: &dyn FileSystem, path: &str) -> Vec<String> {
 struct Setup {
     source: FakeFs,
     medium: FakeFs,
-    format: Format,
     keep: usize,
     clock: Mutex<String>,
     cancel: AtomicBool,
@@ -50,7 +49,6 @@ impl Setup {
         Self {
             source: FakeFs::new(),
             medium,
-            format: Format::ExFat,
             keep: 3,
             clock: Mutex::new("2026-11-03_175400".to_owned()),
             cancel: AtomicBool::new(false),
@@ -76,15 +74,7 @@ impl Setup {
     ) -> Result<Visit, Stop> {
         let now = || self.clock.lock().unwrap().clone();
         let root = PathBuf::from(ROOT);
-        let mut copier = FileCopier::new(
-            source,
-            &self.medium,
-            root,
-            self.format,
-            self.keep,
-            &now,
-            &self.cancel,
-        );
+        let mut copier = FileCopier::new(source, &self.medium, root, self.keep, &now, &self.cancel);
         copier.visit(Path::new(SOURCE), Path::new(TARGET), progress)
     }
 
@@ -99,7 +89,6 @@ impl Setup {
             &self.source,
             &self.medium,
             root,
-            self.format,
             self.keep,
             &now,
             &self.cancel,
@@ -214,18 +203,6 @@ fn on_exfat_a_time_it_cannot_store_counts_as_the_nearest_it_can() {
 
         assert_eq!(setup.visit(), UNCHANGED);
     }
-}
-
-#[test]
-fn on_ext4_a_time_before_1980_is_compared_as_it_is() {
-    let mut setup = Setup::new();
-    setup.format = Format::Ext4;
-    let before_1980 = SystemTime::UNIX_EPOCH + Duration::from_secs(1000);
-    let earliest = SystemTime::UNIX_EPOCH + Duration::from_secs(EXFAT_EARLIEST);
-    setup.source.add_file(SOURCE, b"same", before_1980);
-    setup.medium.add_file(NEWEST, b"same", earliest);
-
-    assert_eq!(setup.visit(), COPIED);
 }
 
 #[test]
@@ -395,53 +372,6 @@ fn a_folder_that_became_a_file_in_the_source_is_skipped() {
 }
 
 #[test]
-fn on_ext4_everything_created_is_open_to_everyone() {
-    let mut setup = Setup::changed();
-    setup.format = Format::Ext4;
-    setup
-        .medium
-        .add_dir_on_device("/medium/backup/mint/user/Projects", 1);
-
-    setup.visit().unwrap();
-
-    assert_eq!(
-        setup.medium.metadata(Path::new(NEWEST)).unwrap().mode,
-        0o666
-    );
-    assert_eq!(
-        setup.medium.metadata(Path::new(VERSIONS)).unwrap().mode,
-        0o777
-    );
-}
-
-#[test]
-fn on_ext4_new_parent_folders_are_open_to_everyone() {
-    let mut setup = Setup::new();
-    setup.format = Format::Ext4;
-    setup.source.add_file(SOURCE, b"content", time(0));
-
-    setup.visit().unwrap();
-
-    let folder = setup
-        .medium
-        .metadata(Path::new("/medium/backup/mint"))
-        .unwrap();
-    assert_eq!(folder.mode, 0o777);
-}
-
-#[test]
-fn on_exfat_no_modes_are_set() {
-    let setup = Setup::changed();
-
-    setup.visit().unwrap();
-
-    assert_ne!(
-        setup.medium.metadata(Path::new(NEWEST)).unwrap().mode,
-        0o666
-    );
-}
-
-#[test]
 fn a_version_name_that_is_too_long_leaves_the_newest_copy_alone() {
     let name = format!("{}.txt", "a".repeat(240));
     let setup = Setup::new();
@@ -456,7 +386,6 @@ fn a_version_name_that_is_too_long_leaves_the_newest_copy_alone() {
         &setup.source,
         &setup.medium,
         PathBuf::from(ROOT),
-        Format::Ext4,
         3,
         &now,
         &setup.cancel,
@@ -628,10 +557,6 @@ impl FileSystem for TrickySource {
 
     fn remove_file(&self, path: &Path) -> error::Result<()> {
         self.fake.remove_file(path)
-    }
-
-    fn set_mode(&self, path: &Path, mode: u32) -> error::Result<()> {
-        self.fake.set_mode(path, mode)
     }
 
     fn free_space(&self, path: &Path) -> error::Result<u64> {
@@ -898,7 +823,6 @@ fn flushing_the_medium_makes_everything_safe() {
         &setup.source,
         &setup.medium,
         PathBuf::from(ROOT),
-        setup.format,
         setup.keep,
         &now,
         &setup.cancel,
@@ -919,7 +843,6 @@ fn a_medium_that_cannot_be_flushed_is_gone() {
         &setup.source,
         &setup.medium,
         PathBuf::from(ROOT),
-        setup.format,
         setup.keep,
         &now,
         &setup.cancel,
@@ -929,14 +852,13 @@ fn a_medium_that_cannot_be_flushed_is_gone() {
 }
 
 /// Everything that must hold after the medium was pulled out, and after the next run.
-fn check_interrupted_run(format: Format, step: u64, lose_unflushed: bool) {
+fn check_interrupted_run(step: u64, lose_unflushed: bool) {
     let mut setup = Setup::changed();
-    setup.format = format;
     setup.keep = 1;
     let oldest = format!("{VERSIONS}/report[2026-10-01_120000].pdf");
     setup.medium.add_file(&oldest, b"oldest", time(0));
     setup.medium.pull_at_step(step);
-    let context = format!("{format:?}, step {step}, lose_unflushed {lose_unflushed}");
+    let context = format!("step {step}, lose_unflushed {lose_unflushed}");
 
     assert_eq!(setup.visit(), Err(Stop::MediumGone), "{context}");
 
@@ -988,20 +910,17 @@ fn check_interrupted_run(format: Format, step: u64, lose_unflushed: bool) {
 
 #[test]
 fn the_medium_can_be_pulled_out_at_every_step() {
-    for format in [Format::ExFat, Format::Ext4] {
-        let steps = {
-            let mut setup = Setup::changed();
-            setup.format = format;
-            setup.keep = 1;
-            let oldest = format!("{VERSIONS}/report[2026-10-01_120000].pdf");
-            setup.medium.add_file(oldest, b"oldest", time(0));
-            setup.visit().unwrap();
-            setup.medium.steps()
-        };
-        assert!(steps >= 6, "{steps}");
-        for step in 1..=steps {
-            check_interrupted_run(format, step, false);
-            check_interrupted_run(format, step, true);
-        }
+    let steps = {
+        let mut setup = Setup::changed();
+        setup.keep = 1;
+        let oldest = format!("{VERSIONS}/report[2026-10-01_120000].pdf");
+        setup.medium.add_file(oldest, b"oldest", time(0));
+        setup.visit().unwrap();
+        setup.medium.steps()
+    };
+    assert!(steps >= 6, "{steps}");
+    for step in 1..=steps {
+        check_interrupted_run(step, false);
+        check_interrupted_run(step, true);
     }
 }

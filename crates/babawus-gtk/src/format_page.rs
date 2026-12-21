@@ -46,13 +46,6 @@ pub struct FormatPage {
     label_heading: Label,
     pub label: Entry,
     label_problem: Label,
-    file_system_heading: Label,
-    pub exfat: CheckButton,
-    exfat_detail: Label,
-    pub ext4: CheckButton,
-    ext4_detail: Label,
-    /// Why Ext4 can't be chosen, or that it asks for a password.
-    ext4_note: Label,
     warning: Label,
     warning_row: Box,
     pub understood: CheckButton,
@@ -88,16 +81,6 @@ fn column() -> Box {
         .build()
 }
 
-/// A choice with a line in plain words below it.
-fn choice(button: &CheckButton, detail: &Label) -> Box {
-    detail.add_css_class("dim-label");
-    detail.set_margin_start(28);
-    let choice = Box::new(Orientation::Vertical, 2);
-    choice.append(button);
-    choice.append(detail);
-    choice
-}
-
 impl FormatPage {
     pub fn new() -> Self {
         let title = label(Some("babawus-title"));
@@ -121,16 +104,6 @@ impl FormatPage {
             .halign(Align::Start)
             .build();
         let label_problem = label(Some("dim-label"));
-        let file_system_heading = label(Some("babawus-next-step"));
-        let exfat = CheckButton::new();
-        let ext4 = CheckButton::new();
-        ext4.set_group(Some(&exfat));
-        exfat.set_active(true);
-        let exfat_detail = label(None);
-        let ext4_detail = label(None);
-        let ext4_note = label(None);
-        ext4_note.set_margin_start(28);
-        ext4_note.set_visible(false);
         let warning = label(Some("babawus-next-step"));
         warning.set_hexpand(true);
         let warning_mark = icons::image(&icons::mark(Mark::Attention), 24);
@@ -149,11 +122,6 @@ impl FormatPage {
         label_row.append(&label_entry);
         choose.append(&label_row);
         choose.append(&label_problem);
-        choose.append(&file_system_heading);
-        choose.append(&choice(&exfat, &exfat_detail));
-        let ext4_choice = choice(&ext4, &ext4_detail);
-        ext4_choice.append(&ext4_note);
-        choose.append(&ext4_choice);
         choose.append(&warning_row);
         choose.append(&understood);
 
@@ -232,12 +200,6 @@ impl FormatPage {
             label_heading,
             label: label_entry,
             label_problem,
-            file_system_heading,
-            exfat,
-            exfat_detail,
-            ext4,
-            ext4_detail,
-            ext4_note,
             warning,
             warning_row,
             understood,
@@ -261,14 +223,6 @@ impl FormatPage {
         self.no_drives.set_label(Text::FormatNoDrives.get(language));
         self.label_heading
             .set_label(Text::FormatLabel.get(language));
-        self.file_system_heading
-            .set_label(Text::FormatFileSystem.get(language));
-        self.exfat.set_label(Some(Text::FormatExFat.get(language)));
-        self.exfat_detail
-            .set_label(Text::FormatExFatDetail.get(language));
-        self.ext4.set_label(Some(Text::FormatExt4.get(language)));
-        self.ext4_detail
-            .set_label(Text::FormatExt4Detail.get(language));
         self.understood
             .set_label(Some(Text::FormatUnderstood.get(language)));
         self.erase.set_label(Text::FormatErase.get(language));
@@ -296,13 +250,6 @@ impl FormatPage {
         self.intro.set_visible(choice.is_some());
         self.target.set_visible(choice.is_some());
         self.no_drives.set_visible(choice.is_none());
-    }
-
-    /// Whether this account may choose Ext4 (issue 108), and the line under the Ext4 choice
-    /// that goes with this account and what is chosen.
-    pub fn show_ext4(&self, allowed: bool, note: Option<&str>) {
-        self.ext4.set_sensitive(allowed);
-        set_optional(&self.ext4_note, note);
     }
 
     /// Shows what goes with the current choice: the problem with the label, the warning, and

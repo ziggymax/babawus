@@ -7,7 +7,6 @@ use crate::fs::fake::FakeFs;
 use crate::lock::ThisProcess;
 use crate::ports::fake::{FakeLocks, UTC};
 use crate::time::utc_clock;
-use crate::versions::Format;
 
 const ID: &str = "0123456789abcdef0123456789abcdef";
 const STICK: &str = "/media/anna/BACKUP-A";
@@ -57,7 +56,7 @@ fn the_backup_folder_is_the_users_profile_on_this_computer() {
     config.add_account(ID, "Anna").unwrap();
     let files = FakeFs::new();
     files.add_dir_on_device(PathBuf::from(STICK).join(".babawus"), 1);
-    save(&files, &UTC, Path::new(STICK), Format::Ext4, &config).unwrap();
+    save(&files, &UTC, Path::new(STICK), &config).unwrap();
     let this = this();
     let locks = FakeLocks::default();
     let viewer = |username| Viewer {

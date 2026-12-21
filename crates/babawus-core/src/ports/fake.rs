@@ -15,7 +15,6 @@ use super::{
 };
 use crate::format::label_is_valid;
 use crate::media::Snapshot;
-use crate::versions::Format;
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|error| error.into_inner())
@@ -25,13 +24,12 @@ fn missing() -> error::Error {
     error::Kind::NotFound.into()
 }
 
-/// A computer with a machine ID, a name and an administrator.
+/// A computer with a machine ID and a name.
 #[derive(Clone, Debug)]
 pub struct FakeIdentity {
     /// `None` makes reading the machine ID fail.
     pub machine_id: Option<String>,
     pub hostname: String,
-    pub administrator: bool,
 }
 
 impl Default for FakeIdentity {
@@ -39,7 +37,6 @@ impl Default for FakeIdentity {
         Self {
             machine_id: Some("0123456789abcdef0123456789abcdef".to_owned()),
             hostname: "mint".to_owned(),
-            administrator: true,
         }
     }
 }
@@ -51,10 +48,6 @@ impl Identity for FakeIdentity {
 
     fn hostname(&self) -> error::Result<String> {
         Ok(self.hostname.clone())
-    }
-
-    fn is_administrator(&self) -> bool {
-        self.administrator
     }
 }
 
@@ -233,7 +226,6 @@ pub struct FakeSticks {
     listeners: Mutex<Vec<Sender<Changed>>>,
     pub formatted: Mutex<Result<PathBuf, error::Error>>,
     pub ejected: Mutex<Result<Ejected, EjectError>>,
-    pub opened: Mutex<error::Result<()>>,
 }
 
 impl Default for FakeSticks {
@@ -243,7 +235,6 @@ impl Default for FakeSticks {
             listeners: Mutex::default(),
             formatted: Mutex::new(Ok(PathBuf::from("/media/usera/BACKUP"))),
             ejected: Mutex::new(Ok(Ejected::PoweredOff)),
-            opened: Mutex::new(Ok(())),
         }
     }
 }
@@ -269,7 +260,7 @@ impl Sticks for FakeSticks {
 
     /// Checks the label and the drive as on a real computer, and then gives what
     /// [`formatted`](Self::formatted) holds; a failure is one while formatting.
-    fn format(&self, drive_id: &str, _format: Format, label: &str) -> Result<PathBuf, FormatError> {
+    fn format(&self, drive_id: &str, label: &str) -> Result<PathBuf, FormatError> {
         if !label_is_valid(label) {
             return Err(FormatError::InvalidLabel);
         }
@@ -290,31 +281,6 @@ impl Sticks for FakeSticks {
             .eject_plan(drive_id)
             .ok_or(EjectError::Gone)?;
         lock(&self.ejected).clone()
-    }
-
-    /// Gives what [`opened`](Self::opened) holds, for a drive that may be opened. If that is
-    /// success, the drive's file systems are mounted below `/media/usera`, with a notice.
-    fn open(&self, drive_id: &str) -> error::Result<()> {
-        let mut snapshot = self.snapshot();
-        let unopened = snapshot
-            .unopened(drive_id)
-            .ok_or_else(|| error::Error::of(error::Kind::Gone))?;
-        let opened = lock(&self.opened).clone();
-        if opened.is_ok() {
-            for volume in &mut snapshot.volumes {
-                if unopened.contains(&volume.object_path) {
-                    let point = PathBuf::from("/media/usera").join(&volume.label);
-                    volume.mount_point = Some(point.clone());
-                    for block in &mut snapshot.blocks {
-                        if block.object_path == volume.object_path {
-                            block.mount_points = vec![point.clone()];
-                        }
-                    }
-                }
-            }
-            self.set(snapshot);
-        }
-        opened
     }
 }
 

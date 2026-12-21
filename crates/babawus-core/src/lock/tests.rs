@@ -77,7 +77,6 @@ impl Setup {
         MediumLock::take(
             &self.medium,
             &self.root,
-            Format::Ext4,
             &self.locks,
             &this(),
             run_id,
@@ -124,15 +123,6 @@ fn taking_the_lock_records_who_holds_it() {
 }
 
 #[test]
-fn every_user_can_read_and_remove_the_lock_on_ext4() {
-    let setup = Setup::new();
-
-    let _lock = setup.take().unwrap();
-
-    assert_eq!(setup.medium.metadata(&lock_path()).unwrap().mode, FILE_MODE);
-}
-
-#[test]
 fn the_lock_works_on_exfat_which_has_no_permissions() {
     let setup = Setup::new();
     let medium = FakeFs::exfat();
@@ -141,7 +131,6 @@ fn the_lock_works_on_exfat_which_has_no_permissions() {
     let lock = MediumLock::take(
         &medium,
         &setup.root,
-        Format::ExFat,
         &setup.locks,
         &this(),
         &new_run_id(&RANDOMNESS),
@@ -392,10 +381,6 @@ impl FileSystem for Rival {
         self.fake.remove_file(path)
     }
 
-    fn set_mode(&self, path: &Path, mode: u32) -> error::Result<()> {
-        self.fake.set_mode(path, mode)
-    }
-
     fn free_space(&self, path: &Path) -> error::Result<u64> {
         self.fake.free_space(path)
     }
@@ -406,15 +391,7 @@ impl FileSystem for Rival {
 }
 
 fn take_against(rival: &Rival, setup: &Setup, run_id: &str) -> LockError {
-    let result = MediumLock::take(
-        rival,
-        &setup.root,
-        Format::Ext4,
-        &setup.locks,
-        &this(),
-        run_id,
-        ACCOUNT,
-    );
+    let result = MediumLock::take(rival, &setup.root, &setup.locks, &this(), run_id, ACCOUNT);
     match result {
         Ok(_) => panic!("the lock was taken"),
         Err(error) => error,
