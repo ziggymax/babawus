@@ -75,9 +75,9 @@ impl App {
         let Some(previous) = ready(checked) else {
             return;
         };
-        let Some(format) = medium.volume.format() else {
+        if !medium.volume.is_exfat() {
             return;
-        };
+        }
         if self.restoring_from(&medium.volume.object_path) {
             return;
         }
@@ -87,7 +87,6 @@ impl App {
         let backup = Backup {
             medium: Arc::clone(&self.ports.files),
             root: medium.root.clone(),
-            format,
             system: Arc::clone(&self.ports.files),
             this: self.this.clone(),
             username: self.username.clone(),

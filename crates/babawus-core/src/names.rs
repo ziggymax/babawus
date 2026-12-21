@@ -3,38 +3,17 @@
 use std::ffi::{OsStr, OsString};
 
 use crate::copy::Skip;
-use crate::versions::{Format, has_version_folder_form};
+use crate::versions::has_version_folder_form;
 
 /// The system's limit on a full path, in bytes.
 pub const MAX_PATH: usize = 4096;
 
-/// The rules a name on a stick must follow (decision 15 under issue 200).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NameRules {
-    /// Names Windows can read: valid Unicode, without its invalid characters, a dot or space at
-    /// the end, or its reserved names. exFAT sticks always follow these.
-    WindowsSafe,
-    /// Any name the file system takes, which an Ext4 stick allows when its setting says so.
-    Any,
-}
-
-impl NameRules {
-    /// The rules for a stick with `format`, where `allow_any_names` is its setting.
-    pub fn of(format: Format, allow_any_names: bool) -> Self {
-        match format {
-            Format::Ext4 if allow_any_names => Self::Any,
-            _ => Self::WindowsSafe,
-        }
-    }
-}
-
-/// Why the source file or folder `name` can't be stored on a stick under `rules`, if so.
-pub fn name_problem(name: &OsStr, rules: NameRules) -> Option<Skip> {
+/// Why the source file or folder `name` can't be stored on a stick, if so. A stick takes only
+/// names Windows can read: valid Unicode, without its invalid characters, a dot or space at the
+/// end, or its reserved names (decision 15 under issue 200).
+pub fn name_problem(name: &OsStr) -> Option<Skip> {
     if has_version_folder_form(name) {
         return Some(Skip::VersionFolderForm);
-    }
-    if rules == NameRules::Any {
-        return None;
     }
     let Some(name) = name.to_str() else {
         return Some(Skip::NameNotUtf8);
@@ -99,7 +78,7 @@ fn fold_char(character: char) -> char {
 }
 
 /// The file name made of `bytes`, as names are read with `as_encoded_bytes()`. On Unix a name is
-/// any bytes, which an Ext4 stick that allows any name can hold; elsewhere it must be text.
+/// any bytes; elsewhere it must be text.
 pub fn name_from_bytes(bytes: Vec<u8>) -> OsString {
     #[cfg(unix)]
     {
@@ -118,18 +97,8 @@ mod tests {
 
     use super::*;
 
-    use NameRules::{Any, WindowsSafe};
-
-    fn problem(name: &str, rules: NameRules) -> Option<Skip> {
-        name_problem(OsStr::new(name), rules)
-    }
-
-    #[test]
-    fn exfat_always_follows_the_windows_rules() {
-        assert_eq!(NameRules::of(Format::ExFat, false), WindowsSafe);
-        assert_eq!(NameRules::of(Format::ExFat, true), WindowsSafe);
-        assert_eq!(NameRules::of(Format::Ext4, false), WindowsSafe);
-        assert_eq!(NameRules::of(Format::Ext4, true), Any);
+    fn problem(name: &str) -> Option<Skip> {
+        name_problem(OsStr::new(name))
     }
 
     #[test]
@@ -150,7 +119,7 @@ mod tests {
             "my CON",
             "x.CON",
         ] {
-            assert_eq!(problem(name, WindowsSafe), None, "{name}");
+            assert_eq!(problem(name), None, "{name}");
         }
     }
 
@@ -159,24 +128,14 @@ mod tests {
         for name in [
             "a\"b", "a*b", "a:b", "a<b", "a>b", "a?b", "a\\b", "a|b", "a\tb", "a\u{1}b",
         ] {
-            assert_eq!(
-                problem(name, WindowsSafe),
-                Some(Skip::NameInvalidChars),
-                "{name}"
-            );
-            assert_eq!(problem(name, Any), None, "{name}");
+            assert_eq!(problem(name), Some(Skip::NameInvalidChars), "{name}");
         }
     }
 
     #[test]
     fn the_windows_rules_refuse_a_dot_or_space_at_the_end() {
         for name in ["name.", "name..", "name ", "name. "] {
-            assert_eq!(
-                problem(name, WindowsSafe),
-                Some(Skip::NameTrailingDot),
-                "{name}"
-            );
-            assert_eq!(problem(name, Any), None, "{name}");
+            assert_eq!(problem(name), Some(Skip::NameTrailingDot), "{name}");
         }
     }
 
@@ -198,12 +157,7 @@ mod tests {
             "con.tar.gz",
             "AUX .txt",
         ] {
-            assert_eq!(
-                problem(name, WindowsSafe),
-                Some(Skip::NameReserved),
-                "{name}"
-            );
-            assert_eq!(problem(name, Any), None, "{name}");
+            assert_eq!(problem(name), Some(Skip::NameReserved), "{name}");
         }
     }
 
@@ -211,15 +165,12 @@ mod tests {
     fn the_windows_rules_refuse_a_name_that_is_not_utf8() {
         let name = OsString::from_vec(b"caf\xe9".to_vec());
 
-        assert_eq!(name_problem(&name, WindowsSafe), Some(Skip::NameNotUtf8));
-        assert_eq!(name_problem(&name, Any), None);
+        assert_eq!(name_problem(&name), Some(Skip::NameNotUtf8));
     }
 
     #[test]
-    fn both_refuse_the_form_of_a_version_folder() {
-        for rules in [WindowsSafe, Any] {
-            assert_eq!(problem("report[]pdf", rules), Some(Skip::VersionFolderForm));
-        }
+    fn the_form_of_a_version_folder_is_refused() {
+        assert_eq!(problem("report[]pdf"), Some(Skip::VersionFolderForm));
     }
 
     #[test]

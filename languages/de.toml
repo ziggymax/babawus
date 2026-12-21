@@ -24,8 +24,6 @@ AboutComments = "Einfache Sicherung auf USB-Sticks"
 Logo = "Babawus vergisst nie"
 PlugIn = "Steck deinen Sicherungs-Stick ein"
 ChooseMedium = "Wähle einen Stick in der Liste"
-StickNotOpened = "Der Stick ist nicht geöffnet"
-StickNotOpenedAdvice_1 = "Drück auf „Öffnen“, oder öffne ihn in der Dateiverwaltung."
 StickCantBeUsed = "Der eingesteckte Stick kann noch nicht benutzt werden"
 StickCantBeUsedAdvice_2 = "Er kann unter „Erweitert“ mit „Vorbereiten …“ vorbereitet werden."
 AlreadyOpenDetail_4 = "Bitte die Person, Babawus zu schließen, oder wechsle zu ihrem Konto."
@@ -64,8 +62,6 @@ ShowHistoryTooltip = "Sehen, wann auf diesen Stick gesichert wurde und wie es li
 WhatsBackedUp = "Was wird gesichert"
 WhatsBackedUpTooltip = "Sehen, welche deiner Dateien und Ordner auf diesen Stick gesichert werden"
 EjectTooltip = "Den Stick so vorbereiten, dass du ihn gefahrlos abziehen kannst"
-Open = "Öffnen"
-OpenTooltip = "Den Stick öffnen, wie es die Dateiverwaltung beim Anklicken tut"
 Prepare = "Vorbereiten …"
 PrepareTooltip = "Diesen Stick löschen und für Sicherungen mit Babawus einrichten"
 ChangeSetup = "Einrichtung ändern …"
@@ -150,8 +146,6 @@ EjectedUnmountedOnly = "Du kannst {label} jetzt gefahrlos abziehen, auch wenn se
 EjectBusy_33 = "{label} wird noch von einem Programm benutzt, zum Beispiel von einem Terminal oder einer Datei, die gerade kopiert wird. Schließ es oder warte, bis es fertig ist, und versuch es dann noch einmal."
 EjectGone = "{label} wurde schon abgezogen."
 EjectFailed_34 = "{label} konnte nicht ausgeworfen werden. Schließ alle Programme, die ihn benutzen, und versuch es noch einmal."
-Opening = "{label} wird geöffnet …"
-OpenFailed_65 = "{label} konnte nicht geöffnet werden. Zieh ihn ab und steck ihn wieder ein, oder öffne ihn in der Dateiverwaltung."
 
 HistoryHeading = "Sicherungen auf diesen Stick"
 HistoryEmpty = "Noch keine Sicherungen auf diesen Stick."
@@ -194,13 +188,6 @@ FormatWithBackups = "{volume}, mit Babawus-Sicherungen"
 FormatNotMounted = "{volume}, nicht eingehängt"
 FormatLabel = "Name für den Stick:"
 FormatLabelRule = "Verwende 1 bis 11 Buchstaben, Ziffern und Bindestriche, ohne Leerzeichen."
-FormatFileSystem = "Dateisystem:"
-FormatExFat = "exFAT"
-FormatExFatDetail = "Funktioniert auch unter Windows und auf dem Mac"
-FormatExt4 = "Ext4"
-FormatExt4Detail = "Funktioniert nur unter Linux, erlaubt aber längere Namen und verträgt das Abziehen besser"
-FormatExt4AsksPassword = "Bei Ext4 wird beim Formatieren nach deinem Passwort gefragt."
-FormatExt4NeedsAdministrator_40 = "Ext4 kann nur ein Administrator wählen, weil das Formatieren damit das Passwort eines Administrators braucht. Wähle exFAT, oder bitte einen Administrator, den Stick vorzubereiten."
 FormatWarning = "Alles auf {drive} wird gelöscht: {contents}. Das gilt für jede Partition darauf. Das Formatieren kann nicht angehalten werden, wenn es einmal begonnen hat."
 FormatUnderstood = "Mir ist klar, dass alles auf diesem Stick gelöscht wird"
 FormatErase = "Löschen und formatieren"
@@ -234,8 +221,6 @@ SetupOlderVersions = "Ältere Versionen aufbewahren:"
 SetupRunCheckDays = "Erinnern nach Tagen ohne Sicherung:"
 SetupRunCheckDaysDetail = "Wenn sich dieses Konto anmeldet, kann Babawus daran erinnern, eine Sicherung zu machen, wenn die letzte älter ist als so viele Tage, sobald \"Beim Anmelden erinnern\" im Menü unter \"Erweitert\" eingeschaltet ist. 0 heißt nie."
 SetupOlderVersionsDetail = "Wenn sich eine Datei ändert, werden ihre früheren Fassungen aufbewahrt, bis zu dieser Anzahl. Weniger lässt mehr Platz auf dem Stick."
-SetupAllowAnyNames = "Namen erlauben, die Windows nicht lesen kann"
-SetupAllowAnyNamesDetail = "Nur für einen Ext4-Stick, der allein unter Linux benutzt wird. Wenn dies eingeschaltet ist, werden Dateien auch gesichert, wenn Windows ihre Namen nicht lesen kann, etwa Namen mit : oder ? darin."
 SetupHere = "Du auf diesem Computer"
 SetupNoComputerId_50 = "Dieser Computer hat keine Kennung und kann deshalb nicht eingerichtet werden."
 SetupComputerMissing = "Dieser Computer ({hostname}) ist auf diesem Stick noch nicht eingerichtet. Er wird als „{folder}“ hinzugefügt."
@@ -441,8 +426,6 @@ Mit "{MenuReminder}", im Menü, solange "{MenuAdvanced}" eingeschaltet ist, scha
 
 Wenn etwas schiefgeht, endet die Meldung mit einer Nummer, etwa #14. Such hier nach dieser Nummer, um zu sehen, was sie bedeutet und was zu tun ist.
 
-#1
-Das System hat die Dateien des Sticks nicht geöffnet. Drück darunter auf "{Open}", oder öffne den Stick in der Dateiverwaltung. Ubuntu öffnet einen mit Ext4 vorbereiteten Stick nie von selbst, daher braucht er das bei jedem Einstecken.
 
 #2
 Auf dem Stick ist nichts, was Babawus lesen kann, etwa weil er neu ist oder für etwas anderes benutzt wurde. Bereite ihn unter "{MenuAdvanced}" mit "{Prepare}" vor. Dabei wird alles darauf gelöscht.
@@ -514,13 +497,13 @@ Ein Programm hat die Datei während der Sicherung ständig geändert. Schließ d
 Der Name einer älteren Version bekommt das Datum dazu, und dadurch wurde er zu lang. Gib der Datei einen kürzeren Namen.
 
 #25
-Windows kann die Zeichen " * : < > ? \\ | in Namen nicht lesen, darum speichert Babawus sie nicht auf einem Stick. Benenne die Datei um. Ein mit Ext4 formatierter Stick, der nur unter Linux benutzt wird, kann solche Namen erlauben: siehe "Namen erlauben, die Windows nicht lesen kann" auf der Seite "Einrichtung dieses Sticks".
+Windows kann die Zeichen " * : < > ? \\ | in Namen nicht lesen, darum speichert Babawus sie nicht auf einem Stick. Benenne die Datei um.
 
 #26
-Windows kann einen Namen nicht lesen, der mit einem Punkt oder einem Leerzeichen endet. Benenne die Datei so um, dass ihr Name das nicht tut, oder erlaube solche Namen auf einem Ext4-Stick, wie #25 erklärt.
+Windows kann einen Namen nicht lesen, der mit einem Punkt oder einem Leerzeichen endet. Benenne die Datei so um, dass ihr Name das nicht tut.
 
 #27
-Der Name enthält Zeichen, die der Computer nicht als Text zeigen kann. Benenne die Datei um, oder erlaube solche Namen auf einem Ext4-Stick, wie #25 erklärt.
+Der Name enthält Zeichen, die der Computer nicht als Text zeigen kann. Benenne die Datei um.
 
 #28
 Der Name, oder die Namen der Ordner, in denen sie liegt, sind für den Stick zu lang. Nimm kürzere Namen oder weniger ineinander liegende Ordner.
@@ -558,8 +541,6 @@ Wenn es wieder passiert, siehe #6.
 #39
 Der Stick wurde abgezogen, oder etwas anderes auf dem Computer benutzt ihn jetzt. Geh zurück, steck den Stick wieder ein, wähle ihn in der Liste aus und drücke noch einmal „{Prepare}“.
 
-#40
-Zum Formatieren mit Ext4 braucht man ein Konto mit sudo-Rechten und das Passwort dieses Kontos. Wähle stattdessen exFAT, oder bereite den Stick von einem Administratorkonto aus vor.
 
 #41
 Der Stick wurde beim Formatieren abgezogen. Steck ihn wieder ein und formatiere ihn noch einmal.
@@ -631,8 +612,6 @@ Zieh den Stick heraus und steck ihn wieder ein. Passiert es wieder, siehe #6.
 Babawus legt die Erinnerung im Ordner .config/autostart in deinem persönlichen Ordner ab. Prüf, ob dein Konto dort schreiben darf, und versuch es noch einmal. Du kannst sie auch in den "Startprogrammen" deines Desktops einrichten, wie es das Benutzerhandbuch erklärt.
 
 #64
-Windows verwendet die Namen CON, PRN, AUX, NUL, COM0 bis COM9 und LPT0 bis LPT9 für Geräte, auch mit einer Endung wie CON.txt. Benenne die Datei um, oder erlaube solche Namen auf einem Ext4-Stick, wie #25 erklärt.
+Windows verwendet die Namen CON, PRN, AUX, NUL, COM0 bis COM9 und LPT0 bis LPT9 für Geräte, auch mit einer Endung wie CON.txt. Benenne die Datei um.
 
-#65
-Das System hat das Öffnen abgelehnt, oder das Dateisystem des Sticks ist beschädigt. Wenn auch die Dateiverwaltung ihn nicht öffnen kann, versuch den Stick an einem anderen Computer.
 """

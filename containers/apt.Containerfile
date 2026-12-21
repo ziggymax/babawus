@@ -15,7 +15,7 @@ RUN UBUNTU_MIRROR="$UBUNTU_MIRROR" apt-setup.sh
 RUN apt-retry update \
     && DEBIAN_FRONTEND=noninteractive apt-retry install -y --no-install-recommends \
         build-essential pkg-config libgtk-4-dev curl ca-certificates \
-        exfatprogs e2fsprogs acl \
+        exfatprogs \
     && rm -rf /var/lib/apt/lists/*
 
 COPY install-rust.sh /usr/local/bin/

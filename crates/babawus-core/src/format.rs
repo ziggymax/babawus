@@ -10,9 +10,8 @@ use std::path::{Path, PathBuf};
 use crate::config::{self, Config, EntryError};
 use crate::fs::FileSystem;
 use crate::media::{Drive, Snapshot};
-use crate::medium::{BACKUP_FOLDER, DIR_MODE};
+use crate::medium::BACKUP_FOLDER;
 use crate::ports::Clock;
-use crate::versions::Format;
 
 /// The longest label: the exFAT limit.
 pub const MAX_LABEL: usize = 11;
@@ -46,15 +45,12 @@ impl Table {
         }
     }
 
-    /// The partition type for a file system in `format`.
-    pub fn partition_type(self, format: Format) -> &'static str {
-        match (self, format) {
-            (Self::Mbr, Format::ExFat) => "0x07",
-            (Self::Mbr, Format::Ext4) => "0x83",
+    /// The partition type for an exFAT file system.
+    pub fn partition_type(self) -> &'static str {
+        match self {
+            Self::Mbr => "0x07",
             // Microsoft basic data.
-            (Self::Gpt, Format::ExFat) => "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7",
-            // Linux file system.
-            (Self::Gpt, Format::Ext4) => "0fc63daf-8483-4772-8e79-3d69d8477de4",
+            Self::Gpt => "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7",
         }
     }
 }
@@ -175,28 +171,13 @@ impl Snapshot {
     }
 }
 
-/// Prepares a newly formatted, mounted file system at `root` for Babawus: on Ext4, everyone may
-/// read and write it, and then the folders and a new configuration are created.
-///
-/// The default ACL is set separately, by the platform layer, because only a real file system
-/// has one.
-pub fn prepare(
-    medium: &dyn FileSystem,
-    clock: &dyn Clock,
-    root: &Path,
-    format: Format,
-) -> error::Result<()> {
-    if format == Format::Ext4 {
-        medium.set_mode(root, DIR_MODE)?;
-    }
+/// Prepares a newly formatted, mounted file system at `root` for Babawus: creates the folders
+/// and a new configuration.
+pub fn prepare(medium: &dyn FileSystem, clock: &dyn Clock, root: &Path) -> error::Result<()> {
     for folder in [BABAWUS_FOLDER, BACKUP_FOLDER] {
-        let path = root.join(folder);
-        medium.create_dir(&path)?;
-        if format == Format::Ext4 {
-            medium.set_mode(&path, DIR_MODE)?;
-        }
+        medium.create_dir(&root.join(folder))?;
     }
-    config::save(medium, clock, root, format, &Config::new()).map_err(|error| match error {
+    config::save(medium, clock, root, &Config::new()).map_err(|error| match error {
         EntryError::Io(error) => error,
         other => error::Error::failed(format!("the new configuration is not valid: {other:?}")),
     })

@@ -5,11 +5,10 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 
 use crate::format_screen::{
-    DriveChoice, Failure, ResultShown, can_format, drive_choice, ext4_allowed, ext4_note,
-    label_problem, result_screen, suggested_label, warning,
+    DriveChoice, Failure, ResultShown, can_format, drive_choice, label_problem, result_screen,
+    suggested_label, warning,
 };
 use crate::ports::{FormatError, Step};
-use crate::versions::Format;
 use crate::work::{Job, Polled};
 
 use super::start::is_babawus;
@@ -23,7 +22,6 @@ pub(super) struct FormatState {
     /// The stick as it is now. Nothing if it has gone, or may no longer be formatted.
     choice: Option<DriveChoice>,
     label: String,
-    file_system: Format,
     understood: bool,
 }
 
@@ -38,7 +36,6 @@ enum Stage {
     Done {
         label: String,
         root: PathBuf,
-        format: Format,
     },
     Failed {
         label: String,
@@ -53,16 +50,12 @@ pub enum FormatView {
         /// The stick, or nothing if it is no longer there to format.
         target: Option<DriveChoice>,
         label: String,
-        file_system: Format,
         understood: bool,
         label_problem: Option<String>,
         /// What will be erased. "I understand" shows with it.
         warning: Option<String>,
         /// Whether "Erase and format" can be pressed.
         can_format: bool,
-        ext4_allowed: bool,
-        /// The line under the Ext4 choice, if any.
-        ext4_note: Option<&'static str>,
     },
     Working {
         label: String,
@@ -91,7 +84,6 @@ impl App {
             drive,
             choice: None,
             label,
-            file_system: Format::ExFat,
             understood: false,
         });
         self.update_format_target();
@@ -140,15 +132,6 @@ impl App {
         }
     }
 
-    pub(super) fn set_format_file_system(&mut self, file_system: Format) {
-        let allowed = ext4_allowed(self.ports.identity.is_administrator());
-        if let Some(format) = self.choosing()
-            && (file_system == Format::ExFat || allowed)
-        {
-            format.file_system = file_system;
-        }
-    }
-
     pub(super) fn set_format_understood(&mut self, understood: bool) {
         if let Some(format) = self.choosing() {
             format.understood = understood;
@@ -176,15 +159,11 @@ impl App {
         if !can_format(format.choice.is_some(), &format.label, format.understood) {
             return;
         }
-        let (id, label, file_system) = (
-            format.drive.clone(),
-            format.label.clone(),
-            format.file_system,
-        );
+        let (id, label) = (format.drive.clone(), format.label.clone());
         let name = label.clone();
         format.stage = Stage::Working {
             label,
-            job: Job::start(move |_| sticks.format(&id, file_system, &name)),
+            job: Job::start(move |_| sticks.format(&id, &name)),
         };
     }
 
@@ -206,11 +185,7 @@ impl App {
         };
         let label = label.clone();
         format.stage = match result {
-            Ok(root) => Stage::Done {
-                label,
-                root,
-                format: format.file_system,
-            },
+            Ok(root) => Stage::Done { label, root },
             Err(error) => {
                 eprintln!("Babawus could not format {}: {error:?}", format.drive);
                 Stage::Failed {
@@ -257,42 +232,29 @@ impl App {
     /// "Add this computer", after formatting: the setup of the new medium.
     pub(super) fn set_up_formatted(&mut self) {
         let Showing::Format(FormatState {
-            stage:
-                Stage::Done {
-                    label,
-                    root,
-                    format,
-                },
+            stage: Stage::Done { label, root },
             ..
         }) = &self.showing
         else {
             return;
         };
-        let (label, root, format) = (label.clone(), root.clone(), *format);
+        let (label, root) = (label.clone(), root.clone());
         self.close_format();
-        self.open_setup(label, root, format);
+        self.open_setup(label, root);
     }
 
     pub(super) fn format_view(&self, format: &FormatState) -> FormatView {
         let language = self.language;
         match &format.stage {
             Stage::Choosing => {
-                let administrator = self.ports.identity.is_administrator();
                 let choice = format.choice.as_ref();
                 FormatView::Choosing {
                     target: format.choice.clone(),
                     label: format.label.clone(),
-                    file_system: format.file_system,
                     understood: format.understood,
                     label_problem: label_problem(&format.label, language),
                     warning: choice.map(|choice| warning(choice, language)),
                     can_format: can_format(choice.is_some(), &format.label, format.understood),
-                    ext4_allowed: ext4_allowed(administrator),
-                    ext4_note: ext4_note(
-                        administrator,
-                        format.file_system == Format::Ext4,
-                        language,
-                    ),
                 }
             }
             Stage::Working { label, .. } => FormatView::Working {

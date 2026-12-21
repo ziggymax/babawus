@@ -29,10 +29,6 @@ impl Identity for System {
     fn hostname(&self) -> error::Result<String> {
         Err(unsupported())
     }
-
-    fn is_administrator(&self) -> bool {
-        false
-    }
 }
 
 impl Locations for System {

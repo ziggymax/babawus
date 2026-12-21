@@ -10,8 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use crate::copy::{Skip, differs, source_skip};
 use crate::exclude::Exclusions;
 use crate::fs::{FileKind, FileSystem, Metadata};
-use crate::names::{MAX_PATH, NameRules, fold, name_problem};
-use crate::versions::Format;
+use crate::names::{MAX_PATH, fold, name_problem};
 
 /// What an account wants backed up.
 #[derive(Clone, Debug)]
@@ -31,13 +30,10 @@ pub struct Destination<'a> {
     pub root: PathBuf,
     /// The folder for this account, relative to the root. See [`account_folder`].
     pub account: PathBuf,
-    pub format: Format,
-    /// The rules names on the stick follow.
-    pub names: NameRules,
 }
 
 /// `backup/<computer folder>/<username>`, with the user name in lower case, because exFAT does
-/// not distinguish case and both file systems must behave the same.
+/// not distinguish case.
 pub fn account_folder(computer_folder: &str, username: &str) -> PathBuf {
     let username = username.to_lowercase();
     Path::new("backup").join(computer_folder).join(username)
@@ -209,8 +205,7 @@ impl Scanner<'_> {
         if metadata.kind == FileKind::Other {
             return Some(());
         }
-        let names = self.destination.names;
-        if let Some(reason) = relative.iter().find_map(|part| name_problem(part, names)) {
+        if let Some(reason) = relative.iter().find_map(name_problem) {
             // A folder above it that is selected too may have reported it already.
             if !self.seen.insert(relative.to_owned()) || self.in_skipped_folder(relative) {
                 return Some(());
@@ -226,9 +221,7 @@ impl Scanner<'_> {
         if !self.seen.insert(relative.to_owned()) {
             return Some(());
         }
-        if self.destination.format == Format::ExFat
-            && !self.claimed.insert(fold(&relative.to_string_lossy()))
-        {
+        if !self.claimed.insert(fold(&relative.to_string_lossy())) {
             return self.skip_name(relative, Skip::CaseClash, metadata, device);
         }
         if self.medium_path(relative).as_os_str().len() > MAX_PATH {
@@ -247,7 +240,7 @@ impl Scanner<'_> {
             .destination
             .medium
             .and_then(|medium| medium.metadata(&self.medium_path(relative)).ok());
-        let needs_copy = copy.is_none_or(|copy| differs(metadata, &copy, self.destination.format));
+        let needs_copy = copy.is_none_or(|copy| differs(metadata, &copy));
         self.result.files_scanned += 1;
         if needs_copy {
             self.result.files_to_copy += 1;
@@ -288,7 +281,7 @@ impl Scanner<'_> {
             if metadata.kind == FileKind::Other || other_device {
                 continue;
             }
-            if let Some(reason) = name_problem(&name, self.destination.names) {
+            if let Some(reason) = name_problem(&name) {
                 if self.seen.insert(child.clone()) {
                     self.skip_name(&child, reason, &metadata, device)?;
                 }

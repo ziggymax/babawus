@@ -19,6 +19,8 @@ const BOOT: &str = "11111111-2222-3333-4444-555555555555";
 const OTHER_PROCESS: u32 = 2000;
 /// 2026-11-03 16:54:00 UTC.
 const NOW: u64 = 1_793_724_840;
+/// 2000-01-01 00:00:00 UTC.
+const YEAR_2000: u64 = 946_684_800;
 
 fn at(seconds: u64) -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_secs(seconds)
@@ -72,19 +74,20 @@ impl Setup {
     }
 
     fn save(&self, config: &Config) {
-        save(&*self.medium, &UTC, &root(), Format::Ext4, config).unwrap();
+        save(&*self.medium, &UTC, &root(), config).unwrap();
     }
 
+    /// A file in the home folder, modified `modified` seconds into 2000, within the years
+    /// exFAT can store.
     fn source_file(&self, relative: &str, data: &[u8], modified: u64) {
         let path = Path::new("/home/usera").join(relative);
-        self.system.add_file(path, data, at(modified));
+        self.system.add_file(path, data, at(YEAR_2000 + modified));
     }
 
     fn backup(&self) -> Backup {
         Backup {
             medium: Arc::clone(&self.medium) as Arc<dyn FileSystem>,
             root: root(),
-            format: Format::Ext4,
             system: Arc::clone(&self.system) as Arc<dyn FileSystem>,
             this: ThisProcess {
                 computer_id: ID.to_owned(),
@@ -403,8 +406,7 @@ fn the_files_in_a_skipped_folder_are_counted() {
     let setup = Setup::new();
     setup.source_file("Documents/bad:name/one", b"1", 1000);
     setup.source_file("Documents/bad:name/two", b"2", 1000);
-    let mut backup = setup.backup();
-    backup.format = Format::ExFat;
+    let backup = setup.backup();
 
     let outcome = setup.outcome_of(&backup);
 

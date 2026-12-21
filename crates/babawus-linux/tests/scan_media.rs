@@ -1,4 +1,4 @@
-//! The scan and the copy together, on real exFAT and Ext4.
+//! The scan and the copy together, on real exFAT.
 //!
 //! These use sudo and loop devices, so a plain `cargo test` ignores them. See `loop_media.rs`.
 
@@ -6,43 +6,33 @@
 mod support;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
 
 use babawus_core::copy::{FileCopier, Skip, Visit};
 use babawus_core::exclude::Exclusions;
 use babawus_core::fs::FileSystem;
-use babawus_core::names::NameRules;
 use babawus_core::scan::{Destination, Entry, Scan, Selection, account_folder, scan};
-use babawus_core::versions::Format;
 use babawus_linux::RealFs;
-use support::{LoopMedium, MediumFormat};
+use support::LoopMedium;
 
 const MIB: u64 = 1024 * 1024;
 
 struct Test {
     medium: LoopMedium,
-    format: Format,
-    names: NameRules,
     home: PathBuf,
     clock: Mutex<String>,
 }
 
 impl Test {
-    fn new(format: Format) -> Self {
-        let medium_format = match format {
-            Format::ExFat => MediumFormat::ExFat,
-            Format::Ext4 => MediumFormat::Ext4,
-        };
-        let medium = LoopMedium::new(medium_format, 32 * MIB);
+    fn new() -> Self {
+        let medium = LoopMedium::new(32 * MIB);
         fs::create_dir(medium.path().join(".babawus")).unwrap();
         let home = medium.path().with_file_name("home");
         fs::create_dir(&home).unwrap();
         Self {
             medium,
-            format,
-            names: NameRules::of(format, false),
             home,
             clock: Mutex::new("2026-11-03_175400".to_owned()),
         }
@@ -66,15 +56,13 @@ impl Test {
             medium: Some(&RealFs),
             root: self.medium.path().to_owned(),
             account: account.clone(),
-            format: self.format,
-            names: self.names,
         };
         let cancel = AtomicBool::new(false);
         let found = scan(&RealFs, &selection, &destination, &cancel).unwrap();
 
         let now = || self.clock.lock().unwrap().clone();
         let root = self.medium.path().to_owned();
-        let mut copier = FileCopier::new(&RealFs, &RealFs, root, self.format, 1, &now, &cancel);
+        let mut copier = FileCopier::new(&RealFs, &RealFs, root, 1, &now, &cancel);
         copier.empty_temp_folder().unwrap();
         let mut visits = Vec::new();
         for entry in &found.entries {
@@ -115,8 +103,10 @@ fn copied(visits: &[Visit]) -> usize {
         .count()
 }
 
-fn backs_up_a_tree_and_finds_nothing_to_do_the_next_time(format: Format) {
-    let test = Test::new(format);
+#[test]
+#[ignore = "needs sudo and loop devices"]
+fn exfat_backs_up_a_tree() {
+    let test = Test::new();
     test.add("Documents/a.txt", b"a");
     test.add("Documents/sub/b.txt", b"b");
     fs::create_dir(test.home.join("Documents/empty")).unwrap();
@@ -137,8 +127,10 @@ fn backs_up_a_tree_and_finds_nothing_to_do_the_next_time(format: Format) {
     assert_eq!(copied(&visits), 0);
 }
 
-fn does_not_follow_symbolic_links(format: Format) {
-    let test = Test::new(format);
+#[test]
+#[ignore = "needs sudo and loop devices"]
+fn exfat_ignores_symbolic_links() {
+    let test = Test::new();
     test.add("Documents/a.txt", b"a");
     std::os::unix::fs::symlink(&test.home, test.home.join("Documents/loop")).unwrap();
 
@@ -148,36 +140,12 @@ fn does_not_follow_symbolic_links(format: Format) {
     assert!(found.skipped.is_empty());
 }
 
-#[test]
-#[ignore = "needs sudo and loop devices"]
-fn exfat_backs_up_a_tree() {
-    backs_up_a_tree_and_finds_nothing_to_do_the_next_time(Format::ExFat);
-}
-
-#[test]
-#[ignore = "needs sudo and loop devices"]
-fn ext4_backs_up_a_tree() {
-    backs_up_a_tree_and_finds_nothing_to_do_the_next_time(Format::Ext4);
-}
-
-#[test]
-#[ignore = "needs sudo and loop devices"]
-fn exfat_ignores_symbolic_links() {
-    does_not_follow_symbolic_links(Format::ExFat);
-}
-
-#[test]
-#[ignore = "needs sudo and loop devices"]
-fn ext4_ignores_symbolic_links() {
-    does_not_follow_symbolic_links(Format::Ext4);
-}
-
 /// Every name the rules let through must arrive on exFAT exactly as it is, or a backup could
 /// silently go to another name.
 #[test]
 #[ignore = "needs sudo and loop devices"]
 fn exfat_stores_every_name_the_rules_accept_exactly() {
-    let test = Test::new(Format::ExFat);
+    let test = Test::new();
     let names = [
         "plain",
         "a b",
@@ -209,7 +177,7 @@ fn exfat_stores_every_name_the_rules_accept_exactly() {
 #[test]
 #[ignore = "needs sudo and loop devices"]
 fn exfat_really_cannot_store_the_names_the_rules_refuse() {
-    let test = Test::new(Format::ExFat);
+    let test = Test::new();
     let folder = test.medium.path().join("refused");
     fs::create_dir(&folder).unwrap();
     for name in [
@@ -227,7 +195,7 @@ fn exfat_really_cannot_store_the_names_the_rules_refuse() {
 #[test]
 #[ignore = "needs sudo and loop devices"]
 fn exfat_skips_the_second_of_two_names_in_another_case() {
-    let test = Test::new(Format::ExFat);
+    let test = Test::new();
     test.add("Documents/Report.pdf", b"first");
     test.add("Documents/report.pdf", b"second");
 
@@ -245,7 +213,7 @@ fn exfat_skips_the_second_of_two_names_in_another_case() {
 #[test]
 #[ignore = "needs sudo and loop devices"]
 fn exfat_treats_a_file_renamed_only_in_case_as_the_same_file() {
-    let test = Test::new(Format::ExFat);
+    let test = Test::new();
     test.add("report.pdf", b"one");
     test.back_up();
 
@@ -271,7 +239,7 @@ fn exfat_treats_a_file_renamed_only_in_case_as_the_same_file() {
 #[test]
 #[ignore = "needs sudo and loop devices"]
 fn exfat_takes_the_new_case_with_the_next_change_and_keeps_pruning() {
-    let test = Test::new(Format::ExFat);
+    let test = Test::new();
     test.add("report.pdf", b"one");
     test.back_up();
     test.add("report.pdf", b"two!");
@@ -294,37 +262,4 @@ fn exfat_takes_the_new_case_with_the_next_change_and_keeps_pruning() {
         test.names_on_medium("report[]pdf"),
         ["Report[2026-11-05_080000].pdf"]
     );
-}
-
-#[test]
-#[ignore = "needs sudo and loop devices"]
-fn ext4_backs_up_both_names_in_another_case() {
-    let test = Test::new(Format::Ext4);
-    test.add("Documents/Report.pdf", b"first");
-    test.add("Documents/report.pdf", b"second");
-
-    let (found, _) = test.back_up();
-
-    assert!(found.skipped.is_empty());
-    assert_eq!(
-        test.names_on_medium("Documents"),
-        ["Report.pdf", "report.pdf"]
-    );
-}
-
-#[test]
-#[ignore = "needs sudo and loop devices"]
-fn ext4_keeps_a_name_that_is_not_utf8_when_it_allows_any_names() {
-    use std::ffi::OsStr;
-    use std::os::unix::ffi::OsStrExt;
-
-    let mut test = Test::new(Format::Ext4);
-    test.names = NameRules::of(Format::Ext4, true);
-    let name = OsStr::from_bytes(b"caf\xe9.txt");
-    fs::write(test.home.join(name), b"x").unwrap();
-
-    let (found, _) = test.back_up();
-
-    assert!(found.skipped.is_empty());
-    assert!(Path::new(&test.on_medium("")).join(name).is_file());
 }

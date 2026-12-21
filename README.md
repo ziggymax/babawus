@@ -70,12 +70,9 @@ Babawus comes in English, German and Danish. Other languages can be added as lan
 
 There is a built-in help system that provides general info and specifics on all error messages.
 
-## Choice of file system
+## File system
 
-Babawus allows you to create USB backup media in two different file systems:
-
-- **exFAT** Read- and writeable on almost any platform. Good for cross-platform usage.
-- **Ext4** For Linux use only. Stands up better to a medium pulled out during a run (or other mishaps), and stores any name Linux allows. Ubuntu doesn't open an Ext4 stick by itself when it is plugged in: press "Open" in Babawus, or open it in the file manager.
+Babawus formats its sticks as exFAT, which can be read and written on almost any platform, so a backup can also be read on Windows or a Mac.
 
 ## Supported platforms
 

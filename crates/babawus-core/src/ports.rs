@@ -16,7 +16,6 @@ use std::time::SystemTime;
 use crate::format::Refusal;
 use crate::fs::FileSystem;
 use crate::media::Snapshot;
-use crate::versions::Format;
 
 #[cfg(any(test, feature = "contract"))]
 pub mod contract;
@@ -39,7 +38,7 @@ pub struct Ports {
 /// Connects a platform's Sticks port.
 pub type ConnectSticks = Box<dyn Fn() -> error::Result<Arc<dyn Sticks>> + Send + Sync>;
 
-/// Who and what this computer and its user are.
+/// What this computer is.
 pub trait Identity: Send + Sync {
     /// The machine ID as the system keeps it, unchecked.
     /// [`computer_id`](crate::identity::computer_id) checks it and turns it into the computer ID.
@@ -47,9 +46,6 @@ pub trait Identity: Send + Sync {
 
     /// The computer's name, as the user knows it.
     fn hostname(&self) -> error::Result<String>;
-
-    /// Whether the user is an administrator, who may format a stick.
-    fn is_administrator(&self) -> bool;
 }
 
 /// Where Babawus keeps its files on this computer, as whole paths.
@@ -154,16 +150,11 @@ pub trait Sticks: Send + Sync {
     /// Formats the drive with the ID `drive_id` as a Babawus medium, and returns where the new
     /// file system is mounted. The drive is checked again first, and nothing is changed if it
     /// may not be formatted. It can't be cancelled once it has started.
-    fn format(&self, drive_id: &str, format: Format, label: &str) -> Result<PathBuf, FormatError>;
+    fn format(&self, drive_id: &str, label: &str) -> Result<PathBuf, FormatError>;
 
     /// Ejects the drive with the ID `drive_id`, like "Safely remove" in a file manager: every
     /// file system on it is unmounted, and then it is powered off, if possible.
     fn eject(&self, drive_id: &str) -> Result<Ejected, EjectError>;
-
-    /// Opens the drive with the ID `drive_id`, as a file manager does when it is clicked: every
-    /// file system on it that isn't mounted is mounted. A drive that has gone, or isn't a USB
-    /// medium, gives an error of the kind [`Gone`](error::Kind::Gone) (I-205).
-    fn open(&self, drive_id: &str) -> error::Result<()>;
 }
 
 /// Something about the sticks may have changed. Read [`Sticks::snapshot`] again to see what.
@@ -177,7 +168,7 @@ pub enum Step {
     Partition,
     Format,
     Mount,
-    /// Setting permissions, and creating the folders and the configuration.
+    /// Creating the folders and the configuration.
     Prepare,
 }
 

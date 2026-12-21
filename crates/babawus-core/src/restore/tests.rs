@@ -31,19 +31,14 @@ fn path(relative: &str) -> PathBuf {
 struct Setup {
     medium: FakeFs,
     system: FakeFs,
-    format: Format,
 }
 
 impl Setup {
-    fn new(format: Format) -> Self {
-        let medium = match format {
-            Format::ExFat => FakeFs::exfat(),
-            Format::Ext4 => FakeFs::new(),
-        };
+    fn new() -> Self {
+        let medium = FakeFs::exfat();
         let setup = Self {
             medium,
             system: FakeFs::new(),
-            format,
         };
         let stick = |relative: &str| PathBuf::from(ROOT).join(relative);
         setup.medium.add_dir_on_device(ROOT, 1);
@@ -97,7 +92,6 @@ impl Setup {
         Backup {
             medium: &self.medium,
             root: PathBuf::from(ROOT),
-            format: self.format,
             system: &self.system,
             home: PathBuf::from(HOME),
         }
@@ -142,7 +136,7 @@ fn ticked(paths: &[&str]) -> Choice {
 
 #[test]
 fn the_tree_shows_folders_first_and_version_folders_as_their_files() {
-    let setup = Setup::new(Format::Ext4);
+    let setup = Setup::new();
     let backup = setup.backup();
 
     let top = backup.children(Path::new("")).unwrap();
@@ -164,7 +158,7 @@ fn the_tree_shows_folders_first_and_version_folders_as_their_files() {
 
 #[test]
 fn a_file_shows_its_newest_copy_and_then_its_older_versions_newest_first() {
-    let setup = Setup::new(Format::Ext4);
+    let setup = Setup::new();
 
     let versions = setup
         .backup()
@@ -203,8 +197,8 @@ fn a_file_shows_its_newest_copy_and_then_its_older_versions_newest_first() {
 }
 
 #[test]
-fn on_exfat_versions_are_found_whatever_their_case() {
-    let setup = Setup::new(Format::ExFat);
+fn versions_are_found_whatever_their_case() {
+    let setup = Setup::new();
     let stick = PathBuf::from(ROOT).join("Documents/report[]pdf");
     setup
         .medium
@@ -295,7 +289,7 @@ fn picking_a_version_inside_a_left_out_folder_does_not_tick_it() {
 
 #[test]
 fn the_plan_follows_the_ticks_and_the_picked_versions() {
-    let setup = Setup::new(Format::Ext4);
+    let setup = Setup::new();
     let mut choice = ticked(&["Documents"]);
     choice.left_out = vec![path("Documents/old")];
     choice.pick(
@@ -333,7 +327,7 @@ fn the_plan_follows_the_ticks_and_the_picked_versions() {
 
 #[test]
 fn the_whole_home_folder_can_be_restored() {
-    let setup = Setup::new(Format::Ext4);
+    let setup = Setup::new();
 
     let plan = setup.plan(&ticked(&[""]));
 
@@ -343,7 +337,7 @@ fn the_whole_home_folder_can_be_restored() {
 
 #[test]
 fn a_ticked_path_inside_a_ticked_folder_is_planned_once() {
-    let setup = Setup::new(Format::Ext4);
+    let setup = Setup::new();
 
     let plan = setup.plan(&ticked(&["Documents", "Documents/deleted.txt"]));
 
@@ -357,7 +351,7 @@ fn a_ticked_path_inside_a_ticked_folder_is_planned_once() {
 
 #[test]
 fn restored_files_get_their_content_and_modification_time_and_the_stick_is_not_changed() {
-    let setup = Setup::new(Format::Ext4);
+    let setup = Setup::new();
     let steps = setup.medium.steps();
     let mut choice = ticked(&["Documents"]);
     choice.left_out = vec![path("Documents/report.pdf")];
@@ -391,12 +385,12 @@ fn restored_files_get_their_content_and_modification_time_and_the_stick_is_not_c
 fn a_file_already_in_place_is_replaced_skipped_or_kept_next_to_it() {
     let report = "Documents/report.pdf";
 
-    let setup = Setup::new(Format::Ext4);
+    let setup = Setup::new();
     let outcome = setup.restore(&ticked(&[report]), Resolution::Skip);
     assert_eq!((outcome.restored, outcome.skipped), (0, 1));
     assert_eq!(setup.home_file(report).unwrap().0, b"changed");
 
-    let setup = Setup::new(Format::Ext4);
+    let setup = Setup::new();
     let outcome = setup.restore(&ticked(&[report]), Resolution::Replace);
     assert_eq!(outcome.restored, 1);
     assert_eq!(
@@ -404,7 +398,7 @@ fn a_file_already_in_place_is_replaced_skipped_or_kept_next_to_it() {
         Some((b"newest".to_vec(), time(300)))
     );
 
-    let setup = Setup::new(Format::Ext4);
+    let setup = Setup::new();
     let kept = kept_name(OsStr::new("report.pdf"), clock(time(300)), 1);
     let kept = format!("Documents/{}", kept.to_string_lossy());
     setup.restore(&ticked(&[report]), Resolution::KeepBoth);
@@ -418,7 +412,7 @@ fn a_file_already_in_place_is_replaced_skipped_or_kept_next_to_it() {
 
 #[test]
 fn an_older_version_kept_next_to_the_file_has_the_time_it_was_replaced() {
-    let setup = Setup::new(Format::Ext4);
+    let setup = Setup::new();
     let mut choice = Choice::default();
     choice.pick(
         Path::new("Documents/report.pdf"),
@@ -435,7 +429,7 @@ fn an_older_version_kept_next_to_the_file_has_the_time_it_was_replaced() {
 
 #[test]
 fn something_in_the_way_is_left_alone_and_reported() {
-    let setup = Setup::new(Format::Ext4);
+    let setup = Setup::new();
     setup.system.add_dir_on_device("/home/anna/notes.txt", 1);
     setup
         .system
@@ -458,7 +452,7 @@ fn something_in_the_way_is_left_alone_and_reported() {
 
 #[test]
 fn a_full_home_folder_stops_the_restore() {
-    let setup = Setup::new(Format::Ext4);
+    let setup = Setup::new();
     setup.system.set_capacity(0);
 
     let outcome = setup.restore(&ticked(&["Documents"]), Resolution::Skip);
@@ -470,7 +464,7 @@ fn a_full_home_folder_stops_the_restore() {
 
 #[test]
 fn an_unreadable_copy_is_reported_and_the_rest_goes_on() {
-    let setup = Setup::new(Format::Ext4);
+    let setup = Setup::new();
     setup.medium.fail_path(
         PathBuf::from(ROOT).join("Documents/deleted.txt"),
         error::Kind::NoPermission,
@@ -490,7 +484,7 @@ fn an_unreadable_copy_is_reported_and_the_rest_goes_on() {
 
 #[test]
 fn a_cancelled_restore_stops_before_the_next_file() {
-    let setup = Setup::new(Format::Ext4);
+    let setup = Setup::new();
     let plan = setup.plan(&ticked(&["Documents"]));
     let cancel = AtomicBool::new(true);
 
@@ -504,7 +498,7 @@ fn a_cancelled_restore_stops_before_the_next_file() {
 
 #[test]
 fn cancel_pressed_while_a_file_is_flushed_leaves_the_file_there_alone() {
-    let setup = Setup::new(Format::Ext4);
+    let setup = Setup::new();
     let plan = setup.plan(&ticked(&["Documents/report.pdf"]));
     let cancel = Arc::new(AtomicBool::new(false));
     setup.system.raise_on_sync(cancel.clone());
@@ -530,7 +524,7 @@ fn cancel_pressed_while_a_file_is_flushed_leaves_the_file_there_alone() {
 
 #[test]
 fn the_count_follows_the_ticks_and_the_sizes_of_the_picked_versions() {
-    let setup = Setup::new(Format::Ext4);
+    let setup = Setup::new();
     let mut choice = ticked(&["Documents"]);
     choice.left_out = vec![path("Documents/old")];
     let cancel = AtomicBool::new(false);
@@ -561,7 +555,7 @@ fn the_count_follows_the_ticks_and_the_sizes_of_the_picked_versions() {
 
 #[test]
 fn nothing_ticked_counts_nothing_and_a_cancelled_count_gives_nothing() {
-    let setup = Setup::new(Format::Ext4);
+    let setup = Setup::new();
 
     let empty = setup
         .backup()
@@ -576,7 +570,7 @@ fn nothing_ticked_counts_nothing_and_a_cancelled_count_gives_nothing() {
 
 #[test]
 fn a_cancelled_plan_gives_nothing() {
-    let setup = Setup::new(Format::Ext4);
+    let setup = Setup::new();
 
     let plan = setup.backup().plan(
         &ticked(&["Documents"]),
@@ -614,7 +608,7 @@ fn a_kept_name_puts_the_date_before_the_extension() {
 
 #[test]
 fn files_can_go_into_another_folder_below_which_they_keep_their_folders() {
-    let setup = Setup::new(Format::Ext4);
+    let setup = Setup::new();
     let target = Path::new("/home/anna/Restored/2026");
     let plan = setup
         .backup()
@@ -651,7 +645,7 @@ fn files_can_go_into_another_folder_below_which_they_keep_their_folders() {
 
 #[test]
 fn files_already_in_another_folder_are_asked_about_there() {
-    let setup = Setup::new(Format::Ext4);
+    let setup = Setup::new();
     setup.system.add_dir_on_device("/home/anna/Restored", 1);
     setup
         .system
@@ -671,7 +665,7 @@ fn files_already_in_another_folder_are_asked_about_there() {
 
 #[test]
 fn nothing_is_ever_restored_onto_the_stick() {
-    let setup = Setup::new(Format::Ext4);
+    let setup = Setup::new();
     let backup = setup.backup();
     let on_stick = Path::new("/media/anna/BACKUP-A/restored");
 
@@ -699,7 +693,7 @@ fn nothing_is_ever_restored_onto_the_stick() {
 
 #[test]
 fn the_suggested_folder_is_new_and_in_the_home_folder() {
-    let setup = Setup::new(Format::Ext4);
+    let setup = Setup::new();
     let now = ClockTime {
         year: 2026,
         month: 11,
@@ -725,7 +719,7 @@ fn the_suggested_folder_is_new_and_in_the_home_folder() {
 
 #[test]
 fn a_file_in_the_way_of_the_target_folder_stops_every_file() {
-    let setup = Setup::new(Format::Ext4);
+    let setup = Setup::new();
     setup
         .system
         .add_file("/home/anna/Restored", b"a file", time(1));
@@ -769,7 +763,7 @@ fn a_left_over_is_the_temporary_name_of_another_process() {
 
 #[test]
 fn files_left_over_by_a_restore_that_crashed_are_removed_where_it_writes() {
-    let setup = Setup::new(Format::Ext4);
+    let setup = Setup::new();
     let other = std::process::id().wrapping_add(1);
     let own = std::process::id();
     let documents = PathBuf::from(HOME).join("Documents");
@@ -813,13 +807,12 @@ fn files_left_over_by_a_restore_that_crashed_are_removed_where_it_writes() {
 #[test]
 fn a_restore_on_a_worker_thread_reports_its_progress_and_ends() {
     let report = "Documents/report.pdf";
-    let setup = Setup::new(Format::Ext4);
+    let setup = Setup::new();
     let plan = setup.plan(&ticked(&[report]));
     let system = Arc::new(setup.system);
     let restoring = Restoring {
         medium: Arc::new(setup.medium),
         root: PathBuf::from(ROOT),
-        format: setup.format,
         system: system.clone(),
         home: PathBuf::from(HOME),
         clock: Arc::new(crate::ports::fake::FakeClock::at(time(0))),
@@ -844,7 +837,7 @@ fn a_restore_on_a_worker_thread_reports_its_progress_and_ends() {
 
 #[test]
 fn only_the_time_of_restored_files_counts() {
-    let setup = Setup::new(Format::Ext4);
+    let setup = Setup::new();
     let plan = setup.plan(&ticked(&["notes.txt"]));
     let restore = |cancelling: bool| {
         let cancel = AtomicBool::new(false);

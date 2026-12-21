@@ -76,8 +76,8 @@ fn stick() -> Snapshot {
     }
 }
 
-/// [`stick`], with its file system not mounted, as Ubuntu leaves an Ext4 stick
-/// (I-205).
+/// [`stick`], with its file system not mounted, as when it was unmounted in the file
+/// manager.
 fn unopened_stick() -> Snapshot {
     let mut snapshot = stick();
     snapshot.volumes[0].mount_point = None;
@@ -155,7 +155,7 @@ impl Test {
         self.files
             .create_dir(&Path::new(ROOT).join(".babawus"))
             .unwrap();
-        save(&*self.files, &UTC, Path::new(ROOT), Format::ExFat, &config).unwrap();
+        save(&*self.files, &UTC, Path::new(ROOT), &config).unwrap();
     }
 
     /// Polls, as the GUI's timer does, until `done` holds for the view.
@@ -278,44 +278,17 @@ fn ejecting_says_so_and_then_tells_how_it_went() {
 }
 
 #[test]
-fn opening_a_stick_lists_its_medium_selected() {
-    let mut test = Test::new(Snapshot::default());
-    test.make_babawus_medium();
+fn a_stick_the_desktop_didnt_open_isnt_listed() {
+    let mut test = Test::ready();
+
     test.sticks.set(unopened_stick());
-    let view = test.wait_for(|view| start_view(view).selected.as_deref() == Some(STICK));
-    let DetailsView::Stick { details, .. } = &start_view(&view).details else {
-        panic!("no details");
-    };
-    assert_eq!(details.buttons[0].action, Action::Open);
+    let view = test.wait_for(|view| start_view(view).rows.is_empty());
 
-    test.app.intent(Intent::Act(Action::Open));
-    let view = test.wait_for(|view| start_view(view).selected.as_deref() == Some(VOLUME));
-
-    let start = start_view(&view);
-    assert_eq!(start.rows.len(), 1);
+    assert_eq!(start_view(&view).selected, None);
     assert!(matches!(
-        &start.details,
-        DetailsView::Stick { notice: None, .. }
+        &start_view(&view).details,
+        DetailsView::Empty { text, .. } if *text == Text::PlugIn.get(en())
     ));
-}
-
-#[test]
-fn a_stick_that_cant_be_opened_says_so() {
-    let mut test = Test::new(unopened_stick());
-    *test.sticks.opened.lock().unwrap() =
-        Err(crate::error::Error::of(crate::error::Kind::NoPermission));
-    test.wait_for(|view| start_view(view).selected.as_deref() == Some(STICK));
-
-    test.app.intent(Intent::Act(Action::Open));
-    let failed = Text::OpenFailed.fill(en(), &[("label", "BACKUP-A")]);
-    let view = test.wait_for(|view| {
-        matches!(
-            &start_view(view).details,
-            DetailsView::Stick { notice: Some(notice), .. } if *notice == failed
-        )
-    });
-
-    assert_eq!(start_view(&view).selected.as_deref(), Some(STICK));
 }
 
 #[test]
@@ -423,7 +396,7 @@ fn add_a_bad_name(test: &Test) {
         panic!("no configuration")
     };
     config.computers[0].accounts[0].selected = vec!["Documents".to_owned()];
-    save(&*test.files, &UTC, Path::new(ROOT), Format::ExFat, &config).unwrap();
+    save(&*test.files, &UTC, Path::new(ROOT), &config).unwrap();
 }
 
 /// A backup that waits at a name that can't be stored.
@@ -960,53 +933,6 @@ fn the_setup_is_read_and_changes_wait_for_save() {
 }
 
 #[test]
-fn only_an_ext4_stick_has_the_setting_for_names_windows_cannot_read() {
-    let mut test = Test::ready();
-    let view = open_setup(&mut test);
-    let Screen::Setup(SetupView::Overview {
-        allow_any_names, ..
-    }) = view.screen
-    else {
-        unreachable!()
-    };
-    assert_eq!(allow_any_names, None);
-
-    let mut ext4 = stick();
-    ext4.volumes[0].file_system = "ext4".to_owned();
-    let mut test = Test::new(Snapshot::default());
-    test.make_babawus_medium();
-    test.sticks.set(ext4);
-    test.wait_for(|view| start_view(view).selected.is_some());
-    open_setup(&mut test);
-
-    test.app
-        .intent(Intent::Setup(SetupEvent::AllowAnyNames(true)));
-    test.app.intent(Intent::SaveSetup);
-    let view = test.wait_for(|view| {
-        matches!(
-            &view.screen,
-            Screen::Setup(SetupView::Overview {
-                busy: false,
-                notice: Some(_),
-                ..
-            })
-        )
-    });
-
-    let Screen::Setup(SetupView::Overview {
-        allow_any_names, ..
-    }) = view.screen
-    else {
-        unreachable!()
-    };
-    assert_eq!(allow_any_names, Some(true));
-    let Ok(Loaded::Ready(config)) = load(&*test.files, Path::new(ROOT)) else {
-        panic!("the setup isn't saved");
-    };
-    assert!(config.allow_any_names);
-}
-
-#[test]
 fn leaving_the_setup_with_unsaved_changes_asks_first() {
     let mut test = Test::ready();
     let view = open_setup(&mut test);
@@ -1144,27 +1070,6 @@ fn chosen_names_the_stick_cannot_store_follow_the_choice() {
     test.app.intent(Intent::Choose(ChooseEvent::Toggle(odd)));
     let view = test.wait_for(|view| !choose_view(view).counting);
     assert!(choose_view(&view).names.is_some());
-}
-
-#[test]
-fn chosen_names_go_by_the_setup_also_before_it_is_saved() {
-    let mut ext4 = stick();
-    ext4.volumes[0].file_system = "ext4".to_owned();
-    let mut test = Test::new(Snapshot::default());
-    test.make_babawus_medium();
-    add_a_bad_name(&test);
-    test.sticks.set(ext4);
-    test.wait_for(|view| start_view(view).selected.is_some());
-    let view = open_choose(&mut test);
-    assert!(choose_view(&view).names.is_some());
-
-    test.app.intent(Intent::CloseChoose(false));
-    test.app
-        .intent(Intent::Setup(SetupEvent::AllowAnyNames(true)));
-    test.app.intent(Intent::OpenChoose);
-    let view = test.wait_for(|view| !choose_view(view).counting);
-
-    assert_eq!(choose_view(&view).names, None);
 }
 
 #[test]

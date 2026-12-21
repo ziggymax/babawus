@@ -318,16 +318,13 @@ Free some space.",
     #[test]
     fn a_message_of_a_headline_and_an_advice_is_shown_whole_and_each_ends_a_sentence() {
         let texts = texts(&[
-            ("StickNotOpened", "The stick isn't opened"),
-            ("StickNotOpenedAdvice_1", "Pull it out and plug it back in."),
+            ("StickCantBeUsed", "The stick can't be used yet"),
+            ("StickCantBeUsedAdvice_2", "Prepare it."),
         ]);
 
-        let built = build("#1", &texts, QUOTES).unwrap();
+        let built = build("#2", &texts, QUOTES).unwrap();
 
-        assert_eq!(
-            built.text,
-            "#1 The stick isn't opened. Pull it out and plug it back in."
-        );
+        assert_eq!(built.text, "#2 The stick can't be used yet. Prepare it.");
     }
 
     #[test]
@@ -430,11 +427,11 @@ Free some space.",
     #[test]
     fn the_numbers_without_an_entry_are_found() {
         let text: String = (1..=65)
-            .filter(|number| ![3, 40].contains(number))
+            .filter(|number| ![3, 41].contains(number))
             .map(|number| format!("#{number} Something.\n"))
             .collect();
 
-        assert_eq!(missing_entries(&text), [3, 40]);
+        assert_eq!(missing_entries(&text), [3, 41]);
     }
 
     #[test]

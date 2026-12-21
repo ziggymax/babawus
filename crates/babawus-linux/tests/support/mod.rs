@@ -23,12 +23,6 @@ static NEXT_ID: AtomicU32 = AtomicU32::new(0);
 
 static SETTING_UP: Mutex<()> = Mutex::new(());
 
-#[derive(Clone, Copy, Debug)]
-pub enum MediumFormat {
-    ExFat,
-    Ext4,
-}
-
 /// A mounted file system in an image file. Dropping it unmounts and removes everything.
 pub struct LoopMedium {
     dir: PathBuf,
@@ -38,9 +32,9 @@ pub struct LoopMedium {
 }
 
 impl LoopMedium {
-    /// Creates an image of `size` bytes, formats it as `format` and mounts it so that the
-    /// current user can write to it.
-    pub fn new(format: MediumFormat, size: u64) -> Self {
+    /// Creates an image of `size` bytes, formats it as exFAT and mounts it so that the current
+    /// user can write to it.
+    pub fn new(size: u64) -> Self {
         let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
         let name = format!("babawus-medium-{}-{id}", std::process::id());
         let dir = std::env::temp_dir().join(name);
@@ -71,7 +65,7 @@ impl LoopMedium {
         ]);
         check_device(&medium.device, &backing_file, &image).expect("refusing to format");
 
-        medium.format_and_mount(format);
+        medium.format_and_mount();
         medium
     }
 
@@ -85,58 +79,31 @@ impl LoopMedium {
         sudo(&["mount", "-o", "remount,ro", path_str(&self.mount_point)]);
     }
 
-    fn format_and_mount(&mut self, format: MediumFormat) {
+    fn format_and_mount(&mut self) {
         let device = self.device.clone();
-        self.format(format);
+        self.format();
         // udev looks at a device again when whoever wrote to it closes it, and udisks2 reports
         // what udev found. On a busy machine that look can come too early, or be lost, and
         // udisks2 then reports no label and no file system for good. So ask udev to look again,
         // now that the file system is there, and wait until it has (T-044).
         sudo(&["udevadm", "trigger", "--action=change", "--settle", &device]);
-        self.mount(format);
+        self.mount();
     }
 
-    fn format(&self, format: MediumFormat) {
-        let device = self.device.clone();
-        match format {
-            MediumFormat::ExFat => sudo(&["mkfs.exfat", "-L", LABEL, &device]),
-            MediumFormat::Ext4 => sudo(&[
-                "mkfs.ext4",
-                "-q",
-                "-L",
-                LABEL,
-                "-m",
-                "0",
-                "-E",
-                "lazy_itable_init=0,lazy_journal_init=0",
-                &device,
-            ]),
-        }
+    fn format(&self) {
+        sudo(&["mkfs.exfat", "-L", LABEL, &self.device]);
     }
 
-    fn mount(&mut self, format: MediumFormat) {
+    fn mount(&mut self) {
         let device = self.device.clone();
         let mount_point = path_str(&self.mount_point).to_owned();
-        let owner = format!(
-            "{}:{}",
+        let options = format!(
+            "uid={},gid={}",
             command_output("id", &["-u"]),
             command_output("id", &["-g"])
         );
-
-        match format {
-            MediumFormat::ExFat => {
-                let (uid, gid) = owner.split_once(':').expect("owner is uid:gid");
-                let options = format!("uid={uid},gid={gid}");
-                sudo(&["mount", "-o", &options, &device, &mount_point]);
-                self.mounted = true;
-            }
-            MediumFormat::Ext4 => {
-                sudo(&["mount", &device, &mount_point]);
-                self.mounted = true;
-                sudo(&["chown", &owner, &mount_point]);
-                sudo(&["chmod", "0777", &mount_point]);
-            }
-        }
+        sudo(&["mount", "-o", &options, &device, &mount_point]);
+        self.mounted = true;
     }
 }
 

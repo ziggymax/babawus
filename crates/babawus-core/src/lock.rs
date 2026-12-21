@@ -16,9 +16,8 @@ use std::sync::{Mutex, MutexGuard};
 use serde::{Deserialize, Serialize};
 
 use crate::fs::FileSystem;
-use crate::medium::{FILE_MODE, LOCK_FILE, read_file, set_mode};
+use crate::medium::{LOCK_FILE, read_file};
 use crate::ports::Locks;
-use crate::versions::Format;
 
 /// The runs of this process that hold a lock. A lock with this process's ID and any other run ID
 /// is left over, for example because the medium was pulled during a backup.
@@ -128,7 +127,6 @@ impl<'a> MediumLock<'a> {
     pub fn take(
         medium: &'a dyn FileSystem,
         root: &'a Path,
-        format: Format,
         locks: &dyn Locks,
         this: &ThisProcess,
         run_id: &str,
@@ -151,9 +149,7 @@ impl<'a> MediumLock<'a> {
         };
         let text = toml::to_string(&holder).map_err(error::Error::failed)?;
         let mut file = medium.create_new(&path)?;
-        let written = set_mode(medium, format, &path, FILE_MODE)
-            .and_then(|()| file.write_all(text.as_bytes()));
-        if let Err(error) = written {
+        if let Err(error) = file.write_all(text.as_bytes()) {
             // If this fails too, what is left isn't a live lock.
             let _ = medium.remove_file(&path);
             return Err(error.into());

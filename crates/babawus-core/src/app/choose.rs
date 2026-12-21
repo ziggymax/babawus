@@ -10,12 +10,10 @@ use crate::choose_screen::{
     totals_text,
 };
 use crate::language::Language;
-use crate::names::NameRules;
 use crate::names_screen::{NamesShown, chosen_names};
 use crate::ports::Ports;
 use crate::scan::{Destination, Skipped, scan};
 use crate::text::Text;
-use crate::versions::Format;
 use crate::work::{Job, Polled};
 
 use super::App;
@@ -69,9 +67,6 @@ pub(super) struct Target {
     pub root: PathBuf,
     /// The folder for this account, relative to the root.
     pub account: PathBuf,
-    pub format: Format,
-    /// The rules as they are in the setup, also if they aren't saved yet.
-    pub names: NameRules,
 }
 
 /// The choice being made, from opening the screen until Done or Cancel.
@@ -184,8 +179,6 @@ impl ChooseModel {
                 medium: None,
                 root: target.root.clone(),
                 account: target.account.clone(),
-                format: target.format,
-                names: target.names,
             };
             let found = scan(&*ports.files, &selection, &destination, cancel)?;
             Some(found.names())

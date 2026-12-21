@@ -22,7 +22,6 @@ use babawus_core::restore::Item;
 use babawus_core::settings::Settings;
 use babawus_core::start_screen::{self, Action};
 use babawus_core::text::{self, Text};
-use babawus_core::versions::Format;
 use gtk4::prelude::*;
 use gtk4::{
     AboutDialog, AlertDialog, Align, Application, ApplicationWindow, Box, Button, HeaderBar, Image,
@@ -384,17 +383,6 @@ impl Window {
                 window.send(Intent::FormatLabel(entry.text().to_string()));
             }
         });
-        for (button, file_system) in [(&format.exfat, Format::ExFat), (&format.ext4, Format::Ext4)]
-        {
-            let weak = Rc::downgrade(self);
-            button.connect_toggled(move |button| {
-                if button.is_active()
-                    && let Some(window) = weak.upgrade()
-                {
-                    window.send(Intent::FormatFileSystem(file_system));
-                }
-            });
-        }
         let weak = Rc::downgrade(self);
         format.understood.connect_toggled(move |button| {
             if let Some(window) = weak.upgrade() {
@@ -816,26 +804,17 @@ impl Window {
             FormatView::Choosing {
                 target,
                 label,
-                file_system,
                 understood,
                 label_problem,
                 warning,
                 can_format,
-                ext4_allowed,
-                ext4_note,
             } => {
                 page.set_target(target.as_ref());
                 if page.label.text() != label.as_str() {
                     page.label.set_text(label);
                 }
-                let chosen = match file_system {
-                    Format::ExFat => &page.exfat,
-                    Format::Ext4 => &page.ext4,
-                };
-                chosen.set_active(true);
                 page.understood.set_active(*understood);
                 page.show_choice(label_problem.as_deref(), warning.as_deref(), *can_format);
-                page.show_ext4(*ext4_allowed, *ext4_note);
             }
             FormatView::Working { label } => page.show_working(label, language),
             FormatView::Result(shown) => page.show_result(shown),
@@ -862,17 +841,9 @@ impl Window {
             SetupView::Overview {
                 label,
                 shown,
-                allow_any_names,
                 notice,
                 busy,
-            } => page.show_overview(
-                label,
-                shown,
-                *allow_any_names,
-                notice.as_deref(),
-                *busy,
-                language,
-            ),
+            } => page.show_overview(label, shown, notice.as_deref(), *busy, language),
         }
     }
 

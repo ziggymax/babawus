@@ -77,9 +77,6 @@ const IGNORE_CASE_CASES: &[Case] = &[
     ),
 ];
 
-/// For file systems that store permissions, so not exFAT.
-const MODE_CASES: &[Case] = &[("set_mode_is_exact", set_mode_is_exact)];
-
 /// Runs the cases every file system must pass, each in a new folder below `root`.
 pub fn files(fs: &dyn FileSystem, root: &Path) {
     run(CASES, fs, root);
@@ -88,11 +85,6 @@ pub fn files(fs: &dyn FileSystem, root: &Path) {
 /// Runs the cases for a file system that ignores case in names, as exFAT does.
 pub fn files_ignoring_case(fs: &dyn FileSystem, root: &Path) {
     run(IGNORE_CASE_CASES, fs, root);
-}
-
-/// Runs the cases for a file system that keeps permissions, as Ext4 does and exFAT doesn't.
-pub fn files_with_modes(fs: &dyn FileSystem, root: &Path) {
-    run(MODE_CASES, fs, root);
 }
 
 fn run(cases: &[Case], fs: &dyn FileSystem, root: &Path) {
@@ -384,18 +376,6 @@ fn rename_replaces_in_another_case(fs: &dyn FileSystem, dir: &Path) {
     assert_eq!(fs.read_dir(dir).unwrap().len(), 1);
 }
 
-fn set_mode_is_exact(fs: &dyn FileSystem, dir: &Path) {
-    let (file, folder) = (dir.join("file"), dir.join("folder"));
-    write(fs, &file, b"content");
-    fs.create_dir(&folder).unwrap();
-
-    fs.set_mode(&file, 0o666).unwrap();
-    fs.set_mode(&folder, 0o777).unwrap();
-
-    assert_eq!(fs.metadata(&file).unwrap().mode, 0o666);
-    assert_eq!(fs.metadata(&folder).unwrap().mode, 0o777);
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::Path;
@@ -408,8 +388,6 @@ mod tests {
         let fake = FakeFs::new();
 
         files(&fake, Path::new("/"));
-        fake.create_dir(Path::new("/modes")).unwrap();
-        files_with_modes(&fake, Path::new("/modes"));
     }
 
     #[test]

@@ -76,10 +76,7 @@ What is set up for one user account on one computer is its **backup profile**: w
 
 ### Preparing a medium
 
-Babawus only works with media formatted with exFAT or Ext4, and it always formats a medium itself before using it for the first time, so that every Babawus medium is set up in the same known way.
-
-- **exFAT is the recommended default.** It works on almost every platform, but cannot store some file and folder names. Files with such names are skipped, and reported in the verdict.
-- **Ext4** stands up better to a medium pulled out during a run, and can store any name Linux allows, once names Windows can't read are allowed in the medium's setup. But it can only be read on Linux: plugged into a Windows PC or a Mac, it looks empty or broken, and Windows may even offer to format it, which would wipe the backup. Ext4 is therefore meant for those who know the medium will only ever be used with Linux.
+Babawus only works with media formatted with exFAT, and it always formats a medium itself before using it for the first time, so that every Babawus medium is set up in the same known way. exFAT works on almost every platform, so a backup can also be read on Windows or a Mac, but it cannot store some file and folder names. Files with such names are skipped, and reported in the verdict. Babawus 1.x could also format a medium as Ext4; 2.0 left it out, to keep Babawus simple (I-207).
 
 Formatting erases everything on the medium, so it is an advanced function, and Babawus asks for explicit confirmation after an unmistakable warning.
 
@@ -143,15 +140,13 @@ How well it works depends on the size of the files. These are the figures from o
 | Files | File system | Moved one by one, as Babawus does | All moved at the end |
 | --- | --- | --- | --- |
 | 4 KiB | exFAT | 67 files/s | 228 files/s |
-| 4 KiB | Ext4 | 59 files/s | 78 files/s |
 | 64 KiB | exFAT | 54 files/s | 125 files/s |
-| 64 KiB | Ext4 | 31 files/s | 38 files/s |
 
 So 1000 files of 4 KiB take about 15 seconds on exFAT instead of 4. This is mostly felt in the first backup, since later ones only copy what has changed, and Babawus accepts it: a backup that can be trusted matters more than a fast one. The measurements are under "Speed on a real stick" in [DevEnvSetup.md](../DevEnvSetup.md).
 
 ### Handling the medium
 
-Using a medium with Babawus is the same as using it without Babawus. The system normally opens the medium when it is plugged in; where it doesn't, as with Ext4 on Ubuntu, Babawus opens it when the user presses "Open". After a successful backup, Babawus offers to eject the medium, like "Safely remove" in the file manager, so the user can pull it out right away.
+Using a medium with Babawus is the same as using it without Babawus. The system opens the medium when it is plugged in. After a successful backup, Babawus offers to eject the medium, like "Safely remove" in the file manager, so the user can pull it out right away.
 
 Limits that come from the medium itself, such as names that exFAT cannot store, or a full medium, are reported in the verdict in plain words. Babawus never renames a file to make it fit; a file that can't be stored is skipped.
 
@@ -189,9 +184,9 @@ Include 1 is the most important use case. Babawus starts with only the everyday 
 ### Excludes
 
 - **Deletion on the medium.** Babawus never deletes backups because files were deleted on the computer, or because the setup was changed. The only backups it removes are older versions beyond the limit.
-- **Opening media by itself.** Babawus only opens a medium when the user asks it to.
+- **Opening media.** Babawus never opens a medium itself; the system does.
 - **Sharing a medium with other uses.** A Babawus medium is for backups only (see "The medium belongs to Babawus").
-- **Other file systems.** Babawus only works with exFAT and Ext4 media.
+- **Other file systems.** Babawus only works with exFAT media.
 - **Scheduled backups.** Babawus never starts a backup by itself; at most, it reminds the user at login.
 - **Encryption.** Files on the medium are stored unencrypted.
 - **Synchronizing media.** Several media for the same computer are set up independently.

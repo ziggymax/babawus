@@ -8,7 +8,7 @@ use crate::format_screen::{contents_text, drive_name};
 use crate::fs::FileSystem;
 use crate::language::Language;
 use crate::log::read_runs;
-use crate::media::{Drive, Medium, Snapshot, Status, Viewer, Volume};
+use crate::media::{Drive, Medium, Snapshot, Status, Viewer};
 use crate::text::{Text, size};
 use crate::time::ClockTime;
 use crate::verdict_screen::last_backup_text;
@@ -136,8 +136,6 @@ pub fn row(medium: &Medium, checked: Option<&Checked>, language: Language) -> Ro
 /// medium's row in the list instead, and each row has its own Eject (issue 134).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Action {
-    /// Mounts a stick whose file systems aren't mounted (I-205).
-    Open,
     ShowHistory,
     WhatsBackedUp,
     /// Opens the Restore window (issue 161).
@@ -148,8 +146,7 @@ pub enum Action {
 
 impl Action {
     /// The order on the screen: the everyday actions, then the advanced ones.
-    pub const ALL: [Self; 6] = [
-        Self::Open,
+    pub const ALL: [Self; 5] = [
         Self::ShowHistory,
         Self::WhatsBackedUp,
         Self::Restore,
@@ -164,7 +161,6 @@ impl Action {
 
     pub fn label(self, language: Language) -> &'static str {
         match self {
-            Self::Open => Text::Open,
             Self::ShowHistory => Text::ShowHistory,
             Self::WhatsBackedUp => Text::WhatsBackedUp,
             Self::Restore => Text::RestoreFiles,
@@ -176,7 +172,6 @@ impl Action {
 
     fn tooltip(self) -> Text {
         match self {
-            Self::Open => Text::OpenTooltip,
             Self::ShowHistory => Text::ShowHistoryTooltip,
             Self::WhatsBackedUp => Text::WhatsBackedUpTooltip,
             Self::Restore => Text::RestoreFilesTooltip,
@@ -275,8 +270,6 @@ pub fn details(
         .into_iter()
         .filter(|action| advanced || !action.is_advanced())
         .filter(|action| match action {
-            // A medium in the list is opened already.
-            Action::Open => false,
             Action::ShowHistory => checked.is_some_and(|checked| checked.has_history),
             Action::WhatsBackedUp | Action::Restore => ready,
             // What is on a stick open for another account is unknown, so it isn't offered
@@ -310,55 +303,36 @@ pub fn details(
     }
 }
 
-/// A stick in the list that can't be backed up to as it is, but that Babawus may format: none
-/// of its file systems is opened, or it has none. It is listed so that it can be selected and
-/// then prepared, as every stick is selected on the start screen (issue 183).
+/// A stick in the list that can't be backed up to as it is, but that Babawus may format: it
+/// has no file system. It is listed so that it can be selected and then prepared, as every
+/// stick is selected on the start screen (issue 183). A stick whose file systems the desktop
+/// didn't open isn't listed at all (I-207).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unprepared {
     pub drive: Drive,
-    /// Its file systems, none of which is opened.
-    pub volumes: Vec<Volume>,
 }
 
 impl Unprepared {
-    /// What the list calls it: the first name its file systems have, or else its size, which
-    /// is short enough for the list and tells two sticks apart better than their maker does.
+    /// What the list calls it: its size, which is short enough for the list and tells two
+    /// sticks apart better than their maker does.
     pub fn label(&self, language: Language) -> String {
-        self.volumes
-            .iter()
-            .map(|volume| volume.label.trim())
-            .find(|label| !label.is_empty())
-            .map_or_else(|| size(self.drive.size, language), str::to_owned)
-    }
-
-    fn status(&self) -> Text {
-        if self.volumes.is_empty() {
-            Text::NotBackupMedium
-        } else {
-            Text::StickNotOpened
-        }
+        size(self.drive.size, language)
     }
 }
 
-/// The sticks that Babawus may format and that have no row as a medium, in the order of their
+/// The sticks that Babawus may format and that have no file system, in the order of their
 /// drives. They come after the media in the list.
 pub fn unprepared(snapshot: &Snapshot) -> Vec<Unprepared> {
-    let listed: Vec<String> = snapshot
-        .media()
-        .into_iter()
-        .map(|medium| medium.drive.object_path)
-        .collect();
     snapshot
         .formattable()
         .into_iter()
-        .filter(|target| !listed.contains(&target.drive.object_path))
-        .map(|target| Unprepared {
-            volumes: snapshot
+        .filter(|target| {
+            !snapshot
                 .volumes
                 .iter()
-                .filter(|volume| volume.drive == target.drive.object_path)
-                .cloned()
-                .collect(),
+                .any(|volume| volume.drive == target.drive.object_path)
+        })
+        .map(|target| Unprepared {
             drive: target.drive,
         })
         .collect()
@@ -370,42 +344,32 @@ pub fn unprepared_row(stick: &Unprepared, language: Language) -> Row {
         label: stick.label(language),
         babawus: false,
         checking: false,
-        tooltip: stick.status().get(language).to_owned(),
+        tooltip: Text::NotBackupMedium.get(language).to_owned(),
         eject_tooltip: Text::EjectTooltip.get(language).to_owned(),
     }
 }
 
-/// The details of a stick that can't be used yet: why not, and what to do. Its actions are
-/// "Open", for a stick with a file system (I-205), and "Prepare…", while `advanced` is on.
+/// The details of a stick that can't be used yet: why not, and what to do. Its only action is
+/// "Prepare…", while `advanced` is on.
 pub fn unprepared_details(stick: &Unprepared, language: Language, advanced: bool) -> Details {
-    let volumes: Vec<&Volume> = stick.volumes.iter().collect();
     let about = [
         drive_name(&stick.drive, language),
-        contents_text(&volumes, &HashSet::new(), language),
+        contents_text(&[], &HashSet::new(), language),
     ];
-    let explanation = if stick.volumes.is_empty() {
-        Text::ExplainNotBackupMedium
-    } else {
-        Text::StickNotOpenedAdvice
-    };
-    let buttons = [
-        (!stick.volumes.is_empty()).then_some(Action::Open),
-        advanced.then_some(Action::Prepare),
-    ]
-    .into_iter()
-    .flatten()
-    .map(|action| Button {
-        action,
-        tooltip: action.tooltip().get(language).to_owned(),
-    })
-    .collect();
+    let buttons = advanced
+        .then(|| Button {
+            action: Action::Prepare,
+            tooltip: Action::Prepare.tooltip().get(language).to_owned(),
+        })
+        .into_iter()
+        .collect();
     Details {
         label: stick.label(language),
         mark: Some(Mark::Unusable),
-        status: stick.status().get(language).to_owned(),
+        status: Text::NotBackupMedium.get(language).to_owned(),
         about: about.join(" · "),
         last_backup: None,
-        explanation: Some(explanation.get(language).to_owned()),
+        explanation: Some(Text::ExplainNotBackupMedium.get(language).to_owned()),
         start_backup: None,
         buttons,
     }
@@ -414,14 +378,12 @@ pub fn unprepared_details(stick: &Unprepared, language: Language, advanced: bool
 /// A USB stick that is plugged in, but isn't a medium in the list. See issue 121.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unlisted {
-    /// It has a file system that isn't opened, which the file manager can open.
-    NotOpened,
     /// It has no file system Babawus can open, so it has to be prepared first.
     CantBeUsed,
 }
 
-/// What kind of stick is plugged in but not listed, if any. A stick that isn't opened comes
-/// first, because the user can do something about it.
+/// What kind of stick is plugged in but not listed, if any. A stick with a file system that
+/// isn't opened isn't counted (I-207).
 pub fn unlisted(snapshot: &Snapshot) -> Option<Unlisted> {
     let listed: Vec<String> = snapshot
         .media()
@@ -439,7 +401,7 @@ pub fn unlisted(snapshot: &Snapshot) -> Option<Unlisted> {
             .iter()
             .any(|volume| on_drive(&volume.drive))
         {
-            return Some(Unlisted::NotOpened);
+            continue;
         }
         // A card reader without a card has a drive, but nothing with a size on it.
         if snapshot
@@ -466,7 +428,6 @@ pub fn empty_text(
         (Text::ChooseMedium, None)
     } else {
         match unlisted {
-            Some(Unlisted::NotOpened) => (Text::StickNotOpened, Some(Text::StickNotOpenedAdvice)),
             Some(Unlisted::CantBeUsed) => {
                 (Text::StickCantBeUsed, Some(Text::StickCantBeUsedAdvice))
             }
@@ -504,8 +465,7 @@ pub fn selection<'a>(
 /// file system, or of the drive of a stick that can't be used yet. `selected` is the row
 /// selected so far. A medium is selected as [`selection`] says. A stick that can't be used yet
 /// stays selected while it is in the list, and is selected when it is all there is in the list,
-/// so that what to do about it shows at once. When it has been opened, its medium is selected
-/// in its place (I-205).
+/// so that what to do about it shows at once.
 pub fn selected_row(
     media: &[(Medium, Option<Checked>)],
     unprepared: &[Unprepared],
@@ -517,13 +477,6 @@ pub fn selected_row(
             .any(|stick| stick.drive.object_path == selected)
     {
         return Some(selected.to_owned());
-    }
-    if let Some(selected) = selected
-        && let Some((medium, _)) = media
-            .iter()
-            .find(|(medium, _)| medium.drive.object_path == selected)
-    {
-        return Some(medium.volume.object_path.clone());
     }
     if let Some(medium) = selection(media, selected) {
         return Some(medium.volume.object_path.clone());

@@ -15,24 +15,16 @@ fn time(seconds: u64) -> SystemTime {
 struct Setup {
     source: FakeFs,
     medium: FakeFs,
-    format: Format,
-    names: NameRules,
     selected: Vec<&'static str>,
     exclusions: Exclusions,
     cancel: AtomicBool,
 }
 
 impl Setup {
-    fn new(format: Format, selected: &[&'static str]) -> Self {
-        let medium = match format {
-            Format::ExFat => FakeFs::exfat(),
-            Format::Ext4 => FakeFs::new(),
-        };
+    fn new(selected: &[&'static str]) -> Self {
         Self {
             source: FakeFs::new(),
-            medium,
-            format,
-            names: NameRules::of(format, false),
+            medium: FakeFs::exfat(),
             selected: selected.to_vec(),
             exclusions: Exclusions::default(),
             cancel: AtomicBool::new(false),
@@ -59,8 +51,6 @@ impl Setup {
             medium: Some(&self.medium),
             root: PathBuf::from("/medium"),
             account: account_folder("mint", "user"),
-            format: self.format,
-            names: self.names,
         };
         scan(&self.source, &selection, &destination, &self.cancel).expect("not cancelled")
     }
@@ -108,7 +98,7 @@ fn the_user_name_is_lower_case_in_the_account_folder() {
 
 #[test]
 fn a_selected_folder_is_scanned_with_everything_in_it() {
-    let setup = Setup::new(Format::Ext4, &["Documents"]);
+    let setup = Setup::new(&["Documents"]);
     setup.add("Documents/a.txt", b"12");
     setup.add("Documents/sub/b.txt", b"345");
     setup.add("Pictures/c.jpg", b"6");
@@ -124,7 +114,7 @@ fn a_selected_folder_is_scanned_with_everything_in_it() {
 
 #[test]
 fn a_selected_file_is_scanned_on_its_own() {
-    let setup = Setup::new(Format::Ext4, &["Documents/a.txt"]);
+    let setup = Setup::new(&["Documents/a.txt"]);
     setup.add("Documents/a.txt", b"12");
     setup.add("Documents/b.txt", b"3");
 
@@ -133,7 +123,7 @@ fn a_selected_file_is_scanned_on_its_own() {
 
 #[test]
 fn an_empty_folder_is_backed_up_too() {
-    let setup = Setup::new(Format::Ext4, &["Documents"]);
+    let setup = Setup::new(&["Documents"]);
     setup
         .source
         .add_dir_on_device(format!("{HOME}/Documents/empty"), 1);
@@ -143,7 +133,7 @@ fn an_empty_folder_is_backed_up_too() {
 
 #[test]
 fn the_whole_home_folder_can_be_selected() {
-    let setup = Setup::new(Format::Ext4, &[""]);
+    let setup = Setup::new(&[""]);
     setup.add("a.txt", b"1");
 
     assert_eq!(files(&setup.run()), ["a.txt"]);
@@ -151,7 +141,7 @@ fn the_whole_home_folder_can_be_selected() {
 
 #[test]
 fn overlapping_selections_count_once() {
-    let setup = Setup::new(Format::ExFat, &["Documents/a.txt", "Documents"]);
+    let setup = Setup::new(&["Documents/a.txt", "Documents"]);
     setup.add("Documents/a.txt", b"12");
 
     let scan = setup.run();
@@ -163,7 +153,7 @@ fn overlapping_selections_count_once() {
 
 #[test]
 fn an_unchanged_file_is_listed_but_not_counted_for_copying() {
-    let setup = Setup::new(Format::Ext4, &["a.txt"]);
+    let setup = Setup::new(&["a.txt"]);
     setup.add("a.txt", b"same");
     setup.add_copy("a.txt", b"same", time(0));
 
@@ -182,7 +172,7 @@ fn an_unchanged_file_is_listed_but_not_counted_for_copying() {
 
 #[test]
 fn a_changed_file_is_counted_for_copying() {
-    let setup = Setup::new(Format::Ext4, &["a.txt"]);
+    let setup = Setup::new(&["a.txt"]);
     setup.add("a.txt", b"longer");
     setup.add_copy("a.txt", b"old", time(0));
 
@@ -191,7 +181,7 @@ fn a_changed_file_is_counted_for_copying() {
 
 #[test]
 fn symbolic_links_and_special_files_are_ignored_without_a_report() {
-    let setup = Setup::new(Format::Ext4, &["Documents", "link"]);
+    let setup = Setup::new(&["Documents", "link"]);
     setup.add("Documents/a.txt", b"1");
     setup.source.add_other(format!("{HOME}/Documents/link"));
     setup.source.add_other(format!("{HOME}/link"));
@@ -204,7 +194,7 @@ fn symbolic_links_and_special_files_are_ignored_without_a_report() {
 
 #[test]
 fn a_symbolic_link_with_a_name_exfat_cannot_store_is_still_ignored() {
-    let setup = Setup::new(Format::ExFat, &["bad:link", "Documents"]);
+    let setup = Setup::new(&["bad:link", "Documents"]);
     setup.add("Documents/a.txt", b"1");
     setup.source.add_other(format!("{HOME}/bad:link"));
     setup.source.add_other(format!("{HOME}/Documents/bad:link"));
@@ -214,7 +204,7 @@ fn a_symbolic_link_with_a_name_exfat_cannot_store_is_still_ignored() {
 
 #[test]
 fn folders_on_another_file_system_are_not_entered() {
-    let setup = Setup::new(Format::Ext4, &["Documents"]);
+    let setup = Setup::new(&["Documents"]);
     setup.add("Documents/a.txt", b"1");
     setup
         .source
@@ -228,7 +218,7 @@ fn folders_on_another_file_system_are_not_entered() {
 
 #[test]
 fn a_selected_folder_may_be_on_another_file_system() {
-    let setup = Setup::new(Format::Ext4, &["cloud"]);
+    let setup = Setup::new(&["cloud"]);
     setup.source.add_dir_on_device(format!("{HOME}/cloud"), 2);
 
     assert_eq!(folders(&setup.run()), ["cloud"]);
@@ -236,7 +226,7 @@ fn a_selected_folder_may_be_on_another_file_system() {
 
 #[test]
 fn excluded_names_are_left_out_without_a_report() {
-    let mut setup = Setup::new(Format::Ext4, &["Documents"]);
+    let mut setup = Setup::new(&["Documents"]);
     setup.exclusions.patterns = vec!["*.tmp".to_owned(), "node_modules".to_owned()];
     setup.add("Documents/a.txt", b"1");
     setup.add("Documents/b.tmp", b"2");
@@ -251,7 +241,7 @@ fn excluded_names_are_left_out_without_a_report() {
 
 #[test]
 fn an_excluded_folder_is_left_out_with_everything_in_it() {
-    let mut setup = Setup::new(Format::Ext4, &["Documents"]);
+    let mut setup = Setup::new(&["Documents"]);
     setup.exclusions.folders = vec![PathBuf::from("Documents/old")];
     setup.add("Documents/old/sub/a.txt", b"1");
 
@@ -260,7 +250,7 @@ fn an_excluded_folder_is_left_out_with_everything_in_it() {
 
 #[test]
 fn an_excluded_file_is_left_out_without_a_report_and_nothing_else_is() {
-    let mut setup = Setup::new(Format::Ext4, &["Documents"]);
+    let mut setup = Setup::new(&["Documents"]);
     setup.exclusions.files = vec![PathBuf::from("Documents/secret.txt")];
     setup.add("Documents/secret.txt", b"1");
     setup.add("Documents/secret.txt.bak", b"2");
@@ -277,7 +267,7 @@ fn an_excluded_file_is_left_out_without_a_report_and_nothing_else_is() {
 
 #[test]
 fn a_selection_inside_an_excluded_folder_stays_excluded() {
-    let mut setup = Setup::new(Format::Ext4, &[".cache/keep.txt"]);
+    let mut setup = Setup::new(&[".cache/keep.txt"]);
     setup.exclusions.patterns = vec![".cache".to_owned()];
     setup.add(".cache/keep.txt", b"1");
 
@@ -289,7 +279,7 @@ fn a_selection_inside_an_excluded_folder_stays_excluded() {
 
 #[test]
 fn a_missing_selection_is_reported() {
-    let setup = Setup::new(Format::Ext4, &["gone"]);
+    let setup = Setup::new(&["gone"]);
 
     assert_eq!(
         setup.run().skipped,
@@ -300,7 +290,7 @@ fn a_missing_selection_is_reported() {
 #[test]
 fn a_selection_outside_the_home_folder_is_refused() {
     for path in ["../other/file", "a/../../b", "/etc/passwd"] {
-        let setup = Setup::new(Format::Ext4, &[path]);
+        let setup = Setup::new(&[path]);
         setup.source.add_file("/etc/passwd", b"secret", time(0));
 
         let scan = setup.run();
@@ -312,7 +302,7 @@ fn a_selection_outside_the_home_folder_is_refused() {
 
 #[test]
 fn a_selection_that_cannot_be_read_is_reported() {
-    let setup = Setup::new(Format::Ext4, &["secret"]);
+    let setup = Setup::new(&["secret"]);
     setup.add("secret", b"1");
     setup
         .source
@@ -326,7 +316,7 @@ fn a_selection_that_cannot_be_read_is_reported() {
 
 #[test]
 fn a_folder_that_cannot_be_read_is_reported() {
-    let setup = Setup::new(Format::Ext4, &["Documents"]);
+    let setup = Setup::new(&["Documents"]);
     setup.add("Documents/secret/a.txt", b"1");
     setup.add("Documents/b.txt", b"1");
     setup.source.fail_path(
@@ -343,7 +333,7 @@ fn a_folder_that_cannot_be_read_is_reported() {
 
 #[test]
 fn a_file_gone_between_listing_and_looking_has_disappeared() {
-    let setup = Setup::new(Format::Ext4, &["Documents"]);
+    let setup = Setup::new(&["Documents"]);
     setup.add("Documents/a.txt", b"1");
     setup.add("Documents/b.txt", b"1");
     setup
@@ -361,7 +351,7 @@ fn a_file_gone_between_listing_and_looking_has_disappeared() {
 
 #[test]
 fn a_folder_gone_before_it_is_read_has_disappeared() {
-    let setup = Setup::new(Format::Ext4, &["Documents"]);
+    let setup = Setup::new(&["Documents"]);
     setup.add("Documents/a.txt", b"1");
     let flag = AtomicBool::new(false);
     let source = CancellingSource(&setup.source, &flag, true);
@@ -374,8 +364,6 @@ fn a_folder_gone_before_it_is_read_has_disappeared() {
         medium: Some(&setup.medium),
         root: PathBuf::from("/medium"),
         account: account_folder("mint", "user"),
-        format: setup.format,
-        names: setup.names,
     };
 
     let scan = scan(&source, &selection, &destination, &setup.cancel).unwrap();
@@ -387,36 +375,20 @@ fn a_folder_gone_before_it_is_read_has_disappeared() {
 }
 
 #[test]
-fn a_name_windows_cannot_read_is_skipped_unless_an_ext4_stick_allows_it() {
+fn a_name_windows_cannot_read_is_skipped() {
     let name = "Documents/what?.txt";
-    for (format, allow_any_names, expected) in [
-        (
-            Format::ExFat,
-            true,
-            vec![skipped(name, Skip::NameInvalidChars, 1)],
-        ),
-        (
-            Format::Ext4,
-            false,
-            vec![skipped(name, Skip::NameInvalidChars, 1)],
-        ),
-        (Format::Ext4, true, vec![]),
-    ] {
-        let mut setup = Setup::new(format, &["Documents"]);
-        setup.names = NameRules::of(format, allow_any_names);
-        setup.add(name, b"1");
+    let setup = Setup::new(&["Documents"]);
+    setup.add(name, b"1");
 
-        assert_eq!(
-            setup.run().skipped,
-            expected,
-            "{format:?} {allow_any_names}"
-        );
-    }
+    assert_eq!(
+        setup.run().skipped,
+        [skipped(name, Skip::NameInvalidChars, 1)]
+    );
 }
 
 #[test]
 fn a_reserved_name_is_skipped() {
-    let setup = Setup::new(Format::Ext4, &["Documents"]);
+    let setup = Setup::new(&["Documents"]);
     setup.add("Documents/aux.txt", b"1");
 
     assert_eq!(
@@ -427,7 +399,7 @@ fn a_reserved_name_is_skipped() {
 
 #[test]
 fn a_name_that_is_not_utf8_is_skipped() {
-    let setup = Setup::new(Format::Ext4, &["Documents"]);
+    let setup = Setup::new(&["Documents"]);
     let name = OsString::from_vec(b"caf\xe9".to_vec());
     let path = Path::new(HOME).join("Documents").join(&name);
     setup.source.add_file(&path, b"1", time(0));
@@ -440,7 +412,7 @@ fn a_name_that_is_not_utf8_is_skipped() {
 
 #[test]
 fn a_skipped_folder_is_one_entry_with_its_number_of_files() {
-    let mut setup = Setup::new(Format::ExFat, &["Documents"]);
+    let mut setup = Setup::new(&["Documents"]);
     setup.exclusions.patterns = vec!["*.tmp".to_owned()];
     setup.add("Documents/bad:folder/a.txt", b"1");
     setup.add("Documents/bad:folder/b.tmp", b"1");
@@ -461,7 +433,7 @@ fn a_skipped_folder_is_one_entry_with_its_number_of_files() {
 
 #[test]
 fn a_selection_below_a_folder_with_a_bad_name_is_skipped() {
-    let setup = Setup::new(Format::ExFat, &["bad:folder/a.txt"]);
+    let setup = Setup::new(&["bad:folder/a.txt"]);
     setup.add("bad:folder/a.txt", b"1");
 
     let scan = setup.run();
@@ -474,7 +446,7 @@ fn a_selection_below_a_folder_with_a_bad_name_is_skipped() {
 
 #[test]
 fn a_name_in_the_form_of_a_version_folder_is_skipped() {
-    let setup = Setup::new(Format::Ext4, &["Documents"]);
+    let setup = Setup::new(&["Documents"]);
     setup.add("Documents/report[]pdf", b"1");
 
     assert_eq!(
@@ -484,8 +456,8 @@ fn a_name_in_the_form_of_a_version_folder_is_skipped() {
 }
 
 #[test]
-fn on_exfat_the_first_of_two_names_in_another_case_wins() {
-    let setup = Setup::new(Format::ExFat, &["Documents"]);
+fn the_first_of_two_names_in_another_case_wins() {
+    let setup = Setup::new(&["Documents"]);
     setup.add("Documents/report.pdf", b"1");
     setup.add("Documents/Report.pdf", b"2");
 
@@ -499,20 +471,8 @@ fn on_exfat_the_first_of_two_names_in_another_case_wins() {
 }
 
 #[test]
-fn on_ext4_names_in_another_case_are_all_backed_up() {
-    let setup = Setup::new(Format::Ext4, &["Documents"]);
-    setup.add("Documents/report.pdf", b"1");
-    setup.add("Documents/Report.pdf", b"2");
-
-    let scan = setup.run();
-
-    assert_eq!(scan.files_scanned, 2);
-    assert!(scan.skipped.is_empty());
-}
-
-#[test]
-fn on_exfat_a_clashing_folder_is_skipped_with_its_files() {
-    let setup = Setup::new(Format::ExFat, &["Documents"]);
+fn a_clashing_folder_is_skipped_with_its_files() {
+    let setup = Setup::new(&["Documents"]);
     setup.add("Documents/Photos/a.jpg", b"1");
     setup.add("Documents/photos/b.jpg", b"1");
     setup.add("Documents/photos/c.jpg", b"1");
@@ -524,8 +484,8 @@ fn on_exfat_a_clashing_folder_is_skipped_with_its_files() {
 }
 
 #[test]
-fn on_exfat_separate_selections_can_clash() {
-    let setup = Setup::new(Format::ExFat, &["report", "Report"]);
+fn separate_selections_can_clash() {
+    let setup = Setup::new(&["report", "Report"]);
     setup.add("report", b"1");
     setup.add("Report", b"2");
 
@@ -536,8 +496,8 @@ fn on_exfat_separate_selections_can_clash() {
 }
 
 #[test]
-fn on_exfat_a_file_renamed_only_in_case_is_the_same_file() {
-    let setup = Setup::new(Format::ExFat, &["Report.pdf"]);
+fn a_file_renamed_only_in_case_is_the_same_file() {
+    let setup = Setup::new(&["Report.pdf"]);
     setup.add("Report.pdf", b"same");
     setup.add_copy("report.pdf", b"same", time(0));
 
@@ -545,19 +505,10 @@ fn on_exfat_a_file_renamed_only_in_case_is_the_same_file() {
 }
 
 #[test]
-fn on_ext4_a_file_renamed_only_in_case_is_a_new_file() {
-    let setup = Setup::new(Format::Ext4, &["Report.pdf"]);
-    setup.add("Report.pdf", b"same");
-    setup.add_copy("report.pdf", b"same", time(0));
-
-    assert_eq!(setup.run().files_to_copy, 1);
-}
-
-#[test]
 fn a_path_too_long_for_the_medium_is_skipped() {
     let long = "a".repeat(200);
     let deep = vec![long; 21].join("/");
-    let setup = Setup::new(Format::Ext4, &[""]);
+    let setup = Setup::new(&[""]);
     setup.add(&deep, b"1");
 
     let scan = setup.run();
@@ -607,10 +558,6 @@ impl FileSystem for CancellingSource<'_> {
         self.0.remove_file(path)
     }
 
-    fn set_mode(&self, path: &Path, mode: u32) -> error::Result<()> {
-        self.0.set_mode(path, mode)
-    }
-
     fn free_space(&self, path: &Path) -> error::Result<u64> {
         self.0.free_space(path)
     }
@@ -622,7 +569,7 @@ impl FileSystem for CancellingSource<'_> {
 
 #[test]
 fn cancelling_stops_the_scan_part_way_through_a_folder() {
-    let setup = Setup::new(Format::Ext4, &["Documents"]);
+    let setup = Setup::new(&["Documents"]);
     setup.add("Documents/a.txt", b"1");
     let source = CancellingSource(&setup.source, &setup.cancel, false);
     let selection = Selection {
@@ -634,8 +581,6 @@ fn cancelling_stops_the_scan_part_way_through_a_folder() {
         medium: Some(&setup.medium),
         root: PathBuf::from("/medium"),
         account: account_folder("mint", "user"),
-        format: setup.format,
-        names: setup.names,
     };
 
     assert!(scan(&source, &selection, &destination, &setup.cancel).is_none());
@@ -643,7 +588,7 @@ fn cancelling_stops_the_scan_part_way_through_a_folder() {
 
 #[test]
 fn cancelling_stops_the_scan() {
-    let setup = Setup::new(Format::Ext4, &["Documents"]);
+    let setup = Setup::new(&["Documents"]);
     setup.add("Documents/a.txt", b"1");
     setup.cancel.store(true, Ordering::Relaxed);
     let selection = Selection {
@@ -655,8 +600,6 @@ fn cancelling_stops_the_scan() {
         medium: Some(&setup.medium),
         root: PathBuf::from("/medium"),
         account: account_folder("mint", "user"),
-        format: setup.format,
-        names: setup.names,
     };
 
     assert!(scan(&setup.source, &selection, &destination, &setup.cancel).is_none());
@@ -664,7 +607,7 @@ fn cancelling_stops_the_scan() {
 
 #[test]
 fn without_a_medium_to_compare_with_the_same_names_are_found() {
-    let setup = Setup::new(Format::ExFat, &["Documents"]);
+    let setup = Setup::new(&["Documents"]);
     setup.add("Documents/a: b.txt", b"1");
     setup.add("Documents/Report.txt", b"12");
     setup.add("Documents/report.txt", b"1");
@@ -673,8 +616,6 @@ fn without_a_medium_to_compare_with_the_same_names_are_found() {
         medium: None,
         root: PathBuf::from("/medium"),
         account: account_folder("mint", "user"),
-        format: setup.format,
-        names: setup.names,
     };
     let selection = Selection {
         home: PathBuf::from(HOME),
@@ -707,7 +648,7 @@ fn a_name_chosen_twice_is_skipped_once() {
         "Documents/b?.txt",
     ];
     for count in 2..=selected.len() {
-        let setup = Setup::new(Format::ExFat, &selected[..count]);
+        let setup = Setup::new(&selected[..count]);
         setup.add("Documents/Live./a?.txt", b"1");
         setup.add("Documents/b?.txt", b"1");
 
@@ -723,7 +664,7 @@ fn a_name_chosen_twice_is_skipped_once() {
 
 #[test]
 fn cancelling_stops_the_count_in_a_folder_with_a_bad_name() {
-    let setup = Setup::new(Format::ExFat, &["Live."]);
+    let setup = Setup::new(&["Live."]);
     setup.add("Live./a.txt", b"1");
     let source = CancellingSource(&setup.source, &setup.cancel, false);
     let selection = Selection {
@@ -735,8 +676,6 @@ fn cancelling_stops_the_count_in_a_folder_with_a_bad_name() {
         medium: Some(&setup.medium),
         root: PathBuf::from("/medium"),
         account: account_folder("mint", "user"),
-        format: setup.format,
-        names: setup.names,
     };
 
     assert!(scan(&source, &selection, &destination, &setup.cancel).is_none());
@@ -744,10 +683,7 @@ fn cancelling_stops_the_count_in_a_folder_with_a_bad_name() {
 
 #[test]
 fn another_drive_in_a_folder_with_a_bad_name_is_reported_on_its_own() {
-    let setup = Setup::new(
-        Format::ExFat,
-        &["Live.", "Live./cloud", "Live./cloud/a.txt"],
-    );
+    let setup = Setup::new(&["Live.", "Live./cloud", "Live./cloud/a.txt"]);
     for (folder, device) in [("", 1), ("Live.", 1), ("Live./cloud", 2)] {
         let path = Path::new(HOME).join(folder);
         setup.source.add_dir_on_device(path, device);

@@ -53,8 +53,8 @@ The P-interface is not one big interface but several small ones, called **ports*
 | Port | What it covers |
 | --- | --- |
 | Files | Reading, writing, renaming and removing files and folders, free space, and flushing a medium |
-| Sticks | Listing, mounting, ejecting and formatting USB media |
-| Identity | The computer's identity and name, the user, and whether the user is an administrator |
+| Sticks | Listing, ejecting and formatting USB media |
+| Identity | The computer's identity and name |
 | Locations | Where the settings, the state, the autostart entry and the installed language files are |
 | Clock | The current time, and how far local time is from UTC |
 | Randomness | Random bytes, for example for run IDs |
@@ -87,11 +87,11 @@ This contains all the code needed for user interaction: showing things on the sc
 
 ## The platform layer
 
-This layer isolates the core from everything that depends on the platform: sticks, the computer's identity, where files are kept, flushing, file permissions, locks, and the operating system's errors. It implements the core's ports.
+This layer isolates the core from everything that depends on the platform: sticks, the computer's identity, where files are kept, flushing, locks, and the operating system's errors. It implements the core's ports.
 
 It does not wrap what Rust's standard library already does the same way on every platform, such as threads, timers and most file handling.
 
-Platforms are grouped by **family**, and the code is shared as high up as it can be. Differences inside a family, such as which groups count as administrator, or whether a system service is there, are found at run time, by what the system can do, not by the name of the distribution. A separate module is added only where a difference can't be expressed as data.
+Platforms are grouped by **family**, and the code is shared as high up as it can be. Differences inside a family, such as whether a system service is there, are found at run time, by what the system can do, not by the name of the distribution. A separate module is added only where a difference can't be expressed as data.
 
 For example:
 
@@ -154,7 +154,7 @@ Changes are reviewed against these rules. A rule's number never changes and is n
 | **R-8** The core uses no async runtime, and knows no toolkit's event loop. | One threading model, which works with every toolkit. |
 | **R-9** Operating system errors are turned into domain errors in the platform layer, and never reach the GUI. | The user sees the same messages on every platform. |
 | **R-10** Only plain, platform-agnostic data crosses an interface. | Each layer can change without the others. |
-| **R-11** Names on the medium are Unicode, and follow the core's rules for names every supported operating system can read. The one exception is an Ext4 stick whose setup allows names Windows can't read, which only Linux can read anyway. | A stick can be used on every supported platform. |
+| **R-11** Names on the medium are Unicode, and follow the core's rules for names every supported operating system can read. | A stick can be used on every supported platform. |
 | **R-12** The platform layer does not wrap what Rust's standard library already does the same way on every platform. | Wrapping it adds code without making porting easier. |
 | **R-13** Platforms are grouped by family. Differences inside a family are found at run time, by what the system can do, not by the distribution's name. | A new distribution or version then rarely needs new code. |
 | **R-14** Each layer is its own crate, and the core builds for every target operating system. | The build, not review, catches a dependency in the wrong direction. |

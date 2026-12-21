@@ -6,14 +6,12 @@ use std::sync::Arc;
 
 use crate::error::Kind;
 use crate::lock::ThisProcess;
-use crate::names::NameRules;
 use crate::ports::Ports;
 use crate::scan::account_folder;
 use crate::setup_screen::{
     self, Editor, HereAction, Opened, OverviewShown, SaveError, overview, save_error_text,
 };
 use crate::text::Text;
-use crate::versions::Format;
 use crate::work::{Job, Polled};
 
 use super::choose::{ChooseModel, Target};
@@ -33,8 +31,6 @@ pub enum SetupEvent {
         folder: String,
         username: String,
     },
-    /// "Allow names Windows can't read" was turned on or off.
-    AllowAnyNames(bool),
     /// A backup profile's numbers were changed (issue 136).
     Numbers {
         id: String,
@@ -48,7 +44,6 @@ pub enum SetupEvent {
 pub(super) struct SetupState {
     label: String,
     root: PathBuf,
-    format: Format,
     hostname: String,
     stage: Stage,
     notice: Option<Notice>,
@@ -102,8 +97,6 @@ pub enum SetupView {
     Overview {
         label: String,
         shown: OverviewShown,
-        /// "Allow names Windows can't read", which only an Ext4 stick has.
-        allow_any_names: Option<bool>,
         notice: Option<String>,
         busy: bool,
     },
@@ -129,7 +122,7 @@ fn here<'a>(
 impl App {
     /// Opens the setup of the medium labelled `label` at `root`, and reads it on a worker
     /// thread.
-    pub(super) fn open_setup(&mut self, label: String, root: PathBuf, format: Format) {
+    pub(super) fn open_setup(&mut self, label: String, root: PathBuf) {
         if matches!(self.showing, Showing::Setup(_)) {
             return;
         }
@@ -141,7 +134,6 @@ impl App {
                 let medium = setup_screen::Medium {
                     files: &*files,
                     root: &root,
-                    format,
                 };
                 Done::Read(match Editor::open(&medium) {
                     Ok(Opened::Editing(editor)) => Stage::Editing(editor),
@@ -158,7 +150,6 @@ impl App {
         self.showing = Showing::Setup(SetupState {
             label,
             root,
-            format,
             // Only shown in the setup, so a missing hostname stops nothing.
             hostname: self.ports.identity.hostname().unwrap_or_default(),
             stage: Stage::Loading,
@@ -239,12 +230,11 @@ impl App {
         if setup.working.is_some() {
             return;
         }
-        let (root, format) = (setup.root.clone(), setup.format);
+        let root = setup.root.clone();
         setup.working = Some(Job::start(move |_| {
             let medium = setup_screen::Medium {
                 files: &*files,
                 root: &root,
-                format,
             };
             Done::Read(match Editor::start_new(&medium) {
                 Ok(editor) => Stage::Editing(editor),
@@ -258,14 +248,6 @@ impl App {
 
     pub(super) fn setup_event(&mut self, event: SetupEvent) {
         match event {
-            SetupEvent::AllowAnyNames(allow) => {
-                if let Some(setup) = self.setup()
-                    && let Stage::Editing(editor) = &mut setup.stage
-                {
-                    editor.set_allow_any_names(allow);
-                    setup.notice = None;
-                }
-            }
             SetupEvent::Numbers {
                 id,
                 username,
@@ -335,13 +317,12 @@ impl App {
             return;
         }
         let mut editor = editor.clone();
-        let (root, format, hostname) = (setup.root.clone(), setup.format, setup.hostname.clone());
+        let (root, hostname) = (setup.root.clone(), setup.hostname.clone());
         setup.notice = None;
         setup.working = Some(Job::start(move |_| {
             let medium = setup_screen::Medium {
                 files: &*ports.files,
                 root: &root,
-                format,
             };
             let here = here(&ports, &this, &username, &hostname);
             let result = match &link_to {
@@ -366,8 +347,6 @@ impl App {
             let target = Target {
                 root: setup.root.clone(),
                 account: account_folder(&computer.folder, &self.username),
-                format: setup.format,
-                names: NameRules::of(setup.format, editor.config.allow_any_names),
             };
             let ports = Arc::clone(&self.ports);
             setup.choosing = Some(Box::new(ChooseModel::new(ports, choice, target)));
@@ -450,8 +429,6 @@ impl App {
             Stage::Editing(editor) => SetupView::Overview {
                 label: label.clone(),
                 shown: overview(editor, &here, language),
-                allow_any_names: (setup.format == Format::Ext4)
-                    .then_some(editor.config.allow_any_names),
                 notice,
                 busy,
             },

@@ -21,7 +21,7 @@ use crate::fs::{FileKind, FileSystem};
 use crate::ports::Clock;
 use crate::time::{ClockTime, local_clock};
 use crate::versions::{
-    Format, file_of_version_folder, has_version_folder_form, older_versions, version_folder,
+    file_of_version_folder, has_version_folder_form, older_versions, version_folder,
 };
 
 /// A backup profile's files on a stick, and the home folder they came from.
@@ -30,7 +30,6 @@ pub struct Backup<'a> {
     pub medium: &'a dyn FileSystem,
     /// The profile's folder on the stick, `<stick>/backup/<computer>/<user>`.
     pub root: PathBuf,
-    pub format: Format,
     /// This computer's file system.
     pub system: &'a dyn FileSystem,
     pub home: PathBuf,
@@ -101,13 +100,9 @@ impl Backup<'_> {
         Ok(items)
     }
 
+    /// Whether exFAT sees `a` and `b` as the same name, ignoring case.
     fn same_name(&self, a: &OsStr, b: &OsStr) -> bool {
-        match self.format {
-            Format::Ext4 => a == b,
-            Format::ExFat => {
-                crate::names::fold(&a.to_string_lossy()) == crate::names::fold(&b.to_string_lossy())
-            }
-        }
+        crate::names::fold(&a.to_string_lossy()) == crate::names::fold(&b.to_string_lossy())
     }
 
     fn item(&self, folder: &Path, name: &OsStr, kind: FileKind, only_older: bool) -> Item {
@@ -145,7 +140,7 @@ impl Backup<'_> {
             Err(error) if error.kind() == error::Kind::NotFound => Vec::new(),
             Err(error) => return Err(error),
         };
-        for (entry, time) in older_versions(&entries, name, self.format) {
+        for (entry, time) in older_versions(&entries, name) {
             let Ok(metadata) = self.medium.metadata(&version_folder.join(&entry)) else {
                 continue;
             };
@@ -575,7 +570,6 @@ pub enum Message {
 pub struct Restoring {
     pub medium: Arc<dyn FileSystem>,
     pub root: PathBuf,
-    pub format: Format,
     pub system: Arc<dyn FileSystem>,
     pub home: PathBuf,
     /// For the local time in the names of kept files.
@@ -596,7 +590,6 @@ impl Restoring {
             let backup = Backup {
                 medium: &*self.medium,
                 root: self.root,
-                format: self.format,
                 system: &*self.system,
                 home: self.home,
             };

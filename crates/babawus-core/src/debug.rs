@@ -95,7 +95,6 @@ pub fn sticks_line(snapshot: &Snapshot) -> String {
         line.push_str(&labels.join(", "));
     }
     match start_screen::unlisted(snapshot) {
-        Some(Unlisted::NotOpened) => line.push_str("; also plugged in: one that isn't opened"),
         Some(Unlisted::CantBeUsed) => line.push_str("; also plugged in: one that can't be used"),
         None => {}
     }
@@ -208,12 +207,9 @@ mod tests {
     }
 
     #[test]
-    fn the_sticks_line_mentions_a_stick_that_isnt_opened() {
+    fn the_sticks_line_leaves_out_a_stick_that_isnt_opened() {
         let line = sticks_line(&snapshot(&[stick("a", "SMOKE", false)]));
 
-        assert_eq!(
-            line,
-            "Babawus debug sticks: listed none; also plugged in: one that isn't opened"
-        );
+        assert_eq!(line, "Babawus debug sticks: listed none");
     }
 }

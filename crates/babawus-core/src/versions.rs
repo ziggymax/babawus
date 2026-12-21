@@ -9,13 +9,6 @@ use std::time::SystemTime;
 use crate::names::fold;
 use crate::time::parse_log_timestamp;
 
-/// The file system on a medium.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Format {
-    ExFat,
-    Ext4,
-}
-
 const MAX_NAME: usize = 255;
 
 /// `YYYY-MM-DD_HHMMSS`
@@ -64,15 +57,11 @@ pub fn older_version(name: &OsStr, timestamp: &str, suffix: u32) -> OsString {
     crate::names::name_from_bytes(version)
 }
 
-/// Whether a single name fits on the medium: 255 bytes on Ext4, 255 characters on exFAT, which
-/// counts in UTF-16. A name that isn't valid UTF-8 can't be stored on exFAT at all.
-pub fn fits_on(name: &OsStr, format: Format) -> bool {
-    match format {
-        Format::Ext4 => name.len() <= MAX_NAME,
-        Format::ExFat => name
-            .to_str()
-            .is_some_and(|name| name.encode_utf16().count() <= MAX_NAME),
-    }
+/// Whether a single name fits on an exFAT medium: 255 characters, counted in UTF-16. A name that
+/// isn't valid UTF-8 can't be stored at all.
+pub fn fits_on(name: &OsStr) -> bool {
+    name.to_str()
+        .is_some_and(|name| name.encode_utf16().count() <= MAX_NAME)
 }
 
 fn is_timestamp(bytes: &[u8]) -> bool {
@@ -116,30 +105,22 @@ fn parse_version(version: &OsStr, name: &OsStr) -> Option<(Vec<u8>, u32)> {
         .then_some((timestamp.to_vec(), suffix))
 }
 
-/// The form of `name` to compare with. On exFAT, a file renamed only in case still shares its
-/// version folder with the older versions in the old case.
-fn comparable(name: &OsStr, format: Format) -> OsString {
-    match format {
-        Format::ExFat => OsString::from(fold(&name.to_string_lossy())),
-        Format::Ext4 => name.to_owned(),
-    }
+/// The form of `name` to compare with. exFAT ignores case, so a file renamed only in case still
+/// shares its version folder with the older versions in the old case.
+fn comparable(name: &OsStr) -> OsString {
+    OsString::from(fold(&name.to_string_lossy()))
 }
 
 /// The older versions of the file `name` to remove from a version folder that holds `entries`,
 /// so that `keep` remain. Anything that isn't an older version of this file is left alone.
 ///
 /// The oldest are decided by the timestamp and suffix, not by sorting the names as text.
-pub fn versions_to_remove(
-    entries: &[OsString],
-    name: &OsStr,
-    keep: usize,
-    format: Format,
-) -> Vec<OsString> {
-    let name = comparable(name, format);
+pub fn versions_to_remove(entries: &[OsString], name: &OsStr, keep: usize) -> Vec<OsString> {
+    let name = comparable(name);
     let mut versions: Vec<_> = entries
         .iter()
         .filter_map(|entry| {
-            let order = parse_version(&comparable(entry, format), &name)?;
+            let order = parse_version(&comparable(entry), &name)?;
             Some((order, entry))
         })
         .collect();
@@ -173,16 +154,12 @@ pub fn file_of_version_folder(folder: &OsStr) -> Option<OsString> {
 
 /// The older versions of the file `name` among `entries`, the names in its version folder, with
 /// the time each was replaced, newest first. Anything else in the folder is left out.
-pub fn older_versions(
-    entries: &[OsString],
-    name: &OsStr,
-    format: Format,
-) -> Vec<(OsString, SystemTime)> {
-    let comparable_name = comparable(name, format);
+pub fn older_versions(entries: &[OsString], name: &OsStr) -> Vec<(OsString, SystemTime)> {
+    let comparable_name = comparable(name);
     let mut versions: Vec<_> = entries
         .iter()
         .filter_map(|entry| {
-            let (timestamp, suffix) = parse_version(&comparable(entry, format), &comparable_name)?;
+            let (timestamp, suffix) = parse_version(&comparable(entry), &comparable_name)?;
             let time = replaced_at(&timestamp)?;
             Some(((timestamp, suffix), time, entry.clone()))
         })
@@ -268,30 +245,22 @@ mod tests {
     }
 
     #[test]
-    fn ext4_counts_bytes() {
-        assert!(fits_on(os(&"a".repeat(255)), Format::Ext4));
-        assert!(!fits_on(os(&"a".repeat(256)), Format::Ext4));
-        assert!(!fits_on(os(&"é".repeat(128)), Format::Ext4));
-    }
-
-    #[test]
     fn exfat_counts_characters() {
-        assert!(fits_on(os(&"é".repeat(255)), Format::ExFat));
-        assert!(!fits_on(os(&"é".repeat(256)), Format::ExFat));
+        assert!(fits_on(os(&"é".repeat(255))));
+        assert!(!fits_on(os(&"é".repeat(256))));
     }
 
     #[test]
     fn exfat_counts_a_character_outside_the_basic_plane_as_two() {
-        assert!(fits_on(os(&"😀".repeat(127)), Format::ExFat));
-        assert!(!fits_on(os(&"😀".repeat(128)), Format::ExFat));
+        assert!(fits_on(os(&"😀".repeat(127))));
+        assert!(!fits_on(os(&"😀".repeat(128))));
     }
 
     #[test]
     fn a_name_that_is_not_utf8_does_not_fit_on_exfat() {
         let name = crate::names::name_from_bytes(b"caf\xe9".to_vec());
 
-        assert!(!fits_on(&name, Format::ExFat));
-        assert!(fits_on(&name, Format::Ext4));
+        assert!(!fits_on(&name));
     }
 
     #[test]
@@ -302,7 +271,7 @@ mod tests {
             "report[2026-10-27_080544].pdf",
         ]);
 
-        let remove = versions_to_remove(&entries, os("report.pdf"), 2, Format::Ext4);
+        let remove = versions_to_remove(&entries, os("report.pdf"), 2);
 
         assert_eq!(remove, ["report[2026-10-20_141002].pdf"]);
     }
@@ -311,17 +280,14 @@ mod tests {
     fn removes_nothing_when_within_the_limit() {
         let entries = names(&["report[2026-10-20_141002].pdf"]);
 
-        assert!(versions_to_remove(&entries, os("report.pdf"), 1, Format::Ext4).is_empty());
+        assert!(versions_to_remove(&entries, os("report.pdf"), 1).is_empty());
     }
 
     #[test]
     fn keeping_none_removes_all() {
         let entries = names(&["report[2026-10-20_141002].pdf"]);
 
-        assert_eq!(
-            versions_to_remove(&entries, os("report.pdf"), 0, Format::Ext4).len(),
-            1
-        );
+        assert_eq!(versions_to_remove(&entries, os("report.pdf"), 0).len(), 1);
     }
 
     #[test]
@@ -333,7 +299,7 @@ mod tests {
             "report[2026-11-03_175400-3].pdf",
         ]);
 
-        let remove = versions_to_remove(&entries, os("report.pdf"), 1, Format::Ext4);
+        let remove = versions_to_remove(&entries, os("report.pdf"), 1);
 
         assert_eq!(
             remove,
@@ -358,7 +324,7 @@ mod tests {
             "other[2026-11-03_175400].pdf",
         ]);
 
-        assert!(versions_to_remove(&entries, os("report.pdf"), 0, Format::Ext4).is_empty());
+        assert!(versions_to_remove(&entries, os("report.pdf"), 0).is_empty());
     }
 
     #[test]
@@ -366,11 +332,11 @@ mod tests {
         let entries = names(&["archive[2026-11-03_175400]", "archive[2026-11-03_175400]."]);
 
         assert_eq!(
-            versions_to_remove(&entries, os("archive"), 0, Format::Ext4),
+            versions_to_remove(&entries, os("archive"), 0),
             ["archive[2026-11-03_175400]"]
         );
         assert_eq!(
-            versions_to_remove(&entries, os("archive."), 0, Format::Ext4),
+            versions_to_remove(&entries, os("archive."), 0),
             ["archive[2026-11-03_175400]."]
         );
     }
@@ -382,28 +348,16 @@ mod tests {
             "REPORT[2026-11-04_175400].PDF",
         ]);
 
-        let remove = versions_to_remove(&entries, os("Report.pdf"), 1, Format::ExFat);
+        let remove = versions_to_remove(&entries, os("Report.pdf"), 1);
 
         assert_eq!(remove, ["report[2026-11-03_175400].pdf"]);
-    }
-
-    #[test]
-    fn on_ext4_versions_in_another_case_are_left_alone() {
-        let entries = names(&["report[2026-11-03_175400].pdf"]);
-
-        let remove = versions_to_remove(&entries, os("Report.pdf"), 0, Format::Ext4);
-
-        assert!(remove.is_empty());
     }
 
     #[test]
     fn a_name_with_brackets_works() {
         let entries = names(&["a[b][2026-11-03_175400].txt"]);
 
-        assert_eq!(
-            versions_to_remove(&entries, os("a[b].txt"), 0, Format::Ext4).len(),
-            1
-        );
+        assert_eq!(versions_to_remove(&entries, os("a[b].txt"), 0).len(), 1);
     }
 
     #[test]
@@ -436,7 +390,7 @@ mod tests {
             "notes.txt",
         ]);
 
-        let versions = older_versions(&entries, os("report.pdf"), Format::Ext4);
+        let versions = older_versions(&entries, os("report.pdf"));
 
         let names: Vec<_> = versions.iter().map(|(name, _)| name.clone()).collect();
         assert_eq!(
@@ -457,11 +411,7 @@ mod tests {
     fn on_exfat_older_versions_in_another_case_count() {
         let entries = names(&["Report[2026-11-03_175400].PDF"]);
 
-        assert_eq!(
-            older_versions(&entries, os("report.pdf"), Format::ExFat).len(),
-            1
-        );
-        assert!(older_versions(&entries, os("report.pdf"), Format::Ext4).is_empty());
+        assert_eq!(older_versions(&entries, os("report.pdf")).len(), 1);
     }
 
     fn names_of(names: &[&str]) -> Vec<OsString> {
