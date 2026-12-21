@@ -75,6 +75,25 @@ fn wait_until(mut done: impl FnMut() -> bool) {
     }
 }
 
+/// How long a test keeps trying to unmount while the medium is busy.
+const BUSY_WAIT: Duration = Duration::from_secs(5);
+
+/// Unmounts `partition`, trying again for a short while if it is busy: right after a mount,
+/// the desktop's volume monitor (such as GNOME's `gvfs-udisks2-volume-monitor`) may still be
+/// reading the new file system, and udisks2 then answers Busy for a moment.
+fn unmount_soon(udisks: &RealSticks, partition: &str, what: &str) {
+    let start = Instant::now();
+    loop {
+        match udisks.unmount_all(&[partition.to_string()]) {
+            Ok(()) => return,
+            Err(EjectError::Busy) if start.elapsed() < BUSY_WAIT => {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            Err(error) => panic!("{what}: {error:?}"),
+        }
+    }
+}
+
 #[test]
 #[ignore = "needs sudo, loop devices and udisks2"]
 fn unmounts_the_medium() {
@@ -83,9 +102,7 @@ fn unmounts_the_medium() {
         wait_until(|| !mount_points(udisks, &partition).is_empty());
         let root = mount_points(udisks, &partition).remove(0);
 
-        udisks
-            .unmount_all(std::slice::from_ref(&partition))
-            .expect("unmounting works");
+        unmount_soon(udisks, &partition, "unmounting works");
 
         wait_until(|| mount_points(udisks, &partition).is_empty());
         assert!(!is_mounted(&root));
@@ -106,9 +123,11 @@ fn a_medium_in_use_is_busy_and_stays_mounted() {
         assert_eq!(result, Err(EjectError::Busy));
         assert!(is_mounted(&root));
         drop(open_file);
-        udisks
-            .unmount_all(std::slice::from_ref(&partition))
-            .expect("unmounting works once the file is closed");
+        unmount_soon(
+            udisks,
+            &partition,
+            "unmounting works once the file is closed",
+        );
     });
 }
 
@@ -118,9 +137,7 @@ fn opens_a_medium_that_is_not_mounted() {
     with_udisks(|udisks| {
         let (_blank, partition) = mounted_medium(udisks, "TEST-OPEN");
         wait_until(|| !mount_points(udisks, &partition).is_empty());
-        udisks
-            .unmount_all(std::slice::from_ref(&partition))
-            .expect("unmounting works");
+        unmount_soon(udisks, &partition, "unmounting works");
         wait_until(|| mount_points(udisks, &partition).is_empty());
 
         udisks
@@ -130,9 +147,7 @@ fn opens_a_medium_that_is_not_mounted() {
         wait_until(|| !mount_points(udisks, &partition).is_empty());
         let root = mount_points(udisks, &partition).remove(0);
         assert!(is_mounted(&root));
-        udisks
-            .unmount_all(std::slice::from_ref(&partition))
-            .expect("unmounting works");
+        unmount_soon(udisks, &partition, "unmounting works");
     });
 }
 
