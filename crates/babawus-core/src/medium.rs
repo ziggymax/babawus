@@ -67,7 +67,7 @@ mod tests {
     const FILE: &str = ".babawus/file";
 
     fn medium() -> FakeFs {
-        let medium = FakeFs::new();
+        let medium = FakeFs::exfat();
         medium.add_file("/medium/.babawus/file", b"old", SystemTime::UNIX_EPOCH);
         medium
     }

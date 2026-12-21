@@ -489,3 +489,22 @@ fn only_known_babawus_media_count_as_babawus_media() {
     assert!(!Status::NotBackupMedium.is_babawus());
     assert!(!Status::OtherAccount.is_babawus());
 }
+
+#[test]
+fn file_systems_are_named_as_people_know_them() {
+    let name = |id: &str| {
+        let volume = Volume {
+            file_system: id.to_owned(),
+            ..Volume::default()
+        };
+        volume.file_system_name().map(str::to_owned)
+    };
+    assert_eq!(name("exfat").as_deref(), Some("exFAT"));
+    assert_eq!(name("ext4").as_deref(), Some("Ext4"));
+    assert_eq!(name("ext3").as_deref(), Some("Ext3"));
+    assert_eq!(name("ext2").as_deref(), Some("Ext2"));
+    assert_eq!(name("vfat").as_deref(), Some("FAT"));
+    assert_eq!(name("ntfs").as_deref(), Some("NTFS"));
+    assert_eq!(name("btrfs").as_deref(), Some("btrfs"));
+    assert_eq!(name(""), None);
+}

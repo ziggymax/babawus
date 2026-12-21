@@ -95,13 +95,7 @@ fn volume_text(volume: &Volume, babawus: &HashSet<String>, language: Language) -
         "" => Text::FormatNoLabel.get(language),
         label => label,
     };
-    let file_system = match volume.file_system.as_str() {
-        "exfat" => "exFAT",
-        "ext4" => "Ext4",
-        "vfat" => "FAT",
-        "ntfs" => "NTFS",
-        other => other,
-    };
+    let file_system = volume.file_system_name().unwrap_or_default();
     let text = format!("{label} ({file_system})");
     if babawus.contains(&volume.object_path) {
         Text::FormatWithBackups.fill(language, &[("volume", &text)])

@@ -53,7 +53,7 @@ struct Setup {
 
 impl Setup {
     fn new() -> Self {
-        let medium = FakeFs::new();
+        let medium = FakeFs::exfat();
         medium.add_dir_on_device(root().join(".babawus/tmp"), 0);
         Self {
             medium,

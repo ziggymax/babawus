@@ -668,7 +668,7 @@ struct Medium {
 
 impl Medium {
     fn new() -> Self {
-        let fake = FakeFs::new();
+        let fake = FakeFs::exfat();
         fake.add_dir_on_device("/medium/.babawus", 0);
         Self { fake }
     }
@@ -713,7 +713,7 @@ impl Medium {
 #[test]
 fn a_medium_with_no_configuration_is_not_a_babawus_medium() {
     assert_eq!(Medium::new().load(), Loaded::Missing);
-    assert_eq!(load(&FakeFs::new(), &root()).unwrap(), Loaded::Missing);
+    assert_eq!(load(&FakeFs::exfat(), &root()).unwrap(), Loaded::Missing);
 }
 
 #[test]

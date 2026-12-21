@@ -53,7 +53,7 @@ impl Setup {
     /// A medium set up for `usera`, with nothing in the home folder.
     fn empty() -> Self {
         let setup = Self {
-            medium: Arc::new(FakeFs::new()),
+            medium: Arc::new(FakeFs::exfat()),
             system: Arc::new(FakeFs::new()),
             locks: Arc::new(FakeLocks::default()),
             cancel: AtomicBool::new(false),
@@ -561,7 +561,7 @@ fn a_configuration_from_a_newer_babawus_counts_as_damaged_and_is_not_touched() {
 #[test]
 fn a_medium_without_a_babawus_folder_is_not_touched() {
     let setup = Setup::new();
-    let medium = Arc::new(FakeFs::new());
+    let medium = Arc::new(FakeFs::exfat());
     medium.add_file(root().join("holiday.jpg"), b"", at(1));
     let mut backup = setup.backup();
     backup.medium = Arc::clone(&medium) as Arc<dyn FileSystem>;
@@ -577,7 +577,7 @@ fn a_medium_without_a_babawus_folder_is_not_touched() {
 fn a_medium_whose_mount_folder_has_gone_is_reported_as_removed() {
     let setup = Setup::new();
     let mut backup = setup.backup();
-    backup.medium = Arc::new(FakeFs::new());
+    backup.medium = Arc::new(FakeFs::exfat());
 
     let outcome = setup.outcome_of(&backup);
 

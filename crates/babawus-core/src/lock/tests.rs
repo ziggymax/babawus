@@ -57,7 +57,7 @@ struct Setup {
 
 impl Setup {
     fn new() -> Self {
-        let medium = FakeFs::new();
+        let medium = FakeFs::exfat();
         medium.add_file(root().join(".babawus/file"), b"", SystemTime::UNIX_EPOCH);
         let locks = FakeLocks::default();
         locks.run(OTHER_PROCESS, PROGRAM);
