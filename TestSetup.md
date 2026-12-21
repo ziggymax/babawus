@@ -23,13 +23,12 @@ The tests on real file systems format loop devices through udisks2, which needs 
 
 ## The containers
 
-Each supported distribution has a container image, built from `containers/apt.Containerfile` or `containers/dnf.Containerfile`. `containers/common.sh` lists the distributions and their pinned images:
+Each supported distribution has a container image, built from `containers/apt.Containerfile`. `containers/common.sh` lists the distributions and their pinned images:
 
 | Distribution | Image | Package |
 | --- | --- | --- |
 | Ubuntu 24.04 (and Linux Mint 22, which is built on it) | `ubuntu:24.04` | `.deb` |
 | Ubuntu 26.04 | `ubuntu:26.04` | `.deb` |
-| Fedora 45 | `fedora:45` | `.rpm` |
 
 - `containers/check.sh` runs clippy and the unit tests in each container.
 - `containers/package.sh` builds the packages and installs each one, with all its dependencies, in a clean image of every distribution it is for, as a user would. It checks that `ldd` finds every library `/usr/bin/babawus` needs, and that the language files and `THIRD-PARTY-LICENSES` are installed.
@@ -43,15 +42,14 @@ Containers have no desktop and no USB, so they can't try the window or a stick. 
 CI runs on every pull request and every push to main, with the same scripts as the host:
 
 - **check:** fmt, clippy, the Windows build of `babawus-core` and `babawus-windows`, and all tests, including those on real file systems, directly on an Ubuntu 24.04 runner, where a polkit rule lets the runner use udisks2.
-- **check (ubuntu-26.04, fedora-45):** `containers/check.sh` for each of these. The Fedora job also builds the `.rpm` and installs it in a clean Fedora.
+- **check (ubuntu-26.04):** `containers/check.sh` for Ubuntu 26.04.
 - **package (deb):** builds the `.deb` in the Ubuntu 24.04 container and installs it on Ubuntu 24.04 and 26.04.
-- **packages:** keeps the `.deb` and the `.rpm` that the jobs above built, with a `SHA256SUMS` file, as the run's artifact `packages`. A pull request keeps only its newest: the job deletes the packages of its older runs, and its two hand-offs, so that a pull request's packages can be tried on a VM without old ones piling up. Main keeps the packages of every commit until GitHub drops them, after 90 days, so that a commit's packages can be tested on the VMs for as long as that takes. `vms/fetch-packages.sh [commit]` downloads them and checks the sums.
+- **packages:** keeps the `.deb` that the job above built, with a `SHA256SUMS` file, as the run's artifact `packages`. A pull request keeps only its newest: the job deletes the packages of its older runs, and its hand-off, so that a pull request's packages can be tried on a VM without old ones piling up. Main keeps the packages of every commit until GitHub drops them, after 90 days, so that a commit's packages can be tested on the VMs for as long as that takes. `vms/fetch-packages.sh [commit]` downloads them and checks the sums.
 The Ubuntu containers set apt up with `containers/apt-setup.sh`: a short timeout and retries, and in CI the runner's own mirror (`UBUNTU_MIRROR`) in place of Ubuntu's, which on a slow day took a job past its 30 minutes. They install with `apt-retry`, which gives each try at most 5 minutes, and goes over to Ubuntu's own servers after the first one that fails.
 
 ## Packages
 
 - **One `.deb`** serves Linux Mint and both Ubuntus. It is built on Ubuntu 24.04, the oldest of them, so that it works on the newer ones too. Debian is no longer supported.
-- **One `.rpm`** serves Fedora, with Fedora's package names for its dependencies.
 - Both install Babawus's MIT licence and `THIRD-PARTY-LICENSES`, the licences of the crates it is built from, made with `cargo-about`.
 - An interim version such as 1.2.0-alpha.1 is numbered `1.2.0~alpha.1` in both, so that it sorts before 1.2.0.
 
@@ -59,7 +57,7 @@ For a release, GitHub builds both packages, the smoke test and the tests by hand
 
 ## The VMs
 
-There are three VMs, each with the desktop its distribution ships: Linux Mint 22 with Cinnamon on X11, Ubuntu 26.04 and Fedora 45, both with GNOME on Wayland. Two VMs are enough for the `.deb`. Mint is built on Ubuntu 24.04's own archive, so it tries the `.deb` on 24.04's exact libraries, and Ubuntu 26.04 on the newest ones; that the package installs on clean Ubuntu 24.04 and 26.04 is checked in the containers on every pull request.
+There are two VMs, each with the desktop its distribution ships: Linux Mint 22 with Cinnamon on X11, and Ubuntu 26.04 with GNOME on Wayland. Mint is built on Ubuntu 24.04's own archive, so it tries the `.deb` on 24.04's exact libraries, and Ubuntu 26.04 on the newest ones; that the package installs on clean Ubuntu 24.04 and 26.04 is checked in the containers on every pull request.
 
 **libvirt in the user session.** The VMs run under KVM, managed by libvirt in the user's own session (`qemu:///session`), not the system one. Nothing about them runs as root, and the user needs no membership of the `libvirt` group, which is close to root on a computer that matters. The user is in the `kvm` group, which is all KVM needs. The user session has two limits:
 
@@ -112,7 +110,7 @@ Claude uses the driver to drive the window in every guest, and the smoke test us
 **The smoke test**, `vms/smoke.py`, tries the packages on every guest, one after another, without Claude. For each guest it:
 
 1. reverts it to `clean`, and sets its clock, which stood still in the snapshot;
-2. installs the package as a user would (`apt-get install ./babawus….deb` or `dnf install ./babawus….rpm`), after reading apt's package lists again, up to four times a minute apart, since a mirror in the middle of a sync refuses them for a while;
+2. installs the package as a user would (`apt-get install ./babawus….deb`), after reading apt's package lists again, up to four times a minute apart, since a mirror in the middle of a sync refuses them for a while;
 3. starts Babawus with `--debug=sticks`, plugs in an emulated exFAT stick labelled `SMOKE`, checks that Babawus lists it, saves a screenshot, pulls the stick out, and checks that Babawus no longer lists it;
 4. installs the tools that the tests on real file systems use, and a polkit rule that lets `tester` use udisks2 from SSH, outside the desktop session;
 5. runs the tests on real file systems, built in that distribution's container by `containers/build-tests.sh` (Mint's in Ubuntu 24.04's).

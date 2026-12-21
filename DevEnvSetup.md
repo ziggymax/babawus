@@ -22,10 +22,10 @@ To build, install Rust, `cargo-deb`, `cargo-about` and `libgtk-4-dev`, then use 
 | Check formatting and lints | `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` |
 | Run clippy and the unit tests on every supported distribution, in podman containers (`--list` names them; give names to run only those) | `containers/check.sh` |
 | Build the `.deb` package, with the licences of the crates it is built from in `THIRD-PARTY-LICENSES` | `containers/licences.sh && cargo deb -p babawus` |
-| Build the `.deb` in the Ubuntu 24.04 container and the `.rpm` in the Fedora one, and check that each installs in clean images of the distributions it is for (give `deb` or `rpm` to build only that one) | `containers/package.sh` |
-| Download the `.deb`, the `.rpm` and their `SHA256SUMS` that CI built for main's newest commit, or the commit given, and check the sums; the folder is printed last | `vms/fetch-packages.sh [commit]` |
+| Build the `.deb` in the Ubuntu 24.04 container, and check that it installs in clean images of the distributions it is for | `containers/package.sh` |
+| Download the `.deb` and its `SHA256SUMS` that CI built for main's newest commit, or the commit given, and check the sums; the folder is printed last | `vms/fetch-packages.sh [commit]` |
 | Try the packages on every test VM, without Claude: install, a stick, and the tests on real file systems | `vms/smoke.py [--packages <folder>] [guest ...]` |
-| Try a change on one test VM: build its package and run the smoke test there (Fedora: `rpm` and `fedora-45`) | `containers/package.sh deb && vms/smoke.py mint-22.3` |
+| Try a change on one test VM: build its package and run the smoke test there | `containers/package.sh deb && vms/smoke.py mint-22.3` |
 
 ## The host
 
@@ -38,7 +38,7 @@ To build, install Rust, `cargo-deb`, `cargo-about` and `libgtk-4-dev`, then use 
 | Containers | podman 5.7.0, rootless |
 | Claude access | Sessions run directly on the host |
 
-The host is a computer that matters, so it has no passwordless `sudo` and no polkit rule for udisks2. On the host, Claude builds, runs `cargo test`, clippy and the containers. `containers/check.sh` builds an image for each distribution, from `containers/apt.Containerfile` or `dnf.Containerfile`, and keeps each one's build output in `target/containers/`; CI runs the same script, one distribution per job. `containers/package.sh` builds the `.deb` with `cargo-deb` in the Ubuntu 24.04 container and installs it with apt in clean images of Ubuntu 24.04 and 26.04, and builds the `.rpm` with `cargo-generate-rpm` in the Fedora container and installs it with dnf in a clean Fedora image. It puts the licences of the crates into each package as `THIRD-PARTY-LICENSES`, made by `containers/licences.sh` with `cargo-about`, checks each install with `ldd`, and leaves the packages in `target/containers/packages/`. CI does the same, the `.deb` in a job of its own and the `.rpm` in its Fedora job. Both scripts take the distributions from `containers/common.sh`. The tests on real file systems need both, so they run in CI and, when needed, in a test VM over SSH. Claude can't click or take screenshots on the host's own Wayland desktop, so you try the window on the host yourself; Claude drives the window in the test VMs with `vms/driver.py`, which works on Wayland there.
+The host is a computer that matters, so it has no passwordless `sudo` and no polkit rule for udisks2. On the host, Claude builds, runs `cargo test`, clippy and the containers. `containers/check.sh` builds an image for each distribution, from `containers/apt.Containerfile`, and keeps each one's build output in `target/containers/`; CI runs the same script, one distribution per job. `containers/package.sh` builds the `.deb` with `cargo-deb` in the Ubuntu 24.04 container and installs it with apt in clean images of Ubuntu 24.04 and 26.04. It puts the licences of the crates into the package as `THIRD-PARTY-LICENSES`, made by `containers/licences.sh` with `cargo-about`, checks each install with `ldd`, and leaves the package in `target/containers/packages/`. CI does the same, in a job of its own. Both scripts take the distributions from `containers/common.sh`. The tests on real file systems need both, so they run in CI and, when needed, in a test VM over SSH. Claude can't click or take screenshots on the host's own Wayland desktop, so you try the window on the host yourself; Claude drives the window in the test VMs with `vms/driver.py`, which works on Wayland there.
 
 ### 1. Install packages (You)
 
@@ -114,7 +114,6 @@ Each test VM is a guest in libvirt's user session on the host, defined by its fi
 | --- | --- | --- | --- |
 | `ubuntu-26.04` | Ubuntu 26.04.1 LTS, GNOME on Wayland | `127.0.0.1:2601` | `127.0.0.1:5961` |
 | `mint-22.3` | Linux Mint 22.3, Cinnamon on X11 | `127.0.0.1:2602` | `127.0.0.1:5962` |
-| `fedora-45` | Fedora 45 Workstation, GNOME on Wayland | `127.0.0.1:2605` | `127.0.0.1:5965` |
 
 All were installed on 2026-11-25, and are kept up to date with `vms/update.py` (see "Updating a guest" below); what each holds is listed in `babawus-<name>-clean.packages` next to its disk. All have 4 CPUs, 4 GB of memory and a 25 GB disk (`~/.local/share/libvirt/images/babawus-<name>.qcow2`), BIOS, and a 1280×800 screen. Each has the two accounts in `vms/accounts.toml`, with its test password: `tester`, an administrator with `sudo` that asks for no password, logged in automatically, and `standard`, without administrator rights. Both have the host's SSH key, and the keyboard layout is US. The screen never blanks, locks or sleeps, and a stick that is plugged in is mounted without a file manager window opening. Their `clean` snapshot is running, logged in as `tester`, with nothing open. To watch one:
 
@@ -137,11 +136,11 @@ This is what the driver does underneath, so that a guest can be reasoned about, 
 
 `vms/driver.py snapshot <name> clean` replaces `clean` with the guest as it is now, which is how a guest is saved after it has been updated. It takes about five minutes, since the guest's 4 GB of memory is written into the disk file, and the guest stands still meanwhile.
 
-**Emulated sticks.** A stick image is a raw file on the host, the stick's bytes and nothing more. `vms/driver.py stick <file> 2G` makes an empty one, sparse, so that it only takes room on the host as it fills; a bare file name means a file in the images folder, and any other path, such as `./stick.img` or `target/stick.img`, is taken from the current folder. `vms/driver.py plug <name> <file>` hot-plugs it into the guest's USB 3 controller as a removable USB disk, so the guest sees a USB stick arrive exactly as when one is put in a port: udisks2 reports it as a removable USB drive, the desktop mounts it (at `/media/tester/<label>` on Linux Mint, `/run/media/tester/<label>` on Ubuntu 26.04 and Fedora), and Babawus lists it. There are three slots, `--slot a`, `b` and `c` (`a` if none is given), each a libvirt device named `ua-stick-<slot>`, so that up to three sticks can be in at once, and each can be pulled out by its slot. `vms/driver.py unplug <name> --slot a` pulls it out without ejecting it first, as a user pulling it out of the port would. A slot that is in use can't take another stick until it is unplugged or the guest is reverted.
+**Emulated sticks.** A stick image is a raw file on the host, the stick's bytes and nothing more. `vms/driver.py stick <file> 2G` makes an empty one, sparse, so that it only takes room on the host as it fills; a bare file name means a file in the images folder, and any other path, such as `./stick.img` or `target/stick.img`, is taken from the current folder. `vms/driver.py plug <name> <file>` hot-plugs it into the guest's USB 3 controller as a removable USB disk, so the guest sees a USB stick arrive exactly as when one is put in a port: udisks2 reports it as a removable USB drive, the desktop mounts it (at `/media/tester/<label>` on Linux Mint, `/run/media/tester/<label>` on Ubuntu 26.04), and Babawus lists it. There are three slots, `--slot a`, `b` and `c` (`a` if none is given), each a libvirt device named `ua-stick-<slot>`, so that up to three sticks can be in at once, and each can be pulled out by its slot. `vms/driver.py unplug <name> --slot a` pulls it out without ejecting it first, as a user pulling it out of the port would. A slot that is in use can't take another stick until it is unplugged or the guest is reverted.
 
 An image keeps what the guest wrote to it, so the same image gives the same stick next time. Copy one before a test that changes it, so that the original stays as it was: `cp --sparse=always <image> <copy>`. Don't plug the same image into two guests at once, and don't mount it on the host while a guest has it: both sides would write to it at once, and the file system on it would be damaged.
 
-**Updating a guest.** `vms/update.py <name> [<name> …]` brings guests up to date before testing a release, side by side: back to `clean`, with the clock set; `clean` kept as `clean-previous`; the system upgraded (apt or dnf, and the snaps or flatpaks); restarted until `tester` is logged in again; `vms/setup.py`'s step again; and saved as the new `clean`. It stops if Babawus is installed, before or after, since `clean` must never hold it. It writes the guest's package list to `babawus-<name>-clean.packages` in the images folder, keeping the one before as `babawus-<name>-clean-previous.packages`, and prints a summary: the release, the kernel, GTK 4, GLib and udisks2. With two snapshots, and the upgrade, it takes about a quarter of an hour, for the three guests side by side as for one; the guests are paused while a snapshot is written. If an update breaks something, `vms/driver.py revert <name> clean-previous` returns to the guest before it, and `vms/driver.py snapshot <name> clean` makes that the `clean` again.
+**Updating a guest.** `vms/update.py <name> [<name> …]` brings guests up to date before testing a release, side by side: back to `clean`, with the clock set; `clean` kept as `clean-previous`; the system upgraded (apt, and the snaps or flatpaks); restarted until `tester` is logged in again; `vms/setup.py`'s step again; and saved as the new `clean`. It stops if Babawus is installed, before or after, since `clean` must never hold it. It writes the guest's package list to `babawus-<name>-clean.packages` in the images folder, keeping the one before as `babawus-<name>-clean-previous.packages`, and prints a summary: the release, the kernel, GTK 4, GLib and udisks2. With two snapshots, and the upgrade, it takes about a quarter of an hour, for both guests side by side as for one; the guests are paused while a snapshot is written. If an update breaks something, `vms/driver.py revert <name> clean-previous` returns to the guest before it, and `vms/driver.py snapshot <name> clean` makes that the `clean` again.
 
 **Checking a guest.** `vms/driver.py check <name>` reports, item by item, what the guest has and lacks of what a test VM needs, and for each gap the step of "Making a guest by hand" below, or the command, that mends it. It changes nothing in the guest, and ends with exit code 1 if anything is lacking. It checks: a `clean` snapshot, taken of the running guest; the stick images `<name>-a.img` and `<name>-b.img` in the images folder, stick A and B for testing by hand; the 1280×800 screen; the host's forward of the SSH port; SSH with the host's key as every account in `vms/accounts.toml`; that the accounts are exactly those, each an administrator or not as the file says; `sudo` without a password for `tester`, and none for `standard`; `tester` logged in automatically, and on the screen; the desktop's defaults that `vms/setup.py` sets, as each account sees them; a US keyboard, for the system and for each account; and that Babawus isn't installed. It looks at the guest as it runs now, so to check what `clean` holds, revert to it first. It doesn't look at what is on the stick images, the package lists or `clean-previous`.
 
@@ -161,9 +160,8 @@ In the commands, `<name>` is the guest's name for the driver, and `<port>` its S
 | --- | --- | --- | --- |
 | `ubuntu-26.04` | 2601 | `ubuntu-26.04.1-desktop-amd64.iso` | `https://releases.ubuntu.com/26.04.1/`, `SHA256SUMS` |
 | `mint-22.3` | 2602 | `linuxmint-22.3-cinnamon-64bit.iso` | `https://mirrors.kernel.org/linuxmint/stable/22.3/`, `sha256sum.txt` |
-| `fedora-45` | 2605 | `Fedora-Workstation-Live-45-1.4.x86_64.iso` | `https://download.fedoraproject.org/pub/fedora/linux/releases/45/Workstation/x86_64/iso/`, `Fedora-Workstation-45-1.4-x86_64-CHECKSUM` |
 
-Ports 2603, 2604, 5963 and 5964 belonged to the Ubuntu 24.04 and Debian 13 guests, which were removed. A guest for a new distribution needs a file of its own in `vms/`, copied from another guest's, with the next free SSH and VNC ports and its ISO's name.
+Ports 2603 to 2605 and 5963 to 5965 belonged to the Ubuntu 24.04, Debian 13 and Fedora 45 guests, which were removed. A guest for a new distribution needs a file of its own in `vms/`, copied from another guest's, with the next free SSH and VNC ports and its ISO's name.
 
 To make a guest again that is there already, remove the old one first, as "Removing a guest" below says, steps 1 to 3.
 
@@ -191,13 +189,7 @@ For Linux Mint:
 mkdir -p ~/.local/share/libvirt/images && cd ~/.local/share/libvirt/images && curl -fLO https://mirrors.kernel.org/linuxmint/stable/22.3/linuxmint-22.3-cinnamon-64bit.iso -O https://mirrors.kernel.org/linuxmint/stable/22.3/sha256sum.txt && sha256sum -c --ignore-missing sha256sum.txt
 ```
 
-For Fedora:
-
-```bash
-mkdir -p ~/.local/share/libvirt/images && cd ~/.local/share/libvirt/images && curl -fLO https://download.fedoraproject.org/pub/fedora/linux/releases/45/Workstation/x86_64/iso/Fedora-Workstation-Live-45-1.4.x86_64.iso -O https://download.fedoraproject.org/pub/fedora/linux/releases/45/Workstation/x86_64/iso/Fedora-Workstation-45-1.4-x86_64-CHECKSUM && sha256sum -c --ignore-missing Fedora-Workstation-45-1.4-x86_64-CHECKSUM
-```
-
-Each must end with the ISO's name and `OK`. Fedora's list is signed, so `sha256sum` also warns about lines that are improperly formatted, which does no harm. If the sum doesn't match, delete the ISO and download it again. The lists can be deleted afterwards; the ISO stays, since the guest's definition names it.
+Each must end with the ISO's name and `OK`. If the sum doesn't match, delete the ISO and download it again. The lists can be deleted afterwards; the ISO stays, since the guest's definition names it.
 
 A point release replaces the ISO at these addresses. If the name in the table is gone, take the newest one, and change the name in `vms/<name>.xml`, in the tables here and in step 2's command.
 
@@ -263,28 +255,12 @@ The same on every guest:
 7. When it says the installation is complete: "Restart Now". When it says "Please remove the installation medium, then press ENTER", run `vms/driver.py eject mint-22.3` on the host, and press Enter in the guest.
 8. At the first login, Mint's welcome screen and its Update Manager's welcome may open: close them. Step 7 keeps them from coming back.
 
-**Fedora 45.** At the boot menu, "Start Fedora-Workstation-Live", which boots to a live desktop with a welcome window. Choose "Install Fedora…". Then:
-
-1. Language: the list is in each language's own name; search it for "English (United States)". Keyboard: English (US).
-2. Installation method: use the entire disk.
-3. Encryption: none.
-4. On the review page, set the computer's name with "edit". Then "Erase data and install".
-5. When it is done, leave the installer and restart the live system from its menu. **Don't eject the ISO yet:** ejecting it while the live system was running made the restart hang, and the guest had to be turned off with `vms/driver.py destroy fedora-45` and started again. The disk comes first in the boot order, so the guest boots its installed system with the ISO still in.
-6. Once it has booted from its disk, run `vms/driver.py eject fedora-45` on the host.
-7. Fedora makes the account now, in GNOME's setup: language and keyboard as above, location services off, your time zone, third-party repositories not enabled, then "Tester", `tester` and the password, as above. It logs in this once; step 7 turns on the automatic login, which Fedora's installer doesn't offer.
-
 #### 5. Turn on SSH, in the guest
 
-Open a terminal in the guest: Ctrl+Alt+T on Ubuntu and Linux Mint; on Fedora, press the Super key and search for "Terminal". On Ubuntu and Linux Mint, type:
+Open a terminal in the guest with Ctrl+Alt+T, and type:
 
 ```bash
 sudo apt-get install -y openssh-server
-```
-
-On Fedora, whose SSH server is installed but off:
-
-```bash
-sudo systemctl enable --now sshd
 ```
 
 `sudo` asks for `tester`'s password: type it, or run `vms/driver.py password <name> tester --enter` on the host. On Linux Mint, if apt says the lock is held, the Update Manager is refreshing: wait a minute and try again. Close the terminal.

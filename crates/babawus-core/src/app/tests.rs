@@ -76,7 +76,7 @@ fn stick() -> Snapshot {
     }
 }
 
-/// [`stick`], with its file system not mounted, as Ubuntu and Fedora leave an Ext4 stick
+/// [`stick`], with its file system not mounted, as Ubuntu leaves an Ext4 stick
 /// (I-205).
 fn unopened_stick() -> Snapshot {
     let mut snapshot = stick();

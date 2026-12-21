@@ -443,7 +443,7 @@ Med "{MenuReminder}", i menuen, mens "{MenuAdvanced}" er slået til, ser Babawus
 Når noget går galt, slutter meddelelsen med et nummer, for eksempel #14. Søg efter nummeret her for at se, hvad det betyder, og hvad du skal gøre.
 
 #1
-Systemet har ikke åbnet USB-stikket. Tryk på "{Open}" under det, eller åbn USB-stikket i filhåndteringen. Ubuntu og Fedora åbner aldrig selv et USB-stik, der er forberedt med Ext4, så det skal gøres, hver gang det sættes i.
+Systemet har ikke åbnet USB-stikket. Tryk på "{Open}" under det, eller åbn USB-stikket i filhåndteringen. Ubuntu åbner aldrig selv et USB-stik, der er forberedt med Ext4, så det skal gøres, hver gang det sættes i.
 
 #2
 Der er intet på USB-stikket, som Babawus kan læse, for eksempel fordi det er nyt eller har været brugt til noget andet. Forbered det under "{MenuAdvanced}" med "{Prepare}". Det sletter alt på det.

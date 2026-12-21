@@ -251,7 +251,7 @@ fn message_window(
 /// (issues 191, 193). Asking for the theme's dark variant, as programs did before GTK had the
 /// style, loads the theme properly, so that is kept the same as the style.
 ///
-/// Nothing is done on GTK 4.24, on Fedora 45, which follows the style by itself, and where
+/// Nothing is done on GTK 4.24 and later, which follows the style by itself, and where
 /// asking for the dark variant sets the style for good, so that Babawus would stay dark when
 /// the desktop turns light. Nor on GTK before 4.20, which has no such setting: there a dark
 /// theme has a name of its own. GTK 4.20 wasn't tried, and is treated as 4.22.

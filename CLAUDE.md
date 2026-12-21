@@ -26,9 +26,9 @@ Read [projectmgt/Now.md](projectmgt/Now.md) first: it is where the project stand
 1. `git fetch`, and branch from `origin/main` as `t-NNN-short-name`.
 2. Ask the open design questions one at a time, as "Question n of N", recommended option first.
 3. Build the logic in `babawus-core` with unit tests, what touches the system in `babawus-linux`, and the window in `babawus-gtk`. Run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test`.
-4. For a change the user can see, try it on the test VMs: `containers/package.sh deb && vms/smoke.py mint-22.3 ubuntu-26.04`, and `containers/package.sh rpm && vms/smoke.py fedora-45`, then drive the window (below).
+4. For a change the user can see, try it on the test VMs: `containers/package.sh deb && vms/smoke.py mint-22.3 ubuntu-26.04`, then drive the window (below).
 5. Update Requirements.md and the user documents where the change shows, and move the task to `history/<next version>.md`.
-6. Ask "Shall I commit, push and open the pull request?" and wait for a yes. Then do all three, and set it to merge by itself once CI passes: `gh pr merge <n> --auto --squash`. The title names each task it finishes, one by one: "Count Fedora's wheel group as administrator (T-120)", so `git log --grep "T-120\b"` finds it.
+6. Ask "Shall I commit, push and open the pull request?" and wait for a yes. Then do all three, and set it to merge by itself once CI passes: `gh pr merge <n> --auto --squash`. The title names each task it finishes, one by one: "Let the eject tests retry while the volume monitor holds a new mount (T-235)", so `git log --grep "T-235\b"` finds it.
 7. When it has merged, say so, and wait for the user before carrying on.
 
 ## Pull requests and CI
@@ -41,8 +41,8 @@ Read [projectmgt/Now.md](projectmgt/Now.md) first: it is where the project stand
 
 ## The test VMs
 
-- The guests are `mint-22.3` (Cinnamon, X11, `.deb`), `ubuntu-26.04` (GNOME, Wayland, `.deb`) and `fedora-45` (GNOME, Wayland, `.rpm`), driven with `vms/driver.py` (see [TestSetup.md](TestSetup.md)).
-- A change the user can see is checked on all three. Say which guests were checked.
+- The guests are `mint-22.3` (Cinnamon, X11, `.deb`) and `ubuntu-26.04` (GNOME, Wayland, `.deb`), driven with `vms/driver.py` (see [TestSetup.md](TestSetup.md)).
+- A change the user can see is checked on both. Say which guests were checked.
 - Before calling something a bug, rule out the driver: take screenshots a second or more after an action, and move the pointer away before a click.
 - Formatting a real stick, or changing one in any other way that can't be undone, needs a fresh yes each time.
 - Claude never types a password into a guest. The scripts in `vms/` type the test passwords, and the user runs them or does what needs hands.

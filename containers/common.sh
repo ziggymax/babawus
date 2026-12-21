@@ -2,11 +2,11 @@
 # built and run. Sourced, not run.
 
 # Name, Containerfile and image of each distribution. The tags are pinned (issue 169); a new
-# Ubuntu or Fedora is taken up in a task of its own. Debian is no longer supported (T-133). .github/workflows/ci.yml lists the same names.
+# Ubuntu is taken up in a task of its own. Debian (T-133) and Fedora (I-207) are no longer
+# supported. .github/workflows/ci.yml lists the same names.
 DISTRIBUTIONS="
 ubuntu-24.04 apt docker.io/library/ubuntu:24.04
 ubuntu-26.04 apt docker.io/library/ubuntu:26.04
-fedora-45 dnf docker.io/library/fedora:45
 "
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -44,7 +44,7 @@ build_image() {
 # No debug information, which nobody uses in a container, and in CI no incremental builds, which
 # only pay off on a second build of the same code: both keep target/containers/ small enough for
 # GitHub's cache. Labels are turned off rather than relabelling the repository, which matters on
-# a host with SELinux, such as Fedora.
+# a host with SELinux.
 run_in_build_image() {
     name=$1
     tag=$2

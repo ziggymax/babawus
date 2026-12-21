@@ -10,7 +10,7 @@ For each guest, side by side when there are several:
 2. `clean` is kept as `clean-previous`, replacing the one before, so that a bad update can be
    undone with `vms/driver.py revert <guest> clean-previous` until the release is made;
 3. checked that Babawus isn't installed, as `clean` must never hold it;
-4. the system upgraded: apt or dnf, and the snaps and flatpaks where there are any;
+4. the system upgraded: apt, and the snaps and flatpaks where there are any;
 5. restarted, and waited for until `tester` is logged in again;
 6. vms/setup.py's step run again, in case an update changed what it set;
 7. checked again that Babawus isn't installed;
@@ -43,8 +43,7 @@ sudo -E apt-get -q -o DPkg::Lock::Timeout=600 update
 sudo -E apt-get -q -y -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef \\
     -o Dpkg::Options::=--force-confold full-upgrade
 sudo -E apt-get -q -y -o DPkg::Lock::Timeout=600 autoremove --purge"""
-DNF = "sudo dnf -q -y upgrade --refresh"
-# Snaps on Ubuntu, flatpaks on Linux Mint and Fedora, which their own update tools update too.
+# Snaps on Ubuntu, flatpaks on Linux Mint, which their own update tools update too.
 EXTRAS = ("if command -v snap >/dev/null; then sudo snap refresh; fi; "
           "if command -v flatpak >/dev/null; then sudo flatpak update -y --noninteractive; fi")
 # A mirror in the middle of a sync refuses for a few minutes, so an upgrade is tried again
@@ -52,13 +51,11 @@ EXTRAS = ("if command -v snap >/dev/null; then sudo snap refresh; fi; "
 ATTEMPTS = 4
 RETRY_AFTER = 60
 # Every package in the guest, one "name<TAB>version" a line, sorted.
-PACKAGES = ("if command -v dpkg-query >/dev/null; then "
-            "dpkg-query -W -f='${Package}\\t${Version}\\n'; "
-            "else rpm -qa --qf '%{NAME}\\t%{VERSION}-%{RELEASE}.%{ARCH}\\n'; fi | sort")
-# What the summary shows, by the names the packages have on Debian and Ubuntu, or on Fedora.
+PACKAGES = "dpkg-query -W -f='${Package}\\t${Version}\\n' | sort"
+# What the summary shows, by the names the packages have on Ubuntu and Linux Mint.
 SUMMARY_PACKAGES = [
-    ("GTK 4", ["libgtk-4-1", "gtk4"]),
-    ("GLib", ["libglib2.0-0t64", "libglib2.0-0", "glib2"]),
+    ("GTK 4", ["libgtk-4-1"]),
+    ("GLib", ["libglib2.0-0t64", "libglib2.0-0"]),
     ("udisks2", ["udisks2"]),
 ]
 
@@ -85,16 +82,14 @@ def step(text):
 
 
 def check_no_babawus(dom):
-    installed = output(dom, "dpkg-query -W babawus 2>/dev/null || rpm -q babawus 2>/dev/null "
-                            "|| true").strip()
+    installed = output(dom, "dpkg-query -W babawus 2>/dev/null || true").strip()
     if installed and "not installed" not in installed:
         driver.fail(f"Babawus is installed ({installed}), which clean must never hold; "
                     f"remove it, or revert to a snapshot without it")
 
 
 def upgrade(dom):
-    has_apt = output(dom, "command -v apt-get || true").strip()
-    script = (APT if has_apt else DNF) + "\n" + EXTRAS
+    script = APT + "\n" + EXTRAS
     for attempt in range(1, ATTEMPTS + 1):
         if run(dom, script, check=False) == 0:
             return

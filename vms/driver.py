@@ -431,11 +431,10 @@ def cmd_wait_ssh(conn, args):
 # Accounts
 
 # Where each display manager keeps its automatic login, with the keys to set and the section
-# they belong in. GDM's file is /etc/gdm3/ on Debian and Ubuntu, /etc/gdm/ on Fedora; LightDM,
+# they belong in. GDM's file is /etc/gdm3/ on Ubuntu; LightDM,
 # on Linux Mint, reads /etc/lightdm/lightdm.conf last, so it wins over lightdm.conf.d.
 AUTOLOGIN_FILES = [
     ("/etc/gdm3/custom.conf", "daemon", {"AutomaticLoginEnable": "true", "AutomaticLogin": None}),
-    ("/etc/gdm/custom.conf", "daemon", {"AutomaticLoginEnable": "True", "AutomaticLogin": None}),
     ("/etc/lightdm/lightdm.conf", "Seat:*",
      {"autologin-user": None, "autologin-user-timeout": "0"}),
 ]
@@ -546,17 +545,13 @@ PROBE = r"""
 echo "users=$(getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 {print $1}' | tr '\n' ' ')"
 for user in @ACCOUNTS@; do echo "groups.$user=$(id -nG "$user" 2>/dev/null)"; done
 sudo -n true 2>/dev/null && echo sudo=yes || echo sudo=no
-for file in /etc/gdm3/custom.conf /etc/gdm/custom.conf /etc/lightdm/lightdm.conf; do
+for file in /etc/gdm3/custom.conf /etc/lightdm/lightdm.conf; do
     [ -f "$file" ] && sed -n -E \
         's/^(AutomaticLoginEnable|AutomaticLogin|autologin-user)[[:space:]]*=[[:space:]]*/\1=/p' \
         "$file"
 done
-if command -v dpkg-query >/dev/null; then
-    dpkg-query -W -f='${db:Status-Status} ${Version}\n' babawus 2>/dev/null \
-        | sed -n 's/^installed /babawus=/p'
-elif rpm -q babawus >/dev/null 2>&1; then
-    echo "babawus=$(rpm -q babawus)"
-fi
+dpkg-query -W -f='${db:Status-Status} ${Version}\n' babawus 2>/dev/null \
+    | sed -n 's/^installed /babawus=/p'
 echo "layout=$(localectl status 2>/dev/null | sed -n 's/^ *X11 Layout: *//p')"
 for key in @KEYS@; do echo "dconf.$key=$(dconf read "$key" 2>/dev/null)"; done
 true
@@ -691,10 +686,10 @@ def cmd_check(conn, args):
         if user in missing:
             continue
         groups = main_answers.get(f"groups.{user}", "").split()
-        admin = [group for group in groups if group in ("sudo", "wheel")]
+        admin = [group for group in groups if group == "sudo"]
         if details["administrator"]:
             report(bool(admin), f"{user} is an administrator (in {' '.join(admin)})",
-                   f"{user} isn't in the administrators' group (sudo, or wheel on Fedora)",
+                   f"{user} isn't in the administrators' group, sudo",
                    step(7))
         else:
             admin += [group for group in groups if group == "adm"]

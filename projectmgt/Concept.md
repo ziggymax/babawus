@@ -151,7 +151,7 @@ So 1000 files of 4 KiB take about 15 seconds on exFAT instead of 4. This is most
 
 ### Handling the medium
 
-Using a medium with Babawus is the same as using it without Babawus. The system normally opens the medium when it is plugged in; where it doesn't, as with Ext4 on Ubuntu and Fedora, Babawus opens it when the user presses "Open". After a successful backup, Babawus offers to eject the medium, like "Safely remove" in the file manager, so the user can pull it out right away.
+Using a medium with Babawus is the same as using it without Babawus. The system normally opens the medium when it is plugged in; where it doesn't, as with Ext4 on Ubuntu, Babawus opens it when the user presses "Open". After a successful backup, Babawus offers to eject the medium, like "Safely remove" in the file manager, so the user can pull it out right away.
 
 Limits that come from the medium itself, such as names that exFAT cannot store, or a full medium, are reported in the verdict in plain words. Babawus never renames a file to make it fit; a file that can't be stored is skipped.
 
@@ -162,8 +162,8 @@ Limits that come from the medium itself, such as names that exFAT cannot store, 
 3. The application should have as few dependencies as possible. Don't pull in a library for something that can be written in a handful of lines. A UI framework is obviously needed. Libraries compiled into the application count as dependencies too: each must be well maintained and replace more than a handful of lines, and the list should stay short.
 4. All non-GUI (logic) parts of the application must be covered by tests.
 5. Testability and robustness are more important than architectural finesse.
-6. Linux Mint 22.x with Cinnamon, and Ubuntu 24.04 LTS, Ubuntu 26.04 LTS and Fedora 45 with GNOME, are the supported platforms. Elsewhere Babawus should work, but it is not guaranteed.
-7. Babawus is installed, updated and uninstalled through a package: a `.deb` on Linux Mint and Ubuntu, an `.rpm` on Fedora. This needs an administrator's password.
+6. Linux Mint 22.x with Cinnamon, and Ubuntu 24.04 LTS and Ubuntu 26.04 LTS with GNOME, are the supported platforms. Elsewhere Babawus should work, but it is not guaranteed.
+7. Babawus is installed, updated and uninstalled through a package: a `.deb` on Linux Mint and Ubuntu. This needs an administrator's password.
 8. The user can change the language from inside Babawus. All text the user sees is written so it can be translated.
 
 ## What Babawus does and doesn't do

@@ -42,8 +42,8 @@ pub fn last_backup_file() -> PathBuf {
 }
 
 /// The lock file that lets only one Babawus run on this computer, in the shared `/dev/shm/`,
-/// which every user can write to on every distribution, where Fedora's `/run/lock/` is only
-/// writable by root (T-150, issue 181).
+/// which every user can write to on every distribution, where `/run/lock/` is only writable by
+/// root on some (T-150, issue 181).
 pub fn computer_lock_file() -> PathBuf {
     PathBuf::from(COMPUTER_LOCK_FILE)
 }

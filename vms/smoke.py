@@ -3,7 +3,7 @@
 
 For each guest, one after another:
 1. revert it to its clean snapshot, which has a desktop logged in;
-2. install the package as a user would, with apt or dnf;
+2. install the package as a user would, with apt;
 3. start Babawus with --debug=sticks, plug in an emulated stick, check that Babawus lists it,
    save a screenshot, pull the stick out and check that Babawus no longer lists it;
 4. install the polkit rule and the tools that the tests on real file systems need, and run those
@@ -16,7 +16,7 @@ containers/package.sh leaves them, or from the folder given. A log and a screens
 guest go to target/smoke/.
 
     vms/smoke.py                      every guest
-    vms/smoke.py fedora-45 ...        only these
+    vms/smoke.py ubuntu-26.04 ...     only these
 """
 
 import argparse
@@ -40,14 +40,12 @@ OUT = REPO / "target/smoke"
 GUESTS = {
     "mint-22.3": ("ubuntu-24.04", "deb"),
     "ubuntu-26.04": ("ubuntu-26.04", "deb"),
-    "fedora-45": ("fedora-45", "rpm"),
 }
 
 # How each kind of package is installed, and the tools the tests on real file systems use.
 INSTALL = {
     "deb": "sudo DEBIAN_FRONTEND=noninteractive "
            "apt-get install -y -qq -o DPkg::Lock::Timeout=600 {}",
-    "rpm": "sudo dnf install -y -q {}",
 }
 TEST_TOOLS = "exfatprogs e2fsprogs acl udisks2 util-linux"
 
@@ -270,7 +268,7 @@ def main():
     parser.add_argument("guests", nargs="*", metavar="guest",
                         help=f"the guests to test, of: {', '.join(GUESTS)}; all by default")
     parser.add_argument("--packages", type=Path, default=REPO / "target/containers/packages",
-                        help="the folder with the .deb and the .rpm")
+                        help="the folder with the .deb")
     args = parser.parse_args()
     names = args.guests or list(GUESTS)
     for name in names:

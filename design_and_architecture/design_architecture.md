@@ -99,7 +99,7 @@ For example:
 +-------------------------------+  +---------+
 |             Unix              |  | Windows |
 +-------------------------------+  +---------+
-|  Linux (Mint, Ubuntu, Fedora) |
+|  Linux (Mint, Ubuntu)         |
 +-------------------------------+
 ```
 
@@ -127,7 +127,7 @@ Every layer can be tested on its own:
 
 These are not part of the three layers, and this document does not cover them:
 
-- **Packaging**: the `.deb`, the `.rpm`, and any later installer or zip.
+- **Packaging**: the `.deb`, and any later installer or zip.
 - **Installing, updating and uninstalling** Babawus.
 - **Desktop integration files**: the `.desktop` file, the icon and the metainfo. They are installed by the packages, and are not code.
 - **The build, CI, the containers and the test VMs.**

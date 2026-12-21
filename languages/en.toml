@@ -445,7 +445,7 @@ Under {MenuAdvanced} in the menu are the functions that set up a stick: "{Prepar
 When something goes wrong, the message ends with a number, such as #14. Search for that number here to see what it means and what to do.
 
 #1
-The system hasn't opened the stick's files. Press "{Open}" below it, or open the stick in the file manager. Ubuntu and Fedora never open a stick prepared with Ext4 by themselves, so such a stick needs this each time it is plugged in.
+The system hasn't opened the stick's files. Press "{Open}" below it, or open the stick in the file manager. Ubuntu never opens a stick prepared with Ext4 by itself, so such a stick needs this each time it is plugged in.
 
 #2
 The stick has nothing on it that Babawus can read, for example because it is new or was used for something else. Prepare it under {MenuAdvanced}, with "{Prepare}". That erases everything on it.

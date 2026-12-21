@@ -198,7 +198,6 @@ def newer_package():
     files = ["Cargo.toml", "Cargo.lock"]
     if subprocess.run(["git", "diff", "--quiet", "--", *files], cwd=ROOT).returncode != 0:
         raise Stop("Cargo.toml or Cargo.lock has changes that aren't committed: commit or stash them")
-    kind = "rpm" if package_name().endswith(".rpm") else "deb"
     log = FOLDER / f"{VM}-newer-package.log"
     print(f"  Building the {newer} package (a few minutes; the output goes to {log})…", flush=True)
     try:
@@ -209,7 +208,7 @@ def newer_package():
                                                        f'version = "{newer}"', 1))
         with log.open("w") as out:
             for command in (["cargo", "update", "--workspace", "--offline"],
-                            [str(ROOT / "containers" / "package.sh"), kind]):
+                            [str(ROOT / "containers" / "package.sh"), "deb"]):
                 if subprocess.run(command, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=out,
                                   stderr=subprocess.STDOUT).returncode:
                     raise Stop(f"{' '.join(command)} failed: see {log}")
@@ -393,7 +392,7 @@ def prepare():
 parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
 parser.add_argument("vm", help="such as mint-22.3")
 parser.add_argument("version", help="the version being released, such as 1.3.0")
-parser.add_argument("--packages", required=True, help="the folder with the .deb and the .rpm")
+parser.add_argument("--packages", required=True, help="the folder with the .deb")
 ARGS = parser.parse_args()
 VM = ARGS.vm
 TABLE, STEPS, NEWER, STARTS = read_checklist(VM, ARGS.version)
