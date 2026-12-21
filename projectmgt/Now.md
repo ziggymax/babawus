@@ -5,17 +5,23 @@ Where Babawus stands, and the only list of open work and open questions. Only th
 ## Where things stand
 
 - **Latest release:** 1.3.0 (tag `v1.3.0`, on `8270729`, 2026-12-11), for Linux Mint 22.3, Ubuntu 26.04 and Fedora 45. What it holds is in [history/1.3.0.md](history/1.3.0.md).
-- **Next release:** 1.3.1, with the known issue of 1.3.0, a fix for ticking the whole home folder (T-232), small improvements and clearer documents. Everything in it is built, and is in [history/1.3.1.md](history/1.3.1.md); what is left is testing and releasing it.
+- **Parked:** 1.3.1, built but neither tested nor released, at the tag `parked-1.3.1` on `24310fb` (I-207). What it holds is in [history/1.3.1.md](history/1.3.1.md).
+- **Next release:** 2.0.0, Babawus back to its simple concept: exFAT sticks only, for Ubuntu LTS and Linux Mint, with Ext4, Fedora and the `.rpm` left behind (I-207, in [history/2.0.0.md](history/2.0.0.md)). Windows comes after it, from the roadmap.
 - **The project scaffold** was reset in December 2026 (I-198): this file, the roadmap, a history file per release and a short CLAUDE.md.
 
 ## Tasks
 
-In the order to do them, by "How to make a release" in [ReleaseChecklist.md](ReleaseChecklist.md).
+In the order to do them. Ext4 and Fedora go one pull request at a time, each leaving everything working, and the history keeps what they were.
 
 | ID | Task, and when it is done | State | Links |
 | --- | --- | --- | --- |
-| T-233 | Version 1.3.1, then the smoke test and the release test on all three test VMs, on CI's packages for that commit; done when they pass, or each failure has a task | In progress | |
-| T-234 | Release 1.3.1: tag `v1.3.1` on the tested commit and a GitHub release with the same files, and notes the user has reviewed; done when the published files match the tested ones | Pending | |
+| T-236 | Drop Fedora and the `.rpm`: CI, `containers/`, the `fedora-45` guest and `vms/`, and every document that names them; done when CI builds and tests only the `.deb`, and the smoke test passes on `mint-22.3` and `ubuntu-26.04` | Pending | |
+| T-237 | Drop Ext4 from `babawus-core`: the choice of format, "Allow names Windows can't read", and owners and permissions where only Ext4 needed them; done when the core knows only exFAT and its tests pass | Pending | |
+| T-238 | Drop Ext4 from `babawus-linux` and `babawus-gtk`: formatting, mounting, the window's choices and the real-system tests; done when nothing outside the history names Ext4, and the smoke test passes on both guests | Pending | |
+| T-239 | Simplify what Ext4 forced on the rest, such as case-sensitive names, ownership and the configuration's fields; each simplification found in T-237 and T-238 gets a line here first | Pending | |
+| T-240 | Bring Requirements.md, the design document, Concept.md, README.md, UserGuide.md and the release test to exFAT on Ubuntu and Mint; done when none of them describes Ext4 or Fedora | Pending | |
+| T-241 | Version 2.0.0, then the smoke test and the release test on `mint-22.3` and `ubuntu-26.04`, on CI's packages for that commit; done when they pass, or each failure has a task | Pending | |
+| T-242 | Release 2.0.0: tag `v2.0.0` on the tested commit and a GitHub release with the same files, and notes the user has reviewed | Pending | |
 
 ### Waiting
 
