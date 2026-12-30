@@ -95,7 +95,7 @@ fn shown(name: &Skipped, home: &Path, language: Language) -> NameShown {
 
 /// `path` on one line, with "�" for what can't be shown: control characters, such as a line
 /// break, and bytes that aren't text.
-fn printable(path: &Path) -> String {
+pub(crate) fn printable(path: &Path) -> String {
     path.to_string_lossy().replace(char::is_control, "\u{fffd}")
 }
 

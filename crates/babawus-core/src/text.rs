@@ -155,6 +155,8 @@ texts! {
     SkipNameReserved,
     SkipSelectionMissing,
     SkipOutsideHome,
+    SkipSelectionLink,
+    SkipDoesNotFit,
 
     EjectNow,
     EjectNowTooltip,
@@ -475,6 +477,8 @@ impl Text {
             Self::RestoreCantRead => 62,
             Self::ReminderSwitchFailed => 63,
             Self::SkipNameReserved => 64,
+            Self::SkipDoesNotFit => 66,
+            Self::SkipSelectionLink => 67,
             _ => return None,
         })
     }
@@ -627,7 +631,7 @@ mod tests {
     use crate::language::testing::{english, german};
 
     #[test]
-    fn the_numbers_run_from_1_to_65_with_none_twice_and_none_retired() {
+    fn the_numbers_run_from_1_to_67_with_none_twice_and_none_retired() {
         let mut numbers: Vec<u16> = Text::ALL.iter().filter_map(|text| text.number()).collect();
         numbers.sort_unstable();
         // 1, 40 and 65 were for sticks that weren't opened and for Ext4, which went in 2.0.0
@@ -636,7 +640,7 @@ mod tests {
 
         assert_eq!(
             numbers,
-            (1..=65)
+            (1..=67)
                 .filter(|number| !retired.contains(number))
                 .collect::<Vec<_>>()
         );

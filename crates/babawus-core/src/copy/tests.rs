@@ -402,11 +402,11 @@ fn a_version_name_that_is_too_long_leaves_the_newest_copy_alone() {
 }
 
 #[test]
-fn a_file_that_does_not_fit_stops_the_run_and_changes_nothing() {
+fn a_file_that_does_not_fit_is_skipped_and_changes_nothing() {
     let setup = Setup::changed();
-    setup.medium.set_capacity(5);
+    setup.medium.set_capacity(RESERVE + 5);
 
-    assert_eq!(setup.visit(), Err(Stop::MediumFull));
+    assert_eq!(setup.visit(), Ok(Visit::Skipped(Skip::DoesNotFit)));
 
     assert_eq!(setup.newest(), b"old");
     assert_eq!(setup.medium.steps(), 0);
@@ -422,7 +422,7 @@ fn versions_beyond_the_limit_are_removed_first_to_make_room() {
         let version = format!("{VERSIONS}/report[2026-10-{day}_120000].pdf");
         setup.medium.add_file(version, b"12345", time(0));
     }
-    setup.medium.set_capacity(14);
+    setup.medium.set_capacity(RESERVE + 14);
 
     let visit = setup.visit();
 
@@ -444,21 +444,21 @@ fn versions_within_the_limit_are_not_removed_to_make_room() {
         let version = format!("{VERSIONS}/report[2026-10-{day}_120000].pdf");
         setup.medium.add_file(version, b"12345", time(0));
     }
-    setup.medium.set_capacity(14);
+    setup.medium.set_capacity(RESERVE + 14);
 
-    assert_eq!(setup.visit(), Err(Stop::MediumFull));
+    assert_eq!(setup.visit(), Ok(Visit::Skipped(Skip::DoesNotFit)));
 
     assert_eq!(setup.newest(), b"old");
     assert_eq!(setup.versions().len(), 2);
 }
 
 #[test]
-fn running_out_of_space_while_writing_stops_the_run_safely() {
+fn running_out_of_space_while_writing_skips_the_file_safely() {
     let setup = Setup::changed();
     let temp = format!("{TEMP}/copy-1");
     setup.medium.fail_path(&temp, error::Kind::NoSpace);
 
-    assert_eq!(setup.visit(), Err(Stop::MediumFull));
+    assert_eq!(setup.visit(), Ok(Visit::Skipped(Skip::DoesNotFit)));
 
     assert_eq!(setup.newest(), b"old");
     assert!(setup.versions().is_empty());
@@ -923,4 +923,28 @@ fn the_medium_can_be_pulled_out_at_every_step() {
         check_interrupted_run(step, false);
         check_interrupted_run(step, true);
     }
+}
+
+#[test]
+fn a_file_that_would_use_up_the_reserve_is_skipped() {
+    let setup = Setup::changed();
+    // "old" is on the medium, so exactly "new" and the reserve still fit.
+    setup.medium.set_capacity(RESERVE + 6);
+    assert!(matches!(setup.visit(), Ok(Visit::Copied(_))));
+
+    let setup = Setup::changed();
+    setup.medium.set_capacity(RESERVE + 5);
+    assert_eq!(setup.visit(), Ok(Visit::Skipped(Skip::DoesNotFit)));
+}
+
+#[test]
+fn an_error_on_a_medium_that_is_still_there_skips_the_file() {
+    let setup = Setup::changed();
+    setup
+        .medium
+        .fail_path(format!("{TEMP}/copy-1"), error::Kind::Failed);
+
+    assert_eq!(setup.visit(), Ok(Visit::Skipped(Skip::WriteError)));
+
+    assert_eq!(setup.newest(), b"old");
 }

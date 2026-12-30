@@ -154,7 +154,8 @@ impl App {
             // A question whether to stop has no answer to wait for any more.
             self.drop_questions(|asking| matches!(asking, Asking::StopBackup { .. }));
             if close {
-                self.close_now();
+                // A restore from another stick still asks.
+                self.close();
             } else if back {
                 self.back_from_backup();
             }

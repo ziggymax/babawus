@@ -132,6 +132,8 @@ SkipCaseClash_30 = "Der Name unterscheidet sich von einem anderen nur durch Gro�
 SkipNameReserved_64 = "Der Name ist einer, den Windows für ein Gerät verwendet, etwa CON oder LPT1"
 SkipSelectionMissing_31 = "Zum Sichern ausgewählt, aber nicht mehr vorhanden"
 SkipOutsideHome_32 = "Zum Sichern ausgewählt, aber außerhalb deines persönlichen Ordners"
+SkipSelectionLink_67 = "Zum Sichern ausgewählt, ist aber eine Verknüpfung, der Babawus nicht folgt"
+SkipDoesNotFit_66 = "Passte nicht auf den Stick"
 
 EjectNow = "{label} auswerfen"
 EjectNowTooltip = "Den Stick jetzt so vorbereiten, dass du ihn gefahrlos abziehen kannst"
@@ -613,5 +615,11 @@ Babawus legt die Erinnerung im Ordner .config/autostart in deinem persönlichen 
 
 #64
 Windows verwendet die Namen CON, PRN, AUX, NUL, COM0 bis COM9 und LPT0 bis LPT9 für Geräte, auch mit einer Endung wie CON.txt. Benenne die Datei um.
+
+#66
+Für diese Dateien war kein Platz, der Rest wurde gesichert. Siehe #14.
+
+#67
+Eine ausgewählte Datei oder ein ausgewählter Ordner wurde durch eine Verknüpfung ersetzt, zum Beispiel weil der Ordner auf eine andere Festplatte verschoben wurde. Babawus folgt Verknüpfungen nicht. Wähle stattdessen unter "{MenuAdvanced}" mit "{ChangeSetup}" das Ziel aus, wenn es in deinem persönlichen Ordner liegt.
 
 """

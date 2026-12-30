@@ -30,12 +30,11 @@ fn kind_of(error: &io::Error) -> Kind {
     }
 }
 
-/// Whether `error` says that the medium has gone, for example because it was pulled out.
+/// Whether `error` says that the medium has gone, for example because it was pulled out. `EIO`
+/// doesn't: a pulled stick gives it, but so does a bad spot on one that is still there, so
+/// `RealFs::is_there` tells them apart.
 pub(crate) fn is_medium_gone(error: &io::Error) -> bool {
-    matches!(
-        error.raw_os_error(),
-        Some(libc::EIO | libc::ENODEV | libc::ENXIO)
-    )
+    matches!(error.raw_os_error(), Some(libc::ENODEV | libc::ENXIO))
 }
 
 #[cfg(test)]
@@ -44,7 +43,7 @@ mod tests {
 
     #[test]
     fn a_pulled_out_medium_is_gone() {
-        for code in [libc::EIO, libc::ENODEV, libc::ENXIO] {
+        for code in [libc::ENODEV, libc::ENXIO] {
             assert_eq!(
                 domain(io::Error::from_raw_os_error(code)).kind(),
                 Kind::Gone
@@ -64,6 +63,7 @@ mod tests {
             (libc::EDQUOT, Kind::NoSpace),
             (libc::EROFS, Kind::ReadOnly),
             (libc::EBUSY, Kind::Busy),
+            (libc::EIO, Kind::Failed),
             (libc::EISDIR, Kind::Failed),
             (libc::ENOTEMPTY, Kind::Failed),
         ];

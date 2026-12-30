@@ -38,7 +38,7 @@ The user stories describe what users see and do. The technical requirements desc
 | Reason | The plain-words explanation that comes with a verdict or a skipped file. In the log it is written as a fixed reason code, for example `MEDIUM_FULL`. |
 | Run | One backup from start to verdict. Each run has a run ID. |
 | Selected files and folders | The files and folders chosen for an account in the configuration. |
-| Skipped file | A file that should have been backed up but could not be, and is listed in the verdict. Excluded files, symbolic links and special files are not skipped files. |
+| Skipped file | A file that should have been backed up but could not be, and is listed in the verdict. Excluded files, and symbolic links and special files below a selected folder, are not skipped files. |
 | Source file | A file on the computer that is to be backed up. |
 | Status | The plain-words state of a medium in the media list. |
 | Temporary file | A file in `.babawus/tmp/`, used while writing a new copy or trimming the log. |
@@ -176,7 +176,7 @@ As a user I want every backup run to end with a clear, unmistakable verdict, wit
 
 If several of these happen in one run, the worst verdict wins: Backup failed, then Backup not finished, then Some files were skipped, then All good.
 
-Every verdict other than "All good" gives the reason in plain words (for example "the medium is full" or "the medium was removed"). Skipped files are grouped by reason (for example "3 files have characters in their names that this medium can't store"). The verdict also tells me how long it has been since my last backup (see "See when I last made a backup").
+Every verdict other than "All good" gives the reason in plain words (for example "the medium is full" or "the medium was removed"). Skipped files are grouped by reason (for example "3 files have characters in their names that this medium can't store"). Below files that didn't fit, and below selected links, the verdict names the first 5, with their paths in the home folder, and counts the rest ("…and 12 more"). The verdict also tells me how long it has been since my last backup (see "See when I last made a backup").
 
 An interrupted run (the medium pulled out, or the computer closed or shut down) leaves nothing to clean up by hand: the next backup simply continues and catches up (see "Writing a new copy safely"), and the history shows the interrupted run as "Backup not finished" (see "Interrupted runs in the log").
 
@@ -194,7 +194,7 @@ As a user I want to be able to see, for a Ready medium, in plain words which fil
 
 As a user I want to get files back from a stick myself, picking them as easily as I chose what to back up, and to see and pick a file's older versions. That way I don't need the file manager, or to know how Babawus stores versions.
 
-"Restore files…" opens a window of its own, "Restore from BACKUP-A", about 1000 × 640, which isn't modal and can be resized; opening it again brings the open one to the front. There is at most one for each stick, and it closes when its stick is ejected or pulled out, and with Babawus, stopping a restore that is going on. It follows a change of language.
+"Restore files…" opens a window of its own, "Restore from BACKUP-A", about 1000 × 640, which isn't modal and can be resized; opening it again brings the open one to the front. There is at most one for each stick, and it closes when its stick is ejected or pulled out, and with Babawus. Closing it while files are being restored asks first whether to stop, and so does closing Babawus: yes stops the restore and closes once the file being copied has been cleaned up, and no leaves everything open. Pulling the stick out stops the restore. It follows a change of language.
 
 It is headed "Restore files for `<user>`" and shows the user's own backup on the stick for this computer as a tree on the left, from "Your home folder", with a tick box on each row; the rules are in "Restoring files". A row's note says "Not on this computer" for something that isn't in the home folder any more, "Only older versions" for a file whose newest copy isn't on the stick, "Left out" as in "Choose what to back up", and "Version of 2026-11-02 08:00:41" for a ticked file with an older version picked. Selecting a file shows its versions on the right, under "Versions of report.pdf": "Newest copy, changed 2026-11-03 17:54:09 · 1.2 MB", then each "Replaced 2026-11-02 08:00:41 · 1.1 MB", one of them chosen; choosing another picks it and ticks the file.
 
@@ -261,7 +261,7 @@ As a user, if the computer or user account I am using has not been added to a me
 
 ### Handle a full medium
 
-As a user, if the medium runs out of space during a backup, or a file to be copied does not fit in the space left (see "Writing a new copy safely"), I want Babawus to stop cleanly, without damaging any copy already on the medium, and tell me so in plain words in the verdict, with "Look up its number in Help to see what to do." as the next step. That way I know my backup is incomplete and what to do about it.
+As a user, if the medium runs out of space during a backup, or a file to be copied does not fit in the space left (see "Writing a new copy safely"), I want Babawus to leave out the files that don't fit, back up every other file that does, without damaging any copy already on the medium, and tell me so in plain words in the verdict, which is "Backup failed" and names files that didn't fit, with "Look up its number in Help to see what to do." as the next step. That way I know my backup is incomplete and what to do about it.
 
 ### Set the number of older versions to keep
 
@@ -428,7 +428,7 @@ A copy on the medium is never written in place. Every file is first copied to a 
 
 A file is copied in chunks of 4 MiB, and each chunk is flushed to the medium (`fsync`) before the next one is written. Without this, writes only reach the computer's memory: a 512 MiB file was "written" in under a second, and then took 20 seconds to reach a real stick. Only flushed bytes count towards the byte counter. Flushing in chunks made no measurable difference to the speed.
 
-Before each file is copied, Babawus checks that it fits in the free space left on the medium. If it does not, Babawus stops cleanly and the verdict reports a full medium (see "Handle a full medium").
+Before each file is copied, Babawus checks that it fits in the free space left on the medium. If it does not, or if the space runs out during the copy, the file is skipped with the code `DOES_NOT_FIT`, the run goes on with the next file, and the verdict reports a full medium (see "Handle a full medium"). Files never use the last 4 MB, so that the lock, the log and the configuration can still be written, without which not even the next run could start.
 
 At the start of every run, Babawus empties `.babawus/tmp/`. These are Babawus's own files, so this does not conflict with the rule that Babawus never deletes backups.
 
@@ -447,11 +447,12 @@ The speed is not written to the log, so the history doesn't show it.
 
 ### What is copied
 
-Only regular files and folders are backed up, including empty folders. Symbolic links are neither followed nor copied, and special files (sockets, pipes, device files) are skipped. Neither counts as an error or appears in the verdict. This avoids loops and duplicates, and keeps the behaviour the same on exFAT, which cannot store symbolic links.
+Only regular files and folders are backed up, including empty folders. Symbolic links are neither followed nor copied, and special files (sockets, pipes, device files) are skipped. Below a selected folder, neither counts as an error or appears in the verdict. This avoids loops and duplicates, and keeps the behaviour the same on exFAT, which cannot store symbolic links.
 
 Below a selected folder, Babawus does not enter folders that belong to another file system (for example cloud folders, network shares or other disks mounted inside the home folder). A selected file or folder may itself be on any file system.
 
 - **A selection that does not exist any more** is skipped with the code `SELECTION_MISSING`, so that it shows that something is no longer being backed up.
+- **A selection that has become a link** (or a special file) is skipped with the code `SELECTION_LINK`, for the same reason. This happens when a folder is moved to another disk and a link is left in its place.
 - **A selection inside something excluded** stays excluded, because an excluded folder is skipped with everything in it.
 - **Overlapping selections** (a folder, and a file in it) are backed up once.
 - **A selection with `..` in its path** is skipped with the code `OUTSIDE_HOME`, so that a damaged configuration can never write outside the account's folder on the medium.
@@ -502,6 +503,7 @@ Any other error that the file system reports while writing is also caught, and t
 - **A file renamed only in case** (for example `report.pdf` → `Report.pdf`): exFAT ignores case, so Babawus looks up names on the medium without regard to case, and treats the renamed file as the same file. The next time the file changes, the new copy takes the source's current case; until then the old case stays on the medium.
 - **A file that changes during copying:** Babawus compares the file's size and modification time before and after copying. If they differ, it discards the temporary file and tries once more. If the file changes again, it is skipped with the code `CHANGED_DURING_COPY` ("the file was in use").
 - **A file that cannot be read** (no permission, or a read error): it is skipped with the code `UNREADABLE`.
+- **A read or write error on the medium**: Babawus checks whether the medium's device is still attached. If it is, only that file is skipped, with the code `WRITE_ERROR`, and the run goes on. If it isn't, the run ends with the reason `MEDIUM_REMOVED`.
 - **A file or folder that disappears during a run** (it was found, and is gone when Babawus gets to it): it is skipped with the code `DISAPPEARED`. Any copy on the medium stays as it is.
 - **A folder on the medium that cannot be written:** the affected files are skipped with the code `NOT_WRITABLE`. If `.babawus` itself cannot be written, the run ends with "Backup failed", with the reason that the medium cannot be written to.
 
@@ -646,7 +648,7 @@ The codes are:
 |---|---|
 | `verdict` | `ALL_GOOD`, `SKIPPED`, `NOT_FINISHED`, `FAILED` |
 | `reason` | `NONE` and `FILES_SKIPPED`; `CANCELLED`, `MEDIUM_REMOVED`, `INTERRUPTED` (found by a later run) and `FLUSH_FAILED`; `MEDIUM_FULL`, `NOT_ADDED` and `CANNOT_WRITE`. `CONFIG_DAMAGED` is also a reason, but only in a verdict: a run with a configuration file it can't use writes no log |
-| `code` | The codes in "Names that cannot be stored", `SELECTION_MISSING`, `OUTSIDE_HOME`, `TYPE_CONFLICT`, `CHANGED_DURING_COPY`, `UNREADABLE`, `DISAPPEARED`, `NOT_WRITABLE`, `VERSION_NAME_TOO_LONG`, `WRITE_ERROR` (the general code for other write errors), `PRUNE_FAILED`, and `MULTIPLE_ERRORS` for the entry that says further errors are only counted, which has no `path` |
+| `code` | The codes in "Names that cannot be stored", `SELECTION_MISSING`, `SELECTION_LINK`, `OUTSIDE_HOME`, `DOES_NOT_FIT`, `TYPE_CONFLICT`, `CHANGED_DURING_COPY`, `UNREADABLE`, `DISAPPEARED`, `NOT_WRITABLE`, `VERSION_NAME_TOO_LONG`, `WRITE_ERROR` (the general code for other write errors), `PRUNE_FAILED`, and `MULTIPLE_ERRORS` for the entry that says further errors are only counted, which has no `path` |
 
 File names on Linux are bytes, and can hold anything except `/`, including tabs and line endings. So values are escaped: a tab is written as `\t`, a line ending as `\n`, a backslash as `\\`, and any other control character and every byte that is not valid UTF-8 as `\xNN`, with two hexadecimal digits. The log therefore always stays valid UTF-8 with one entry per line, and the original name can always be read back.
 
@@ -672,7 +674,7 @@ At the start of each run, after taking the medium's lock, Babawus writes the mis
 - **Structure.** All logic (versioning, configuration, log, name rules, verdicts) lives in a library with no UI code, and a thin UI sits on top.
 - **Dependencies.** Rust crates count as dependencies: each must be well maintained and replace more than a handful of lines, and the list stays short.
 - **The system's own error text is never shown.** Where a message says why something failed, as after "The setup couldn't be saved:", it names the kind of error, in the user's language and the same on every platform: "A file or folder it needs isn't there.", "Something by that name is already there.", "The system doesn't allow it.", "There is no space left.", "The drive can only be read, not changed.", "The stick was removed.", "Another program is using it.", "The system can't do this." or "The system reported an error." The system's own text goes to standard error, with what Babawus was doing ([design](../design_and_architecture/design_architecture.md), R-9).
-- **Numbered messages.** Each of the 62 messages that tell of a problem (the explanations of a stick's status, the verdicts' reasons, the skip reasons, and the eject, history, log, format, setup, choose and restore errors, and the warning that the chosen files are more than the free space) has a fixed number from #2 to #64, which is never changed or reused. #1, #40 and #65 were retired with the sticks that weren't opened and with Ext4 (I-207). Babawus adds it after the message, in every language, as in "The stick is full. #14", so that the message can be looked up in Help. Where a message has a heading and an advice line, the number follows the advice; in the list of skipped files it ends each line, as in "Couldn't be read: 3 files #19"; where two messages are shown together, both numbers come at the end.
+- **Numbered messages.** Each of the 64 messages that tell of a problem (the explanations of a stick's status, the verdicts' reasons, the skip reasons, and the eject, history, log, format, setup, choose and restore errors, and the warning that the chosen files are more than the free space) has a fixed number from #2 to #67, which is never changed or reused. #1, #40 and #65 were retired with the sticks that weren't opened and with Ext4 (I-207). Babawus adds it after the message, in every language, as in "The stick is full. #14", so that the message can be looked up in Help. Where a message has a heading and an advice line, the number follows the advice; in the list of skipped files it ends each line, as in "Couldn't be read: 3 files #19"; where two messages are shown together, both numbers come at the end.
 - **Translations.** Every text the user sees comes from a language file, one per language, read when Babawus starts, not from gettext, because the language must change at once without a restart. When the language changes, the UI sets all its texts again.
     - **Where.** The files are in `/usr/share/babawus/languages/`, installed by the package; a debug build reads the `languages/` folder of its source tree instead. A language is added by copying its file there, with `sudo`, and starting Babawus again.
     - **Format.** A language file is TOML, named after its language's code, for example `de.toml`. Its `[language]` table holds `code` (the same as the file name), `name` (shown in the Language menu, in that language), `decimal` and `thousands` (the separators in numbers, such as "15,5 GB" and "1.234"), and `quotes`, the language's opening and closing quotation marks, such as `["„", "“"]`, which the Help's plain ones are shown as. Its `[texts]` table holds every text by name, such as `StartBackup = "Sicherung starten"`. A text that Babawus shows with a number has the number in its name, such as `ReasonMediumFull_14`. A text may hold placeholders such as `{user}`, the same as in the English text. English is a language file like the others.

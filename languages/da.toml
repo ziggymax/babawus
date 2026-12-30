@@ -133,6 +133,8 @@ SkipCaseClash_30 = "Navnet adskiller sig kun ved store og små bogstaver fra et 
 SkipNameReserved_64 = "Navnet er et, som Windows bruger til en enhed, f.eks. CON eller LPT1"
 SkipSelectionMissing_31 = "Valgt til backup, men findes ikke længere"
 SkipOutsideHome_32 = "Valgt til backup, men uden for din hjemmemappe"
+SkipSelectionLink_67 = "Valgt til backup, men er et link, som Babawus ikke følger"
+SkipDoesNotFit_66 = "Var der ikke plads til på USB-stikket"
 
 EjectNow = "Skub {label} ud"
 EjectNowTooltip = "Gør USB-stikket klar til at blive taget ud nu"
@@ -614,5 +616,11 @@ Babawus gemmer påmindelsen i mappen .config/autostart i din hjemmemappe. Tjek, 
 
 #64
 Windows bruger navnene CON, PRN, AUX, NUL, COM0 til COM9 og LPT0 til LPT9 til enheder, også med en endelse som CON.txt. Omdøb filen.
+
+#66
+Der var ikke plads til disse filer, men resten blev der taget backup af. Se #14.
+
+#67
+En fil eller mappe, der blev valgt, er blevet erstattet af et link, for eksempel fordi den blev flyttet til en anden disk. Babawus følger ikke links. Vælg i stedet det, linket peger på, under "{MenuAdvanced}" med "{ChangeSetup}", hvis det ligger i din hjemmemappe.
 
 """

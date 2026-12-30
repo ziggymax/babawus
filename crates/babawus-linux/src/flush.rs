@@ -34,6 +34,17 @@ pub fn device(metadata: &fs::Metadata) -> u64 {
     metadata.dev()
 }
 
+/// Whether the device that holds a file or folder is still attached. A file system without a
+/// device, such as one in memory, has the major number 0 and counts as attached.
+pub fn has_device(metadata: &fs::Metadata) -> bool {
+    device_is_attached(metadata.dev())
+}
+
+fn device_is_attached(device: u64) -> bool {
+    let (major, minor) = (libc::major(device), libc::minor(device));
+    major == 0 || Path::new(&format!("/sys/dev/block/{major}:{minor}")).exists()
+}
+
 /// The space that a user can still use on the file system that holds `path`, in bytes.
 pub fn free_space(path: &Path) -> io::Result<u64> {
     let path = CString::new(path.as_os_str().as_encoded_bytes())?;
@@ -163,6 +174,20 @@ mod tests {
     use super::*;
     use crate::System;
     use babawus_core::log::new_run_id;
+
+    #[test]
+    fn a_device_is_attached_while_the_kernel_lists_it() {
+        // Every block device the kernel lists is there, and so is a file system in memory.
+        let listed = fs::read_dir("/sys/dev/block").unwrap().next();
+        if let Some(entry) = listed {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            let (major, minor) = name.split_once(':').unwrap();
+            let device = libc::makedev(major.parse().unwrap(), minor.parse().unwrap());
+            assert!(device_is_attached(device));
+        }
+        assert!(has_device(&fs::metadata("/proc").unwrap()));
+        assert!(!device_is_attached(libc::makedev(4000, 1)));
+    }
 
     /// A folder that is removed afterwards.
     struct Folder(PathBuf);

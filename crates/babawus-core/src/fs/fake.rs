@@ -80,6 +80,8 @@ struct State {
     ignore_case: bool,
     raise_on_sync: Option<Arc<AtomicBool>>,
     medium_sync_takes: Duration,
+    bad_content: Option<Vec<u8>>,
+    write_error_to_report: bool,
 }
 
 /// The error the fake gives once its medium has been pulled out.
@@ -292,6 +294,12 @@ impl FakeFs {
         self.state().failures.insert(path.as_ref().to_owned(), kind);
     }
 
+    /// Makes flushing a file with exactly `content` fail, as if it were written to a bad spot. As on
+    /// Linux, the next flush of the whole medium reports the same error once more.
+    pub fn fail_content(&self, content: &[u8]) {
+        self.state().bad_content = Some(content.to_owned());
+    }
+
     /// Whether the content of the file `path` has reached the medium, whether or not its name
     /// has.
     pub fn content_is_flushed(&self, path: impl AsRef<Path>) -> bool {
@@ -471,6 +479,9 @@ impl FileSystem for FakeFs {
         state.change(path)?;
         state.node(path)?;
         state.flushed = state.live.clone();
+        if std::mem::take(&mut state.write_error_to_report) {
+            return Err(failed("input/output error"));
+        }
         Ok(())
     }
 }
@@ -548,6 +559,10 @@ impl WriteFile for FakeFile {
         let mut state = self.fake.state();
         state.step()?;
         let node = state.live.nodes[&self.id].clone();
+        if state.bad_content.as_ref() == Some(&node.data) {
+            state.write_error_to_report = true;
+            return Err(failed("input/output error"));
+        }
         state.flushed.nodes.insert(self.id, node);
         if let Some(flag) = &state.raise_on_sync {
             flag.store(true, Ordering::Relaxed);

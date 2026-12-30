@@ -408,6 +408,16 @@ impl RestoreModel {
         self.question = None;
     }
 
+    /// Stops a restore that is going on, and waits until it has ended. One that waits for an
+    /// answer has nothing to end.
+    fn stop_soon(&mut self) {
+        if matches!(self.stage, Stage::Asking { .. }) {
+            self.stop();
+        } else {
+            self.cancel_flag().store(true, Ordering::Relaxed);
+        }
+    }
+
     /// Counts what is ticked again, stopping a count that is going on. A choice that is
     /// counted already isn't counted again.
     fn recount(&mut self) {
@@ -783,7 +793,38 @@ impl App {
         for model in self.restores.values_mut() {
             changed |= model.poll(language);
         }
+        if !self.restoring() {
+            // A question whether to stop has no restore to wait for any more.
+            changed |= self.drop_questions(|asking| matches!(asking, super::Asking::StopRestore));
+            if std::mem::take(&mut self.close_when_restored) {
+                // A backup may have been started meanwhile, which still asks.
+                self.close();
+                changed = true;
+            }
+        }
         changed
+    }
+
+    /// Stops the restores, and closes the window once they have ended, so that no half restored
+    /// file is left in the home folder. Closing it again meanwhile doesn't wait.
+    pub(super) fn stop_restoring_and_close(&mut self) {
+        for model in self.restores.values_mut() {
+            model.stop_soon();
+        }
+        self.close_when_restored = true;
+    }
+
+    /// Files are being restored from any medium.
+    pub(super) fn restoring(&self) -> bool {
+        self.restores.values().any(RestoreModel::busy)
+    }
+
+    /// Asks whether to stop restoring and close Babawus.
+    pub(super) fn ask_to_stop_restoring(&mut self) {
+        let asked = |(_, asking): &(u64, super::Asking)| *asking == super::Asking::StopRestore;
+        if !self.questions.iter().any(asked) {
+            self.ask(super::Asking::StopRestore);
+        }
     }
 
     /// Files are being restored from the medium named `name`.

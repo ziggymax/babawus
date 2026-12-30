@@ -11,7 +11,7 @@ use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, SystemTime};
 
-use babawus_core::copy::{CHUNK_SIZE, FileCopier, Pruned, Stop, Visit};
+use babawus_core::copy::{CHUNK_SIZE, FileCopier, Pruned, Skip, Stop, Visit};
 use babawus_core::fs::FileSystem;
 use babawus_linux::RealFs;
 use support::LoopMedium;
@@ -146,11 +146,11 @@ fn copies_a_file_of_several_chunks() {
 
 #[test]
 #[ignore = "needs sudo and loop devices"]
-fn stops_when_a_file_does_not_fit() {
+fn skips_a_file_that_does_not_fit() {
     let test = Test::new();
     test.write_source(&vec![7; 40 * MIB as usize], time(1_600_000_000));
 
-    assert_eq!(test.visit(), Err(Stop::MediumFull));
+    assert_eq!(test.visit(), Ok(Visit::Skipped(Skip::DoesNotFit)));
 
     assert!(!test.newest().exists());
 }
@@ -171,7 +171,7 @@ fn a_lowered_limit_makes_room_on_a_full_medium() {
     }
     test.write_source(&vec![3; 8 * MIB as usize], time(1_600_000_300));
     *test.clock.lock().unwrap() = "2026-11-04_080000".to_owned();
-    assert_eq!(test.visit(), Err(Stop::MediumFull));
+    assert_eq!(test.visit(), Ok(Visit::Skipped(Skip::DoesNotFit)));
 
     test.keep = 1;
     assert_eq!(

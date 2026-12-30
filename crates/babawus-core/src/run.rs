@@ -14,7 +14,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 use crate::config::{Config, DEFAULT_OLDER_VERSIONS, Loaded, load, save};
-use crate::copy::{FileCopier, Pruned, Visit, stop_for};
+use crate::copy::{FileCopier, Pruned, Skip, Visit, stop_for};
 use crate::fs::FileSystem;
 use crate::lock::{Holder, LockError, MediumLock, ThisProcess};
 use crate::log::{PRUNE_FAILED, RunLog, Runner, Stats, account_name, new_run_id};
@@ -166,7 +166,7 @@ impl Backup {
         let mut config = match load(medium, &self.root) {
             Ok(Loaded::Ready(config)) => config,
             // Where the medium was mounted may have gone with it, which also looks like no file.
-            Ok(Loaded::Missing) if medium.metadata(&self.root).is_err() => {
+            Ok(Loaded::Missing) if !medium.is_there(&self.root) => {
                 return early(Reason::MediumRemoved);
             }
             Ok(Loaded::Missing) => return early(Reason::NotAdded),
@@ -297,7 +297,7 @@ impl Backup {
                     return Err(Reason::Cancelled);
                 }
                 Err(RecvTimeoutError::Timeout) => {
-                    if self.medium.metadata(&self.root).is_err() {
+                    if !self.medium.is_there(&self.root) {
                         return Err(Reason::MediumRemoved);
                     }
                 }
@@ -488,7 +488,10 @@ impl Pass<'_> {
     /// counts as a failed flush, because a later run will report this run as not finished.
     fn finish(mut self, backup: &Backup, stop: Option<Reason>) -> Outcome {
         (self.progress)(Progress::Finishing);
-        let skipped = (!self.skipped.is_empty()).then_some(Reason::FilesSkipped);
+        let skipped = self.skipped.iter().map(|skipped| match skipped.reason {
+            Skip::DoesNotFit => Reason::MediumFull,
+            _ => Reason::FilesSkipped,
+        });
         let mut reason = worst(stop.into_iter().chain(skipped));
         let started = Instant::now();
         let flushed = backup.medium.sync_medium(&backup.root);

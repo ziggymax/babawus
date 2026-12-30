@@ -51,6 +51,11 @@ pub enum Skip {
     SelectionMissing,
     /// A selected path points outside the home folder.
     OutsideHome,
+    /// A selected file or folder is a link, or a special file. Below a selected folder, those are
+    /// left out without a report.
+    SelectionLink,
+    /// There is no room for it on the medium.
+    DoesNotFit,
 }
 
 impl Skip {
@@ -88,9 +93,16 @@ impl Skip {
             Self::CaseClash => "CASE_CLASH",
             Self::SelectionMissing => "SELECTION_MISSING",
             Self::OutsideHome => "OUTSIDE_HOME",
+            Self::SelectionLink => "SELECTION_LINK",
+            Self::DoesNotFit => "DOES_NOT_FIT",
         }
     }
 }
+
+/// The space that copying files leaves free on the medium, in bytes: enough for Babawus's own
+/// lock, log and configuration, without which not even the next run could start. The log is below
+/// 1 MB, and is written anew when it is trimmed.
+pub const RESERVE: u64 = 4 * 1024 * 1024;
 
 /// Why the whole run has to stop.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -250,8 +262,9 @@ impl<'a> FileCopier<'a> {
             Pruned::default()
         };
         let free = self.medium.free_space(&self.root);
-        if free.map_err(|error| self.stop(&error))? < source_metadata.len {
-            return Err(Stop::MediumFull);
+        let needed = source_metadata.len.saturating_add(RESERVE);
+        if free.map_err(|error| self.stop(&error))? < needed {
+            return Ok(Visit::Skipped(Skip::DoesNotFit));
         }
         if let Some(skip) = self.ensure_parent_folders(&target)? {
             return Ok(Visit::Skipped(skip));
@@ -330,6 +343,12 @@ impl<'a> FileCopier<'a> {
             Err(error) => self.temp_failure(&error),
         };
         self.discard(&temp);
+        if matches!(copy, Ok(Copy::Failed(Skip::WriteError))) {
+            // Linux reports the same error once more, at the next flush of the whole medium. It
+            // is collected here, so that the flush at the end of the run only fails for what
+            // went wrong after it. This file is reported as skipped already.
+            let _ = self.medium.sync_medium(&self.root);
+        }
         copy
     }
 
@@ -503,7 +522,7 @@ impl<'a> FileCopier<'a> {
 }
 
 fn is_gone(medium: &dyn FileSystem, root: &Path, error: &error::Error) -> bool {
-    error.kind() == error::Kind::Gone || medium.metadata(root).is_err()
+    error.kind() == error::Kind::Gone || !medium.is_there(root)
 }
 
 fn skip_or_stop(medium: &dyn FileSystem, root: &Path, error: &error::Error) -> Result<Skip, Stop> {
@@ -511,7 +530,7 @@ fn skip_or_stop(medium: &dyn FileSystem, root: &Path, error: &error::Error) -> R
         return Err(Stop::MediumGone);
     }
     match error.kind() {
-        error::Kind::NoSpace => Err(Stop::MediumFull),
+        error::Kind::NoSpace => Ok(Skip::DoesNotFit),
         error::Kind::ReadOnly => Err(Stop::CannotWrite),
         error::Kind::NoPermission => Ok(Skip::NotWritable),
         _ => Ok(Skip::WriteError),
@@ -520,9 +539,11 @@ fn skip_or_stop(medium: &dyn FileSystem, root: &Path, error: &error::Error) -> R
 
 /// What an error on the medium means when it has to end the run.
 pub(crate) fn stop_for(medium: &dyn FileSystem, root: &Path, error: &error::Error) -> Stop {
-    skip_or_stop(medium, root, error)
-        .err()
-        .unwrap_or(Stop::CannotWrite)
+    match skip_or_stop(medium, root, error) {
+        Err(stop) => stop,
+        Ok(Skip::DoesNotFit) => Stop::MediumFull,
+        Ok(_) => Stop::CannotWrite,
+    }
 }
 
 /// Why a source file that was found earlier can't be used.
