@@ -24,7 +24,7 @@ To build, install Rust, `cargo-deb`, `cargo-about` and `libgtk-4-dev`, then use 
 | Build the `.deb` package, with the licences of the crates it is built from in `THIRD-PARTY-LICENSES` | `containers/licences.sh && cargo deb -p babawus` |
 | Build the `.deb` in the Ubuntu 24.04 container, and check that it installs in clean images of the distributions it is for | `containers/package.sh` |
 | Download the `.deb` and its `SHA256SUMS` that CI built for main's newest commit, or the commit given, and check the sums; the folder is printed last | `vms/fetch-packages.sh [commit]` |
-| Try the packages on every test VM, without Claude: install, a stick, and the tests on real file systems | `vms/smoke.py [--packages <folder>] [guest ...]` |
+| Try the package on every test VM, without Claude: install, a stick, and the tests on real file systems | `vms/smoke.py [--packages <folder>] [guest ...]` |
 | Try a change on one test VM: build its package and run the smoke test there | `containers/package.sh deb && vms/smoke.py mint-22.3` |
 
 ## The host
@@ -451,9 +451,7 @@ Measured once on the 16 GB Kingston stick, copying through `.babawus/tmp/` and r
 | 64 KiB files, one sync at the end | 125 files/s |
 | One 512 MiB file | 21.8 MiB/s |
 
-Two further results show that writes mostly reach memory first, not the stick:
-
-- **Large files:** on exFAT, all 512 MiB were "written" in 0.6 seconds, and `fsync` then took 20.1 seconds.
+Writes mostly reach memory first, not the stick: all 512 MiB were "written" in 0.6 seconds, and `fsync` then took 20.1 seconds.
 
 Flushing in chunks costs nothing measurable. Copying 256 MiB to exFAT, twice for the smaller sizes:
 

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Writes THIRD-PARTY-LICENSES, the licences of the crates Babawus is built from, into
-# target/release/ (or $CARGO_TARGET_DIR/release/), where both packages take it from (T-130,
+# target/release/ (or $CARGO_TARGET_DIR/release/), where the package takes it from (T-130,
 # issue 171). package.sh runs it in the containers; run it yourself before a `cargo deb` of your
 # own. It needs cargo-about (`cargo install --locked --features cli cargo-about`).
 #

@@ -8,7 +8,7 @@ This document explains how Babawus is built and tested on every distribution it 
 | Part | What it is for | Where |
 | --- | --- | --- |
 | The host | Writing code, building, unit tests, the containers, and running the VMs | Ubuntu 26.04 with GNOME on Wayland |
-| The containers | Building Babawus and running its unit tests on each distribution, and building and installing its packages | podman on the host, and the same scripts in CI |
+| The containers | Building Babawus and running its unit tests on each distribution, and building and installing the package | podman on the host, and the same scripts in CI |
 | CI | The same as the containers, plus the tests on real file systems, on every pull request | GitHub Actions |
 | The VMs | Installing the package as a user would, sticks, the desktop, and testing by hand before a release | KVM under libvirt on the host |
 | The driver | Doing the same things to every VM: snapshots, screenshots, clicks and keys, commands, sticks | `vms/driver.py` on the host |
@@ -17,7 +17,7 @@ Babawus is built and unit-tested in one place, the containers, and the finished 
 
 ## The host
 
-The host is a computer that matters, so it has no passwordless `sudo` and no polkit rule for udisks2. Claude builds, runs the tests and the containers, and will drive the VMs, without a password. The user does the few steps that need `sudo` or hands.
+The host is a computer that matters, so it has no passwordless `sudo` and no polkit rule for udisks2. Claude builds, runs the tests and the containers, and drives the VMs, without a password. The user does the few steps that need `sudo` or hands.
 
 The tests on real file systems format loop devices through udisks2, which needs those rights, so they don't run on the host: they run in CI and on the VMs. In a VM they need a polkit rule for udisks2, as CI has, which the smoke test installs.
 
@@ -31,9 +31,9 @@ Each supported distribution has a container image, built from `containers/apt.Co
 | Ubuntu 26.04 | `ubuntu:26.04` | `.deb` |
 
 - `containers/check.sh` runs clippy and the unit tests in each container.
-- `containers/package.sh` builds the packages and installs each one, with all its dependencies, in a clean image of every distribution it is for, as a user would. It checks that `ldd` finds every library `/usr/bin/babawus` needs, and that the language files and `THIRD-PARTY-LICENSES` are installed.
+- `containers/package.sh` builds the package and installs it, with all its dependencies, in a clean image of every distribution it is for, as a user would. It checks that `ldd` finds every library `/usr/bin/babawus` needs, and that the language files and `THIRD-PARTY-LICENSES` are installed.
 
-Each container keeps its build output and downloaded crates in `target/containers/<name>/`, so a second run is quick. The tools the packages are built with, `cargo-deb` and `cargo-about`, are kept there too, rather than in the images.
+Each container keeps its build output and downloaded crates in `target/containers/<name>/`, so a second run is quick. The tools the package is built with, `cargo-deb` and `cargo-about`, are kept there too, rather than in the images.
 
 Containers have no desktop and no USB, so they can't try the window or a stick. That is what the VMs are for.
 
@@ -45,15 +45,16 @@ CI runs on every pull request and every push to main, with the same scripts as t
 - **check (ubuntu-26.04):** `containers/check.sh` for Ubuntu 26.04.
 - **package (deb):** builds the `.deb` in the Ubuntu 24.04 container and installs it on Ubuntu 24.04 and 26.04.
 - **packages:** keeps the `.deb` that the job above built, with a `SHA256SUMS` file, as the run's artifact `packages`. A pull request keeps only its newest: the job deletes the packages of its older runs, and its hand-off, so that a pull request's packages can be tried on a VM without old ones piling up. Main keeps the packages of every commit until GitHub drops them, after 90 days, so that a commit's packages can be tested on the VMs for as long as that takes. `vms/fetch-packages.sh [commit]` downloads them and checks the sums.
+
 The Ubuntu containers set apt up with `containers/apt-setup.sh`: a short timeout and retries, and in CI the runner's own mirror (`UBUNTU_MIRROR`) in place of Ubuntu's, which on a slow day took a job past its 30 minutes. They install with `apt-retry`, which gives each try at most 5 minutes, and goes over to Ubuntu's own servers after the first one that fails.
 
 ## Packages
 
-- **One `.deb`** serves Linux Mint and both Ubuntus. It is built on Ubuntu 24.04, the oldest of them, so that it works on the newer ones too. Debian is no longer supported.
-- Both install Babawus's MIT licence and `THIRD-PARTY-LICENSES`, the licences of the crates it is built from, made with `cargo-about`.
-- An interim version such as 1.2.0-alpha.1 is numbered `1.2.0~alpha.1` in both, so that it sorts before 1.2.0.
+- **One `.deb`** serves Linux Mint and both Ubuntus. It is built on Ubuntu 24.04, the oldest of them, so that it works on the newer ones too.
+- It installs Babawus's MIT licence and `THIRD-PARTY-LICENSES`, the licences of the crates it is built from, made with `cargo-about`.
+- An interim version such as 1.2.0-alpha.1 is numbered `1.2.0~alpha.1` in the package, so that it sorts before 1.2.0.
 
-For a release, GitHub builds both packages, the smoke test and the tests by hand run on those very files, and the same files are attached to the GitHub release, with their `SHA256SUMS` (see [ReleaseChecklist.md](projectmgt/ReleaseChecklist.md)).
+For a release, GitHub builds the package, the smoke test and the tests by hand run on that very file, and the same file is attached to the GitHub release, with its `SHA256SUMS` (see [ReleaseChecklist.md](projectmgt/ReleaseChecklist.md)).
 
 ## The VMs
 
@@ -103,11 +104,11 @@ Claude uses the driver to drive the window in every guest, and the smoke test us
 | --- | --- | --- | --- |
 | Unit tests, clippy | The host, each container, CI | Claude, CI | Every change |
 | Tests on real file systems | CI, the VMs | CI, Claude over SSH | Every pull request, and when needed |
-| Packages install and find their libraries | Clean container images, CI | `containers/package.sh` | Every pull request |
+| The package installs and finds its libraries | Clean container images, CI | `containers/package.sh` | Every pull request |
 | Smoke test | Every VM | `vms/smoke.py`, without Claude | Before each release |
 | The release test, by hand | Each distribution's VM | The user, with `vms/checklist.py` | Before each release |
 
-**The smoke test**, `vms/smoke.py`, tries the packages on every guest, one after another, without Claude. For each guest it:
+**The smoke test**, `vms/smoke.py`, tries the package on every guest, one after another, without Claude. For each guest it:
 
 1. reverts it to `clean`, and sets its clock, which stood still in the snapshot;
 2. installs the package as a user would (`apt-get install ./babawus….deb`), after reading apt's package lists again, up to four times a minute apart, since a mirror in the middle of a sync refuses them for a while;
@@ -115,16 +116,16 @@ Claude uses the driver to drive the window in every guest, and the smoke test us
 4. installs the tools that the tests on real file systems use, and a polkit rule that lets `tester` use udisks2 from SSH, outside the desktop session;
 5. runs the tests on real file systems, built in that distribution's container by `containers/build-tests.sh` (Mint's in Ubuntu 24.04's).
 
-The tools and the rule come only after Babawus has been tried, so that they can't hide a dependency missing from a package, and the `clean` snapshot has neither, so that testing by hand runs with no rights a user wouldn't have. It takes the packages from `target/containers/packages/`, where `containers/package.sh` leaves them, or from the folder given with `--packages`. Each guest is left running as the test left it, and its log and screenshot go to `target/smoke/`. The three guests take about 3 minutes.
+The tools and the rule come only after Babawus has been tried, so that they can't hide a dependency missing from the package, and the `clean` snapshot has neither, so that testing by hand runs with no rights a user wouldn't have. It takes the package from `target/containers/packages/`, where `containers/package.sh` leaves it, or from the folder given with `--packages`. Each guest is left running as the test left it, and its log and screenshot go to `target/smoke/`. The two guests take a little over a minute together.
 
 **`--debug`** lets a test ask Babawus what it sees, rather than compare screenshots, which differ between desktops. `babawus --debug=sticks` prints a line to standard error each time the start screen reads the list of sticks, such as `Babawus debug sticks: listed "SMOKE"`. More topics can be added to the same option, as a comma-separated list; an unknown topic is reported and ignored. It is for testing, so the Help and the README don't mention it.
 
 **The release test** is by hand, on each distribution's VM: see [ReleaseChecklist.md](projectmgt/ReleaseChecklist.md).
 
-There is no automated test suite for the window: the logic behind each screen is tested in `babawus-core`, and testing by hand covers the window itself. A suite that drove the window through AT-SPI was tried and given up, since each desktop needed workarounds of its own.
+There is no automated test suite for the window yet: the logic behind each screen is tested in `babawus-core`, and testing by hand covers the window itself. A large suite that drove the window through AT-SPI was tried and given up, since each desktop needed workarounds of its own. Smaller window tests, and one automated run on the VMs, are planned before 2.0.0 (T-253 and T-254 in [Now.md](projectmgt/Now.md)).
 
 ## Not part of the set-up
 
 - **macOS** is not planned.
 - **Windows** will get a VM in the same set-up, driven the same way, once its UI toolkit is chosen; that choice is still open.
-- **Building the guests from scripts** and **a test suite for the window** were tried and given up. Accessible names for the widgets, for screen readers, are for a later version.
+- **Building the guests from scripts** was tried and given up. Accessible names for the widgets, for screen readers, are for a later version.

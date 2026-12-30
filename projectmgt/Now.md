@@ -15,7 +15,6 @@ In the order to do them. What the project audit of December 2026 led to is decid
 
 | ID | Task, and when it is done | State | Links |
 | --- | --- | --- | --- |
-| T-248 | The documents and the release test say what is true today: no `e2fsprogs` or `acl`, two test VMs and one package, no dead links, "Back" after "Save", and Windows as a goal in Concept.md; done when nothing on the audit's list is left | Pending | |
 | T-249 | A test on a real exFAT file system backs up, restores and compares content, dates and an older version; done when it runs with the smoke test | Pending | |
 | T-250 | The log window goes: "Show in the log" opens the log file in the text editor | Pending | |
 | T-251 | Linking a renamed user account goes; linking a computer stays | Pending | |
