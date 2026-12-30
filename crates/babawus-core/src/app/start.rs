@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use crate::media::{Medium, Status, Viewer};
+use crate::media::{Drive, Medium, Status, Viewer};
 use crate::ports::{EjectError, Ejected};
 use crate::start_screen::{self, Action, Checked, Details, Row, Shown, Unprepared};
 use crate::text::Text;
@@ -18,7 +18,7 @@ pub(super) struct Start {
     pub(super) media: Vec<(Medium, Option<Checked>)>,
     /// The sticks in the list that can't be used yet, but may be formatted (issue 183).
     unprepared: Vec<Unprepared>,
-    /// The drive IDs of the drives Babawus may format.
+    /// The object paths of the drives Babawus may format.
     pub(super) formattable: HashSet<String>,
     /// The name of the selected row: the object path of a medium's file system, or of the
     /// drive of a stick that can't be used yet.
@@ -111,7 +111,7 @@ impl App {
         start.formattable = snapshot
             .formattable()
             .into_iter()
-            .map(|target| target.drive.id)
+            .map(|target| target.drive.object_path)
             .collect();
         // What an earlier check found stays until the new one is done, so that the rows don't
         // flicker.
@@ -234,17 +234,17 @@ impl App {
             .find(|(medium, _)| &medium.volume.object_path == selected)
     }
 
-    /// The drive ID of the selected stick, medium or not.
-    pub(super) fn selected_drive(&self) -> Option<String> {
+    /// The drive of the selected stick, medium or not.
+    pub(super) fn selected_drive(&self) -> Option<Drive> {
         if let Some((medium, _)) = self.selected_medium() {
-            return Some(medium.drive.id.clone());
+            return Some(medium.drive.clone());
         }
         let selected = self.start.selected.as_ref()?;
         self.start
             .unprepared
             .iter()
             .find(|stick| &stick.drive.object_path == selected)
-            .map(|stick| stick.drive.id.clone())
+            .map(|stick| stick.drive.clone())
     }
 
     pub(super) fn act(&mut self, action: Action) {
@@ -300,22 +300,22 @@ impl App {
             .media
             .iter()
             .find(|(medium, _)| medium.volume.object_path == name)
-            .map(|(medium, _)| (medium.drive.id.clone(), medium.volume.label.clone()));
+            .map(|(medium, _)| (medium.drive.clone(), medium.volume.label.clone()));
         let stick = || {
             self.start
                 .unprepared
                 .iter()
                 .find(|stick| stick.drive.object_path == name)
-                .map(|stick| (stick.drive.id.clone(), stick.label(self.language)))
+                .map(|stick| (stick.drive.clone(), stick.label(self.language)))
         };
-        if let Some((drive_id, label)) = medium.or_else(stick) {
-            self.eject(drive_id, label);
+        if let Some((drive, label)) = medium.or_else(stick) {
+            self.eject(drive, label);
         }
     }
 
-    /// Ejects the drive with the ID `drive_id`, whose medium is labelled `label`, and says how
+    /// Ejects `drive`, whose medium is labelled `label`, and says how
     /// it went, on whichever screen is showing.
-    pub(super) fn eject(&mut self, drive_id: String, label: String) {
+    pub(super) fn eject(&mut self, drive: Drive, label: String) {
         if self.start.ejecting.is_some() {
             return;
         }
@@ -328,7 +328,7 @@ impl App {
         });
         self.start.ejecting = Some(Ejecting {
             label,
-            job: Job::start(move |_| sticks.eject(&drive_id)),
+            job: Job::start(move |_| sticks.eject(&drive)),
         });
     }
 
@@ -385,7 +385,7 @@ impl App {
                 let shown = Shown {
                     medium,
                     checked: checked.as_ref(),
-                    formattable: start.formattable.contains(&medium.drive.id),
+                    formattable: start.formattable.contains(&medium.drive.object_path),
                 };
                 Some(start_screen::details(
                     &shown,

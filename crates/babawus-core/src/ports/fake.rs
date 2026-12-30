@@ -14,7 +14,7 @@ use super::{
     Randomness, Sticks, Taken,
 };
 use crate::format::label_is_valid;
-use crate::media::Snapshot;
+use crate::media::{Drive, Snapshot};
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|error| error.into_inner())
@@ -226,6 +226,8 @@ pub struct FakeSticks {
     listeners: Mutex<Vec<Sender<Changed>>>,
     pub formatted: Mutex<Result<PathBuf, error::Error>>,
     pub ejected: Mutex<Result<Ejected, EjectError>>,
+    /// The object paths of the drives that were formatted or ejected, in that order.
+    pub changed_drives: Mutex<Vec<String>>,
 }
 
 impl Default for FakeSticks {
@@ -235,6 +237,7 @@ impl Default for FakeSticks {
             listeners: Mutex::default(),
             formatted: Mutex::new(Ok(PathBuf::from("/media/usera/BACKUP"))),
             ejected: Mutex::new(Ok(Ejected::PoweredOff)),
+            changed_drives: Mutex::default(),
         }
     }
 }
@@ -260,13 +263,15 @@ impl Sticks for FakeSticks {
 
     /// Checks the label and the drive as on a real computer, and then gives what
     /// [`formatted`](Self::formatted) holds; a failure is one while formatting.
-    fn format(&self, drive_id: &str, label: &str) -> Result<PathBuf, FormatError> {
+    fn format(&self, drive: &Drive, label: &str) -> Result<PathBuf, FormatError> {
         if !label_is_valid(label) {
             return Err(FormatError::InvalidLabel);
         }
-        self.snapshot()
-            .target(drive_id)
+        let target = self
+            .snapshot()
+            .target(drive)
             .map_err(FormatError::Refused)?;
+        lock(&self.changed_drives).push(target.drive.object_path);
         lock(&self.formatted)
             .clone()
             .map_err(|error| FormatError::Failed {
@@ -276,10 +281,9 @@ impl Sticks for FakeSticks {
     }
 
     /// Gives what [`ejected`](Self::ejected) holds, for a drive that may be ejected.
-    fn eject(&self, drive_id: &str) -> Result<Ejected, EjectError> {
-        self.snapshot()
-            .eject_plan(drive_id)
-            .ok_or(EjectError::Gone)?;
+    fn eject(&self, drive: &Drive) -> Result<Ejected, EjectError> {
+        let plan = self.snapshot().eject_plan(drive).ok_or(EjectError::Gone)?;
+        lock(&self.changed_drives).push(plan.drive.object_path);
         lock(&self.ejected).clone()
     }
 }

@@ -13,6 +13,7 @@ use std::time::{Duration, SystemTime};
 use super::{Changed, Clock, Identity, Locations, Locks, Randomness, Sticks, Taken};
 use crate::format::Refusal;
 use crate::identity::computer_id;
+use crate::media::Drive;
 use crate::ports::{EjectError, FormatError};
 
 mod files;
@@ -22,8 +23,17 @@ pub use files::{files, files_ignoring_case};
 /// How long a change may take to be noticed.
 const NOTICE: Duration = Duration::from_secs(10);
 
-/// A drive ID that no drive has.
-const NO_DRIVE: &str = "No-Such-Drive";
+/// A USB medium that isn't there.
+fn no_drive() -> Drive {
+    Drive {
+        object_path: "/org/freedesktop/UDisks2/drives/No_Such_Drive".to_owned(),
+        id: "No-Such-Drive".to_owned(),
+        size: 16_000_000_000,
+        removable: true,
+        connection_bus: "usb".to_owned(),
+        ..Drive::default()
+    }
+}
 
 /// No time zone is further from UTC than this.
 const MOST_OFFSET: i64 = 14 * 60 * 60;
@@ -183,7 +193,7 @@ pub fn sticks<T>(sticks: &dyn Sticks, change: impl FnOnce() -> T) -> T {
         sticks,
         &[
             ("a_drive_that_is_not_there_is_not_formatted", |sticks| {
-                let error = sticks.format(NO_DRIVE, "BACKUP-A").unwrap_err();
+                let error = sticks.format(&no_drive(), "BACKUP-A").unwrap_err();
                 assert!(
                     matches!(error, FormatError::Refused(Refusal::Gone)),
                     "{error:?}"
@@ -191,11 +201,11 @@ pub fn sticks<T>(sticks: &dyn Sticks, change: impl FnOnce() -> T) -> T {
                 assert!(error.nothing_erased());
             }),
             ("an_invalid_label_is_refused_first", |sticks| {
-                let error = sticks.format(NO_DRIVE, "TOO-LONG-LABEL").unwrap_err();
+                let error = sticks.format(&no_drive(), "TOO-LONG-LABEL").unwrap_err();
                 assert!(matches!(error, FormatError::InvalidLabel), "{error:?}");
             }),
             ("a_drive_that_is_not_there_is_not_ejected", |sticks| {
-                assert_eq!(sticks.eject(NO_DRIVE), Err(EjectError::Gone));
+                assert_eq!(sticks.eject(&no_drive()), Err(EjectError::Gone));
             }),
         ],
     );

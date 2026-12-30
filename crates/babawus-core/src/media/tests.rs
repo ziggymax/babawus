@@ -76,6 +76,9 @@ fn a_usb_medium_is_removable_and_on_usb() {
         ..stick()
     };
     assert!(!not_usb.is_usb_medium());
+    // A slot of a card reader with no card in it (I-208).
+    let empty_slot = Drive { size: 0, ..stick() };
+    assert!(!empty_slot.is_usb_medium());
 }
 
 #[test]
@@ -133,6 +136,13 @@ fn block(name: &str, drive: &str, mount_point: Option<&str>) -> Block {
     }
 }
 
+fn partition(name: &str, disk: &str, mount_point: Option<&str>) -> Block {
+    Block {
+        partition_of: Some(format!("/org/freedesktop/UDisks2/block_devices/{disk}")),
+        ..block(name, STICK, mount_point)
+    }
+}
+
 fn eject_snapshot() -> Snapshot {
     Snapshot {
         drives: vec![disk(), stick()],
@@ -140,16 +150,16 @@ fn eject_snapshot() -> Snapshot {
         blocks: vec![
             block("sda3", DISK, Some("/")),
             block("sdb", STICK, None),
-            block("sdb1", STICK, Some(ROOT)),
-            block("sdb2", STICK, None),
-            block("sdb3", STICK, Some("/media/usera/SPARE")),
+            partition("sdb1", "sdb", Some(ROOT)),
+            partition("sdb2", "sdb", None),
+            partition("sdb3", "sdb", Some("/media/usera/SPARE")),
         ],
     }
 }
 
 #[test]
 fn ejecting_unmounts_every_mounted_file_system_on_the_drive() {
-    let plan = eject_snapshot().eject_plan(&stick().id).unwrap();
+    let plan = eject_snapshot().eject_plan(&stick()).unwrap();
 
     assert_eq!(plan.drive, stick());
     assert_eq!(
@@ -159,14 +169,63 @@ fn ejecting_unmounts_every_mounted_file_system_on_the_drive() {
             "/org/freedesktop/UDisks2/block_devices/sdb3"
         ]
     );
+    assert!(plan.power_off);
+}
+
+#[test]
+fn a_drive_is_only_powered_off_if_it_can_be_and_it_is_one_stick() {
+    let mut fixed_power = eject_snapshot();
+    fixed_power.drives[1].can_power_off = false;
+    let plan = fixed_power.eject_plan(&fixed_power.drives[1]).unwrap();
+    assert!(!plan.power_off);
+
+    // Two sticks that udisks2 takes for one drive (I-208).
+    let mut two_sticks = eject_snapshot();
+    two_sticks.blocks.push(block("sdc", STICK, None));
+    let plan = two_sticks.eject_plan(&stick()).unwrap();
+    assert!(!plan.power_off);
+    assert_eq!(plan.mounted.len(), 2);
 }
 
 #[test]
 fn only_a_usb_medium_that_is_still_there_is_ejected() {
     let snapshot = eject_snapshot();
-    assert_eq!(snapshot.eject_plan(&disk().id), None);
-    assert_eq!(snapshot.eject_plan("Some-Other-Stick"), None);
-    assert_eq!(snapshot.eject_plan(""), None);
+    assert_eq!(snapshot.eject_plan(&disk()), None);
+    let mut gone = eject_snapshot();
+    gone.drives.pop();
+    assert_eq!(gone.eject_plan(&stick()), None);
+}
+
+#[test]
+fn a_drive_whose_size_is_reported_otherwise_since_is_still_ejected() {
+    let mut snapshot = eject_snapshot();
+    snapshot.drives[1].size += 1;
+
+    assert!(snapshot.eject_plan(&stick()).is_some());
+    // Another stick at the same path is not the one asked for.
+    snapshot.drives[1].id = "Some-Other-Stick".to_owned();
+    assert_eq!(snapshot.eject_plan(&stick()), None);
+}
+
+#[test]
+fn of_two_drives_with_the_same_id_the_one_asked_for_is_ejected() {
+    let twin = Drive {
+        object_path: format!("{STICK}_1"),
+        ..stick()
+    };
+    let mut snapshot = eject_snapshot();
+    snapshot.drives.push(twin.clone());
+    snapshot
+        .blocks
+        .push(block("sdc1", &twin.object_path, Some("/media/usera/TWIN")));
+
+    let plan = snapshot.eject_plan(&twin).unwrap();
+
+    assert_eq!(plan.drive, twin);
+    assert_eq!(
+        plan.mounted,
+        ["/org/freedesktop/UDisks2/block_devices/sdc1"]
+    );
 }
 
 #[test]
@@ -176,7 +235,7 @@ fn a_medium_that_is_not_mounted_can_still_be_powered_off() {
         block.mount_points.clear();
     }
 
-    let plan = snapshot.eject_plan(&stick().id).unwrap();
+    let plan = snapshot.eject_plan(&stick()).unwrap();
 
     assert!(plan.mounted.is_empty());
 }

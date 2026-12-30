@@ -167,7 +167,7 @@ fn an_invalid_label_changes_nothing() {
 #[ignore = "needs udisks2"]
 fn a_drive_that_is_not_attached_is_refused() {
     let udisks = RealSticks::connect().expect("connect to udisks2");
-    let error = udisks.format("No-Such-Drive", "BACKUP-A").unwrap_err();
+    let error = udisks.format(&Drive::default(), "BACKUP-A").unwrap_err();
     assert!(matches!(
         error,
         FormatError::Refused(babawus_core::format::Refusal::Gone)

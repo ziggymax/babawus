@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 
 use super::unsupported;
-use babawus_core::media::Snapshot;
+use babawus_core::media::{Drive, Snapshot};
 use babawus_core::ports::{Changed, EjectError, Ejected, FormatError, Sticks};
 
 pub struct RealSticks {
@@ -29,11 +29,11 @@ impl Sticks for RealSticks {
         match self.never {}
     }
 
-    fn format(&self, _drive_id: &str, _label: &str) -> Result<PathBuf, FormatError> {
+    fn format(&self, _drive: &Drive, _label: &str) -> Result<PathBuf, FormatError> {
         match self.never {}
     }
 
-    fn eject(&self, _drive_id: &str) -> Result<Ejected, EjectError> {
+    fn eject(&self, _drive: &Drive) -> Result<Ejected, EjectError> {
         match self.never {}
     }
 }

@@ -372,16 +372,10 @@ pub fn unusable_stick(snapshot: &Snapshot) -> bool {
         if !drive.is_usb_medium() || listed.contains(&drive.object_path) {
             return false;
         }
-        let on_drive = |path: &String| *path == drive.object_path;
-        // A card reader without a card has a drive, but nothing with a size on it.
         !snapshot
             .volumes
             .iter()
-            .any(|volume| on_drive(&volume.drive))
-            && snapshot
-                .blocks
-                .iter()
-                .any(|block| on_drive(&block.drive) && block.size > 0)
+            .any(|volume| volume.drive == drive.object_path)
     })
 }
 

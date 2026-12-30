@@ -95,11 +95,14 @@ pub struct Target {
 /// Why a drive may not be formatted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
-    /// No drive has the ID, so it has been removed.
+    /// The drive has been removed, or another one has taken its place.
     Gone,
     NotUsbMedium,
     /// udisks2 hasn't reported the drive's whole disk.
     NoDisk,
+    /// The drive has more than one whole disk: udisks2 takes sticks that report the same serial
+    /// number for one drive, so which of them is meant can't be told (I-208).
+    SeveralDisks,
     /// udisks2 counts the drive as part of the system.
     System,
     /// A partition on the drive is in use other than as a medium.
@@ -112,19 +115,24 @@ impl Snapshot {
         let mut targets: Vec<_> = self
             .drives
             .iter()
-            .filter_map(|drive| self.target(&drive.id).ok())
+            .filter_map(|drive| self.target(drive).ok())
             .collect();
         targets.sort_by(|a, b| a.drive.object_path.cmp(&b.drive.object_path));
         targets
     }
 
-    /// Checks that the drive with the udisks2 drive ID `id` may be formatted, and works out
-    /// what has to happen to it. This is done again right before formatting.
-    pub fn target(&self, id: &str) -> Result<Target, Refusal> {
+    /// Checks that `drive` may be formatted, and works out what has to happen to it. This is
+    /// done again right before formatting.
+    ///
+    /// The drive must still be there exactly as it was reported when it was chosen. Its object
+    /// path tells it from every other attached drive, which its ID doesn't (I-208); its ID, size
+    /// and the rest tell it from a drive that has been given the same path since. A drive
+    /// without an ID is never offered, because less of that check is left.
+    pub fn target(&self, drive: &Drive) -> Result<Target, Refusal> {
         let drive = self
             .drives
             .iter()
-            .find(|drive| !id.is_empty() && drive.id == id)
+            .find(|each| *each == drive && !each.id.is_empty())
             .ok_or(Refusal::Gone)?;
         if !drive.is_usb_medium() {
             return Err(Refusal::NotUsbMedium);
@@ -134,10 +142,11 @@ impl Snapshot {
             .iter()
             .filter(|block| block.drive == drive.object_path)
             .collect();
-        let disk = blocks
-            .iter()
-            .find(|block| block.partition_of.is_none())
-            .ok_or(Refusal::NoDisk)?;
+        let mut disks = blocks.iter().filter(|block| block.partition_of.is_none());
+        let disk = disks.next().ok_or(Refusal::NoDisk)?;
+        if disks.next().is_some() {
+            return Err(Refusal::SeveralDisks);
+        }
         if blocks.iter().any(|block| block.hint_system) {
             return Err(Refusal::System);
         }

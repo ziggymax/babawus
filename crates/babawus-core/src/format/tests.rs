@@ -77,7 +77,7 @@ fn block_mut<'a>(snapshot: &'a mut Snapshot, path: &str) -> &'a mut Block {
 
 #[test]
 fn a_usb_stick_can_be_formatted_and_its_mounted_file_systems_are_unmounted_first() {
-    let target = snapshot().target(STICK_ID).unwrap();
+    let target = snapshot().target(&stick()).unwrap();
 
     assert_eq!(target.drive, stick());
     assert_eq!(target.disk, SDB);
@@ -97,36 +97,83 @@ fn only_usb_media_are_offered() {
         .collect();
 
     assert_eq!(offered, [STICK_ID]);
-    assert_eq!(snapshot.target(DISK_ID), Err(Refusal::NotUsbMedium));
+    assert_eq!(
+        snapshot.target(&snapshot.drives[1]),
+        Err(Refusal::NotUsbMedium)
+    );
 }
 
 #[test]
 fn a_drive_that_has_gone_is_refused() {
-    assert_eq!(snapshot().target("Some-Other-Stick"), Err(Refusal::Gone));
     let gone = changed(|snapshot| snapshot.drives.retain(|drive| drive.id != STICK_ID));
-    assert_eq!(gone.target(STICK_ID), Err(Refusal::Gone));
-    // A drive without an ID can't be checked again, so it is never offered.
+    assert_eq!(gone.target(&stick()), Err(Refusal::Gone));
+    // Less can be checked again of a drive without an ID, so it is never offered.
     let no_id = changed(|snapshot| snapshot.drives[0].id.clear());
-    assert_eq!(no_id.target(""), Err(Refusal::Gone));
+    assert_eq!(no_id.target(&no_id.drives[0]), Err(Refusal::Gone));
     assert!(no_id.formattable().is_empty());
 }
 
 #[test]
-fn a_drive_that_is_no_longer_a_usb_medium_is_refused() {
-    let snapshot = changed(|snapshot| snapshot.drives[0].removable = false);
-    assert_eq!(snapshot.target(STICK_ID), Err(Refusal::NotUsbMedium));
+fn of_two_drives_with_the_same_id_each_is_its_own_target() {
+    let twin = Drive {
+        object_path: "/org/freedesktop/UDisks2/drives/Kingston_1".to_owned(),
+        ..stick()
+    };
+    let sdc = "/org/freedesktop/UDisks2/block_devices/sdc";
+    let snapshot = changed(|snapshot| {
+        snapshot.drives.push(twin.clone());
+        snapshot.blocks.push(block(sdc, &twin.object_path, None));
+    });
+
+    assert_eq!(snapshot.target(&stick()).unwrap().disk, SDB);
+    assert_eq!(snapshot.target(&twin).unwrap().disk, sdc);
+    let disks: Vec<_> = snapshot
+        .formattable()
+        .into_iter()
+        .map(|target| target.disk)
+        .collect();
+    assert_eq!(disks, [SDB, sdc]);
+}
+
+#[test]
+fn sticks_that_udisks2_takes_for_one_drive_are_refused() {
+    let sdc = "/org/freedesktop/UDisks2/block_devices/sdc";
+    let snapshot = changed(|snapshot| snapshot.blocks.push(block(sdc, STICK, None)));
+
+    assert_eq!(snapshot.target(&stick()), Err(Refusal::SeveralDisks));
+    assert!(snapshot.formattable().is_empty());
+}
+
+#[test]
+fn another_drive_that_was_given_the_same_path_is_refused() {
+    let other_id = changed(|snapshot| snapshot.drives[0].id = "Another-Stick".to_owned());
+    assert_eq!(other_id.target(&stick()), Err(Refusal::Gone));
+    let other_size = changed(|snapshot| snapshot.drives[0].size = 32 * GIB);
+    assert_eq!(other_size.target(&stick()), Err(Refusal::Gone));
+}
+
+#[test]
+fn a_drive_that_is_not_a_usb_medium_is_refused() {
+    let fixed = changed(|snapshot| snapshot.drives[0].removable = false);
+    assert_eq!(fixed.target(&fixed.drives[0]), Err(Refusal::NotUsbMedium));
+    let empty_slot = changed(|snapshot| snapshot.drives[0].size = 0);
+    assert_eq!(
+        empty_slot.target(&empty_slot.drives[0]),
+        Err(Refusal::NotUsbMedium)
+    );
+    assert!(empty_slot.formattable().is_empty());
 }
 
 #[test]
 fn a_drive_whose_disk_is_not_reported_is_refused() {
     let snapshot = changed(|snapshot| snapshot.blocks.retain(|block| block.object_path != SDB));
-    assert_eq!(snapshot.target(STICK_ID), Err(Refusal::NoDisk));
+    assert_eq!(snapshot.target(&stick()), Err(Refusal::NoDisk));
 }
 
 #[test]
 fn a_drive_that_belongs_to_the_system_is_refused() {
     let snapshot = changed(|snapshot| block_mut(snapshot, SDB2).hint_system = true);
-    assert_eq!(snapshot.target(STICK_ID), Err(Refusal::System));
+    assert_eq!(snapshot.target(&stick()), Err(Refusal::System));
     assert!(snapshot.formattable().is_empty());
 }
 
@@ -136,12 +183,12 @@ fn a_drive_with_a_partition_in_use_is_refused() {
         let snapshot = changed(|snapshot| {
             block_mut(snapshot, SDB2).mount_points = vec![PathBuf::from(place)];
         });
-        assert_eq!(snapshot.target(STICK_ID), Err(Refusal::InUse), "{place}");
+        assert_eq!(snapshot.target(&stick()), Err(Refusal::InUse), "{place}");
     }
     let snapshot = changed(|snapshot| block_mut(snapshot, SDB2).held = true);
-    assert_eq!(snapshot.target(STICK_ID), Err(Refusal::InUse));
+    assert_eq!(snapshot.target(&stick()), Err(Refusal::InUse));
     let snapshot = changed(|snapshot| block_mut(snapshot, SDB).held = true);
-    assert_eq!(snapshot.target(STICK_ID), Err(Refusal::InUse));
+    assert_eq!(snapshot.target(&stick()), Err(Refusal::InUse));
 }
 
 #[test]
@@ -153,7 +200,7 @@ fn file_systems_mounted_by_the_desktop_do_not_count_as_in_use() {
         ];
     });
 
-    let target = snapshot.target(STICK_ID).unwrap();
+    let target = snapshot.target(&stick()).unwrap();
 
     assert_eq!(target.mounted, [SDB1, SDB2]);
 }
@@ -164,7 +211,7 @@ fn a_device_over_2_tib_gets_gpt() {
     assert_eq!(Table::for_size(2 * TIB), Table::Mbr);
     assert_eq!(Table::for_size(2 * TIB + 1), Table::Gpt);
     let large = changed(|snapshot| block_mut(snapshot, SDB).size = 4 * TIB);
-    assert_eq!(large.target(STICK_ID).unwrap().table, Table::Gpt);
+    assert_eq!(large.target(&stick()).unwrap().table, Table::Gpt);
 }
 
 #[test]

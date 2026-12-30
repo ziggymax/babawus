@@ -507,11 +507,15 @@ Any other error that the file system reports while writing is also caught, and t
 
 ### Formatting a medium
 
-A **USB medium** is a drive that udisks2 reports with `Removable` set and `ConnectionBus` set to `usb`. `MediaRemovable` is not used, because it is false for a USB stick, whose medium cannot be taken out of the drive.
+A **USB medium** is a drive that udisks2 reports with `Removable` set and `ConnectionBus` set to `usb`. `MediaRemovable` is not used, because it is false for a USB stick, whose medium cannot be taken out of the drive. A drive whose `Size` is 0 has no medium in it: it is an empty slot of a card reader, and Babawus ignores it everywhere (I-208). A card in such a slot counts as a USB medium like any other.
 
 Babawus only offers to format USB media. It never offers internal disks, the system disk, or any disk with a partition that is currently in use other than the medium itself. A partition is in use if it is active swap, if another device sits on it (such as encryption, LVM or RAID), or if it is mounted anywhere other than below `/media/` or `/run/media/`, where the desktop mounts removable media. A disk that udisks2 marks as a system disk (`HintSystem`) is never offered either. The format view lists devices whether they are mounted or not.
 
-Babawus always identifies a drive by its udisks2 drive ID, never by a device name such as `/dev/sda`: those names can change between boots, and the system disk can then get the name a USB stick had before. Right after formatting has been confirmed, and before anything is changed, Babawus checks that the drive with that ID is still present and still meets the rules above. If not, it stops and changes nothing.
+Babawus identifies a drive by its udisks2 object path, which no two attached drives share, and never by its udisks2 drive ID alone: the slots of a card reader all have the same one (I-208). It never uses a device name such as `/dev/sda`: those names can change between boots, and the system disk can then get the name a USB stick had before. Right after formatting has been confirmed, and before anything is changed, Babawus checks that the drive at that path is still present, is still the one that was chosen (the same drive ID, maker, model and size), and still meets the rules above. If not, it stops and changes nothing. A drive for which udisks2 reports no drive ID is not offered.
+
+Some cheap sticks report the same serial number, and udisks2 then takes two that are plugged in together for one drive with two disks. Which stick is which can't be told safely, so such a drive is not offered for formatting until one of the sticks is pulled out (I-208).
+
+Ejecting finds the drive by its object path and drive ID. For two sticks taken for one drive, it unmounts the file systems on both, and powers off neither.
 
 Babawus always formats a medium before using it for the first time; there is no way to prepare a medium "as it is". Formatting goes through the udisks2 service (see "Technology"), and works like this:
 

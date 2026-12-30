@@ -19,13 +19,15 @@ const USB: &str = "usb";
 /// A drive, as udisks2 reports it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Drive {
-    /// The udisks2 object path, which is what calls to udisks2 need.
+    /// The udisks2 object path, which is what calls to udisks2 need. No two attached drives
+    /// share one.
     pub object_path: String,
-    /// The udisks2 drive ID, which identifies the drive. See "Formatting a medium".
+    /// The udisks2 drive ID, from the maker, model and serial number. Attached drives can share
+    /// one (I-208). See "Formatting a medium".
     pub id: String,
     pub vendor: String,
     pub model: String,
-    /// In bytes.
+    /// In bytes. Nothing if there is no medium in the drive, such as in an empty card slot.
     pub size: u64,
     pub removable: bool,
     pub connection_bus: String,
@@ -34,9 +36,10 @@ pub struct Drive {
 
 impl Drive {
     /// Whether this is a USB medium. `MediaRemovable` is not used, because it is false for a USB
-    /// stick, whose medium cannot be taken out of the drive.
+    /// stick, whose medium cannot be taken out of the drive. A drive without a size is a slot of
+    /// a card reader with no card in it, which is ignored (I-208).
     pub fn is_usb_medium(&self) -> bool {
-        self.removable && self.connection_bus == USB
+        self.removable && self.connection_bus == USB && self.size > 0
     }
 }
 
@@ -155,26 +158,37 @@ pub struct EjectPlan {
     pub drive: Drive,
     /// The object paths of the drive's mounted file systems, which are unmounted first.
     pub mounted: Vec<String>,
+    /// Whether it is then powered off. Not if the drive has more than one whole disk: udisks2
+    /// takes sticks that report the same serial number for one drive, and might power off the
+    /// wrong one (I-208).
+    pub power_off: bool,
 }
 
 impl Snapshot {
-    /// What ejecting the drive with the udisks2 drive ID `id` involves, or nothing if it has
-    /// gone or isn't a USB medium. Only USB media are ever ejected, because powering off a
-    /// drive takes it away until it is plugged in again.
-    pub fn eject_plan(&self, id: &str) -> Option<EjectPlan> {
-        let drive = self
-            .drives
-            .iter()
-            .find(|drive| !id.is_empty() && drive.id == id && drive.is_usb_medium())?;
-        let mounted = self
-            .blocks
-            .iter()
-            .filter(|block| block.drive == drive.object_path && !block.mount_points.is_empty())
-            .map(|block| block.object_path.clone())
-            .collect();
+    /// What ejecting `drive` involves, or nothing if it has gone or isn't a USB medium. Only USB
+    /// media are ever ejected, because powering off a drive takes it away until it is plugged in
+    /// again.
+    ///
+    /// The drive is found by its object path and ID. Unlike [`target`](Self::target), this
+    /// allows the rest to have changed since, as `drive` may be from before a long backup:
+    /// calling a stick gone while it is still mounted would be worse.
+    pub fn eject_plan(&self, drive: &Drive) -> Option<EjectPlan> {
+        let drive = self.drives.iter().find(|each| {
+            each.object_path == drive.object_path && each.id == drive.id && each.is_usb_medium()
+        })?;
+        let blocks = || {
+            self.blocks
+                .iter()
+                .filter(|block| block.drive == drive.object_path)
+        };
+        let disks = blocks().filter(|block| block.partition_of.is_none());
         Some(EjectPlan {
             drive: drive.clone(),
-            mounted,
+            mounted: blocks()
+                .filter(|block| !block.mount_points.is_empty())
+                .map(|block| block.object_path.clone())
+                .collect(),
+            power_off: drive.can_power_off && disks.count() <= 1,
         })
     }
 }

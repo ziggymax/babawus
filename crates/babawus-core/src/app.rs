@@ -242,7 +242,7 @@ enum AfterLeaving {
 /// The screen that shows, with its state.
 enum Showing {
     Start,
-    Backup(BackupState),
+    Backup(Box<BackupState>),
     Info(InfoState),
     Format(FormatState),
     Setup(SetupState),

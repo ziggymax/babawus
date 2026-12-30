@@ -85,6 +85,35 @@ fn unopened_stick() -> Snapshot {
     snapshot
 }
 
+/// The drive and the file system of [`with_twin`]'s second stick.
+const TWIN: &str = "/org/freedesktop/UDisks2/drives/Kingston_1";
+const TWIN_VOLUME: &str = "/org/freedesktop/UDisks2/block_devices/sdc";
+
+/// [`stick`], and a stick labelled PHOTOS that reports the same drive ID, as cards in two slots
+/// of one card reader do (I-208).
+fn with_twin() -> Snapshot {
+    let mut snapshot = stick();
+    snapshot.drives.push(Drive {
+        object_path: TWIN.to_owned(),
+        ..drive()
+    });
+    snapshot.volumes.push(Volume {
+        object_path: TWIN_VOLUME.to_owned(),
+        drive: TWIN.to_owned(),
+        label: "PHOTOS".to_owned(),
+        mount_point: Some(PathBuf::from("/media/usera/PHOTOS")),
+        ..snapshot.volumes[0].clone()
+    });
+    snapshot.blocks.push(Block {
+        object_path: TWIN_VOLUME.to_owned(),
+        drive: TWIN.to_owned(),
+        size: 15_502_147_584,
+        mount_points: vec![PathBuf::from("/media/usera/PHOTOS")],
+        ..Block::default()
+    });
+    snapshot
+}
+
 /// An app with fake ports, and the fakes a test changes.
 struct Test {
     app: App,
@@ -275,6 +304,43 @@ fn ejecting_says_so_and_then_tells_how_it_went() {
     let view = test.intent(Intent::Answer(Some(0)));
     assert_eq!(view.question, None);
     assert!(start_view(&view).rows[0].eject_enabled);
+}
+
+#[test]
+fn of_two_sticks_with_the_same_id_the_one_asked_for_is_ejected() {
+    let mut test = Test::ready();
+    test.sticks.set(with_twin());
+    test.wait_for(|view| start_view(view).rows.len() == 2);
+
+    test.app.intent(Intent::Eject(TWIN_VOLUME.to_owned()));
+    test.wait_for(|view| view.question.is_some());
+
+    assert_eq!(*test.sticks.changed_drives.lock().unwrap(), [TWIN]);
+}
+
+#[test]
+fn an_empty_card_slot_is_not_listed() {
+    let mut test = Test::ready();
+    let mut snapshot = with_twin();
+    // A slot of a card reader has a drive and a disk, both without a size, and no file system.
+    let slot = "/org/freedesktop/UDisks2/drives/Generic";
+    snapshot.drives.push(Drive {
+        object_path: slot.to_owned(),
+        id: "Generic-STORAGE-DEVICE-000000000002".to_owned(),
+        size: 0,
+        ..drive()
+    });
+    snapshot.blocks.push(Block {
+        object_path: "/org/freedesktop/UDisks2/block_devices/sdd".to_owned(),
+        drive: slot.to_owned(),
+        ..Block::default()
+    });
+
+    test.sticks.set(snapshot);
+    let view = test.wait_for(|view| start_view(view).rows.len() > 1);
+
+    let names: Vec<_> = start_view(&view).rows.iter().map(|row| &row.name).collect();
+    assert_eq!(names, [VOLUME, TWIN_VOLUME]);
 }
 
 #[test]
@@ -871,6 +937,27 @@ fn formatting_runs_cannot_be_left_and_ends_with_its_result() {
     assert!(view.menu.advanced_enabled);
     let view = test.intent(Intent::Back);
     assert!(matches!(view.screen, Screen::Start(_)));
+}
+
+#[test]
+fn of_two_sticks_with_the_same_id_the_selected_one_is_formatted() {
+    let mut test = Test::ready();
+    test.sticks.set(with_twin());
+    test.wait_for(|view| start_view(view).rows.len() == 2);
+    test.app
+        .intent(Intent::Select(Some(TWIN_VOLUME.to_owned())));
+
+    let view = open_format(&mut test);
+    let Screen::Format(FormatView::Choosing { target, .. }) = view.screen else {
+        panic!("{view:#?}")
+    };
+    assert_eq!(target.unwrap().contents, "PHOTOS (exFAT)");
+    test.app.intent(Intent::FormatLabel("NEW".to_owned()));
+    test.app.intent(Intent::FormatUnderstood(true));
+    test.app.intent(Intent::Erase);
+    test.wait_for(|view| matches!(view.screen, Screen::Format(FormatView::Result(_))));
+
+    assert_eq!(*test.sticks.changed_drives.lock().unwrap(), [TWIN]);
 }
 
 #[test]

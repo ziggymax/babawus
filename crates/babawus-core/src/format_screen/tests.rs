@@ -75,36 +75,23 @@ fn babawus() -> HashSet<String> {
     HashSet::from([SDB1.to_owned()])
 }
 
-#[test]
-fn each_drive_says_what_is_on_it() {
-    let choices = drive_choices(&snapshot(), &babawus(), en());
-
-    assert_eq!(
-        choices,
-        [
-            DriveChoice {
-                id: STICK_ID.to_owned(),
-                name: "Kingston DataTraveler 3.0 · 15.5 GB".to_owned(),
-                contents: "BACKUP-A (exFAT), with Babawus backups; DATA (NTFS), not mounted"
-                    .to_owned(),
-            },
-            DriveChoice {
-                id: OTHER_ID.to_owned(),
-                name: "15.5 GB".to_owned(),
-                contents: "No file system".to_owned(),
-            },
-        ]
-    );
+/// What the format view says about the drive at `path` in `snapshot`.
+fn choice(snapshot: &Snapshot, path: &str) -> Option<DriveChoice> {
+    drive_choice(snapshot, snapshot.drive(path)?, &babawus(), en())
 }
 
 #[test]
-fn the_drive_to_format_is_found_by_its_id() {
-    let choice = drive_choice(&snapshot(), OTHER_ID, &babawus(), en());
-
+fn a_drive_says_what_is_on_it() {
     assert_eq!(
-        choice,
+        choice(&snapshot(), STICK),
         Some(DriveChoice {
-            id: OTHER_ID.to_owned(),
+            name: "Kingston DataTraveler 3.0 · 15.5 GB".to_owned(),
+            contents: "BACKUP-A (exFAT), with Babawus backups; DATA (NTFS), not mounted".to_owned(),
+        })
+    );
+    assert_eq!(
+        choice(&snapshot(), OTHER),
+        Some(DriveChoice {
             name: "15.5 GB".to_owned(),
             contents: "No file system".to_owned(),
         })
@@ -113,10 +100,13 @@ fn the_drive_to_format_is_found_by_its_id() {
 
 #[test]
 fn a_drive_that_has_gone_or_may_not_be_formatted_is_not_found() {
-    assert_eq!(drive_choice(&snapshot(), "gone", &babawus(), en()), None);
+    let other = drive(OTHER, OTHER_ID, "", " ");
+    let mut gone = snapshot();
+    gone.drives.pop();
+    assert_eq!(drive_choice(&gone, &other, &babawus(), en()), None);
     let mut in_use = snapshot();
     in_use.blocks[3].hint_system = true;
-    assert_eq!(drive_choice(&in_use, OTHER_ID, &babawus(), en()), None);
+    assert_eq!(drive_choice(&in_use, &other, &babawus(), en()), None);
 }
 
 #[test]
@@ -125,16 +115,16 @@ fn a_volume_with_no_label_says_so() {
     snapshot.volumes.push(volume(SDC1, OTHER, "", "vfat", true));
     snapshot.blocks.push(block(SDC1, OTHER, Some(SDC)));
 
-    let choices = drive_choices(&snapshot, &babawus(), en());
+    let choice = choice(&snapshot, OTHER).unwrap();
 
-    assert_eq!(choices[1].contents, "No name (FAT)");
+    assert_eq!(choice.contents, "No name (FAT)");
 }
 
 #[test]
 fn the_warning_says_what_is_erased_and_that_it_cannot_be_stopped() {
-    let choices = drive_choices(&snapshot(), &babawus(), en());
+    let choice = choice(&snapshot(), STICK).unwrap();
 
-    let text = warning(&choices[0], en());
+    let text = warning(&choice, en());
 
     assert!(
         text.contains("Kingston DataTraveler 3.0 · 15.5 GB"),
@@ -147,8 +137,14 @@ fn the_warning_says_what_is_erased_and_that_it_cannot_be_stopped() {
 
 #[test]
 fn the_suggested_label_ignores_the_drives_own_labels() {
-    assert_eq!(suggested_label(&snapshot(), STICK_ID), "BACKUP-A");
-    assert_eq!(suggested_label(&snapshot(), OTHER_ID), "BACKUP-B");
+    assert_eq!(
+        suggested_label(&snapshot(), &snapshot().drives[0]),
+        "BACKUP-A"
+    );
+    assert_eq!(
+        suggested_label(&snapshot(), &snapshot().drives[1]),
+        "BACKUP-B"
+    );
 }
 
 #[test]
