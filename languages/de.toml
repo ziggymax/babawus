@@ -228,12 +228,10 @@ SetupNoComputerId_50 = "Dieser Computer hat keine Kennung und kann deshalb nicht
 SetupComputerMissing = "Dieser Computer ({hostname}) ist auf diesem Stick noch nicht eingerichtet. Er wird als „{folder}“ hinzugefügt."
 SetupComputerMissingLink = "Dieser Computer ({hostname}) ist auf diesem Stick noch nicht eingerichtet. Füge ihn als „{folder}“ hinzu, oder verknüpfe ihn mit seinem früheren Namen, wenn er schon einmal unter einem anderen eingerichtet war, zum Beispiel vor einer Neuinstallation."
 SetupAccountMissing = "Du hast auf diesem Computer („{folder}“) noch kein Sicherungsprofil."
-SetupAccountMissingLink = "Du hast auf diesem Computer („{folder}“) noch kein Sicherungsprofil. Füge es hinzu, oder verknüpfe es mit dem Sicherungsprofil deines früheren Namens, wenn sich dein Benutzername geändert hat."
 SetupHereReady = "Dein Sicherungsprofil „{user}“ ist auf diesem Computer („{folder}“) eingerichtet."
 SetupAddComputer = "Diesen Computer und dein Konto hinzufügen"
 SetupLinkComputer = "Mit „{folder}“ verknüpfen …"
 SetupAddAccount = "„{user}“ hinzufügen"
-SetupLinkAccount = "Mit „{old}“ verknüpfen …"
 SetupChoose = "Auswählen, was gesichert wird …"
 SetupChooseTooltip = "Auswählen, welche deiner Dateien und Ordner auf diesen Stick gesichert werden"
 SetupEntries = "Sicherungsprofile auf diesem Stick"
@@ -253,8 +251,6 @@ SetupRemoveDetail = "Die Sicherungen bleiben auf dem Stick, und du kannst sie vo
 SetupRemoveConfirm = "Entfernen"
 SetupLinkComputerQuestion = "Diesen Computer mit dem Computer „{folder}“ verknüpfen?"
 SetupLinkComputerDetail = "Tu das nur, wenn „{folder}“ früher dieser Computer war, zum Beispiel vor einer Neuinstallation. Seine Sicherungsprofile gehen dann in denselben Ordnern weiter. Nichts ändert sich, bevor du speicherst."
-SetupLinkAccountQuestion = "Dein Konto mit dem Sicherungsprofil für „{old}“ verknüpfen?"
-SetupLinkAccountDetail = "Tu das nur, wenn „{old}“ früher dein Benutzername war. Seine Sicherungen und sein Verlauf werden in „{user}“ umbenannt, und die Einrichtung wird sofort gespeichert."
 SetupLinkConfirm = "Verknüpfen"
 SetupSave = "Speichern"
 SetupSaveTooltip = "Die Änderungen auf den Stick schreiben"
@@ -266,7 +262,6 @@ SetupDiscard = "Ohne Speichern verlassen"
 SetupKeepEditing = "Weiter bearbeiten"
 SetupBusy_51 = "Der Stick wird gerade von einer Sicherung für {user} benutzt. Warte, bis sie fertig ist, und speichere dann noch einmal."
 SetupInvalid_52 = "Diese Änderung ist nicht möglich, weil sie mit einem anderen Computer oder Sicherungsprofil kollidiert."
-SetupBothFolders_53 = "Sowohl dein früherer als auch dein neuer Name haben einen Ordner auf dem Stick, deshalb kann Babawus sie nicht verknüpfen. Das muss von Hand in einem Dateimanager geklärt werden."
 SetupSaveFailed_54 = "Die Einrichtung konnte nicht gespeichert werden: {error}"
 
 ChooseHeading = "Auswählen, was für {user} gesichert wird"
@@ -579,9 +574,6 @@ Die Einrichtung kann nicht gespeichert werden, während eine Sicherung auf den S
 
 #52
 Zwei Computer oder zwei Sicherungsprofile bekämen denselben Ordner auf dem Stick. Wähle einen anderen.
-
-#53
-Babawus kann sie nicht verknüpfen, ohne sie zu vermischen. Verschiebe in der Dateiverwaltung, was du brauchst, von einem Ordner in den anderen, entferne den leeren und versuch es noch einmal.
 
 #54
 Die Meldung sagt, warum. Prüfe, ob der Stick noch eingesteckt und nicht gesperrt ist, und speichere noch einmal.

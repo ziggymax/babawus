@@ -16,11 +16,10 @@ use sha2::{Digest, Sha256};
 use crate::exclude::Exclusions;
 use crate::fs::FileSystem;
 use crate::identity::{hex, is_computer_id};
-use crate::log::{account_name, rename_account};
 use crate::medium::{BACKUP_FOLDER, CONFIG_FILE, read_file, replace_file};
 use crate::names::{fold, name_problem};
 use crate::ports::Clock;
-use crate::scan::{Selection, account_folder};
+use crate::scan::Selection;
 use crate::time::{log_timestamp, parse_log_timestamp, parse_utc_timestamp, utc_timestamp};
 use crate::versions::fits_on;
 
@@ -418,7 +417,7 @@ impl Config {
 
 impl Computer {
     /// The entry for `username`. The name must match exactly: a changed name, even in case, is
-    /// a different account until it has been linked.
+    /// a different account.
     pub fn account(&self, username: &str) -> Option<&Account> {
         self.accounts
             .iter()
@@ -566,59 +565,6 @@ pub fn folders_on_medium(medium: &dyn FileSystem, root: &Path) -> error::Result<
     match medium.read_dir(&root.join(BACKUP_FOLDER)) {
         Err(error) if error.kind() == error::Kind::NotFound => Ok(Vec::new()),
         names => names,
-    }
-}
-
-/// Links this account to the existing entry `old_username` after its user name has changed, so
-/// that backups go on in the same place. Renames its folder and its name in the log, and then
-/// saves the configuration.
-///
-/// The configuration comes last, so that an interrupted link can simply be repeated. If both
-/// folders exist, nothing is changed, because that has to be resolved by hand.
-// The medium, the clock and the entry are all needed, and grouping them would only hide that.
-#[allow(clippy::too_many_arguments)]
-pub fn link_account(
-    medium: &dyn FileSystem,
-    clock: &dyn Clock,
-    root: &Path,
-    config: &mut Config,
-    id: &str,
-    old_username: &str,
-    new_username: &str,
-) -> Result<(), EntryError> {
-    let mut changed = config.clone();
-    changed.change(|config| {
-        let computer = config.computer_mut(id)?;
-        let account = computer
-            .accounts
-            .iter_mut()
-            .find(|account| account.username == old_username)
-            .ok_or(EntryError::NotFound)?;
-        account.username = new_username.to_owned();
-        Ok(())
-    })?;
-    let folder = &config.computer(id).ok_or(EntryError::NotFound)?.folder;
-    let old_folder = root.join(account_folder(folder, old_username));
-    let new_folder = root.join(account_folder(folder, new_username));
-    if old_folder != new_folder && exists(medium, &old_folder)? {
-        if exists(medium, &new_folder)? {
-            return Err(EntryError::Clash);
-        }
-        medium.rename(&old_folder, &new_folder)?;
-    }
-    let old_account = account_name(old_username, folder);
-    let new_account = account_name(new_username, folder);
-    rename_account(medium, root, &old_account, &new_account)?;
-    save(medium, clock, root, &changed)?;
-    *config = changed;
-    Ok(())
-}
-
-fn exists(medium: &dyn FileSystem, path: &Path) -> error::Result<bool> {
-    match medium.metadata(path) {
-        Ok(_) => Ok(true),
-        Err(error) if error.kind() == error::Kind::NotFound => Ok(false),
-        Err(error) => Err(error),
     }
 }
 

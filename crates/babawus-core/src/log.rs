@@ -449,47 +449,6 @@ fn append(medium: &dyn FileSystem, root: &Path, text: &str) -> error::Result<()>
     file.sync()
 }
 
-/// A field without the tab or line ending that follows it, and that ending.
-fn split_field(field: &str) -> (&str, &str) {
-    let length = field.trim_end_matches(['\t', '\n']).len();
-    field.split_at(length)
-}
-
-/// Renames an account in the log, when a user account is linked to its existing entry, so that
-/// its earlier runs still count. Doing this twice does no harm.
-pub(crate) fn rename_account(
-    medium: &dyn FileSystem,
-    root: &Path,
-    old: &str,
-    new: &str,
-) -> error::Result<()> {
-    let contents = read_log(medium, root)?;
-    let old_field = format!("account={}", escape(old.as_bytes()));
-    let new_field = format!("account={}", escape(new.as_bytes()));
-    let mut renamed = Vec::with_capacity(contents.len());
-    for line in contents.split_inclusive(|&byte| byte == b'\n') {
-        // Only a start entry has an `account` field. Lines that aren't text stay as they are.
-        match str::from_utf8(line) {
-            Ok(line) => {
-                let fields = line.split_inclusive('\t').map(|field| {
-                    let (value, ending) = split_field(field);
-                    if value == old_field {
-                        format!("{new_field}{ending}")
-                    } else {
-                        field.to_owned()
-                    }
-                });
-                renamed.extend(fields.flat_map(String::into_bytes));
-            }
-            Err(_) => renamed.extend_from_slice(line),
-        }
-    }
-    if renamed == contents {
-        return Ok(());
-    }
-    replace_file(medium, root, LOG_FILE, &renamed)
-}
-
 /// Writes the log of a run. The caller holds the medium's lock until after [`end`](Self::end).
 pub struct RunLog<'a> {
     medium: &'a dyn FileSystem,

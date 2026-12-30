@@ -7,9 +7,7 @@ mod support;
 
 use std::fs;
 
-use babawus_core::config::{
-    Config, EntryError, Loaded, folders_on_medium, link_account, load, save,
-};
+use babawus_core::config::{Config, EntryError, Loaded, load, save};
 use babawus_core::identity::this_computer_id;
 use babawus_core::medium::CONFIG_FILE;
 use babawus_linux::{RealFs, System};
@@ -98,26 +96,6 @@ fn a_full_medium_keeps_the_old_configuration(size: u64) {
 #[ignore = "needs sudo and loop devices"]
 fn a_full_exfat_medium_keeps_the_old_configuration() {
     a_full_medium_keeps_the_old_configuration(4 * MIB);
-}
-
-#[test]
-#[ignore = "needs sudo and loop devices"]
-fn linking_an_account_on_exfat() {
-    let medium = medium();
-    let root = medium.path();
-    let mut config = config();
-    save(&RealFs, &System, root, &config).unwrap();
-    let old = root.join("backup/mint/usera");
-    fs::create_dir_all(old.join("Documents")).unwrap();
-    fs::write(old.join("Documents/report.pdf"), b"data").unwrap();
-
-    link_account(&RealFs, &System, root, &mut config, ID, "usera", "Anna").unwrap();
-
-    assert!(!old.exists());
-    let new = root.join("backup/mint/anna/Documents/report.pdf");
-    assert_eq!(fs::read(new).unwrap(), b"data");
-    assert_eq!(load(&RealFs, root).unwrap(), Loaded::Ready(config));
-    assert_eq!(folders_on_medium(&RealFs, root).unwrap(), ["mint"]);
 }
 
 #[test]

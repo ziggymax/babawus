@@ -229,12 +229,10 @@ SetupNoComputerId_50 = "Denne computer har intet id, så den kan ikke sættes op
 SetupComputerMissing = "Denne computer ({hostname}) er ikke sat op på dette USB-stik endnu. Den bliver tilføjet som »{folder}«."
 SetupComputerMissingLink = "Denne computer ({hostname}) er ikke sat op på dette USB-stik endnu. Tilføj den som »{folder}«, eller, hvis den før var sat op under et andet navn, for eksempel før en geninstallation, så knyt den til den computer."
 SetupAccountMissing = "Du har ingen backupprofil på denne computer (»{folder}«) endnu."
-SetupAccountMissingLink = "Du har ingen backupprofil på denne computer (»{folder}«) endnu. Tilføj den, eller, hvis dit brugernavn er ændret, så knyt den til backupprofilen for dit tidligere navn."
 SetupHereReady = "Din backupprofil, »{user}«, er sat op på denne computer (»{folder}«)."
 SetupAddComputer = "Tilføj denne computer og din konto"
 SetupLinkComputer = "Knyt til »{folder}«…"
 SetupAddAccount = "Tilføj »{user}«"
-SetupLinkAccount = "Knyt til »{old}«…"
 SetupChoose = "Vælg, hvad der skal tages backup af…"
 SetupChooseTooltip = "Vælg, hvilke af dine filer og mapper der tages backup af til dette USB-stik"
 SetupEntries = "Backupprofiler på dette USB-stik"
@@ -254,8 +252,6 @@ SetupRemoveDetail = "Backups bliver på USB-stikket, og du kan slette dem i hån
 SetupRemoveConfirm = "Fjern"
 SetupLinkComputerQuestion = "Knyt denne computer til computeren »{folder}«?"
 SetupLinkComputerDetail = "Gør det kun, hvis »{folder}« tildigere var navnet på denne computerr, for eksempel før en geninstallation. Dens backupprofiler fortsætter så i de samme mapper. Intet ændres, før du gemmer."
-SetupLinkAccountQuestion = "Knyt din konto til backupprofilen for »{old}«?"
-SetupLinkAccountDetail = "Gør det kun, hvis »{old}« var dit brugernavn før. Dens backups og historik bliver omdøbt til »{user}«, og opsætningen gemmes nu."
 SetupLinkConfirm = "Knyt"
 SetupSave = "Gem"
 SetupSaveTooltip = "Skriv ændringerne til USB-stikket"
@@ -267,7 +263,6 @@ SetupDiscard = "Afbryd uden at gemme"
 SetupKeepEditing = "Fortsæt redigeringen"
 SetupBusy_51 = "USB-stikket bruges af en backup for {user}. Vent, til den er færdig, og gem så igen."
 SetupInvalid_52 = "Den ændring kan ikke laves, fordi den støder sammen med en anden computer eller backupprofil."
-SetupBothFolders_53 = "Både dit tidligere og dit nye navn har en mappe på USB-stikket, så Babawus kan ikke knytte dem sammen. Det skal ordnes i hånden i filhåndteringen."
 SetupSaveFailed_54 = "Opsætningen kunne ikke gemmes: {error}"
 
 ChooseHeading = "Vælg, hvad der skal tages backup af for {user}"
@@ -580,9 +575,6 @@ Opsætningen kan ikke gemmes, mens en backup skriver til USB-stikket.
 
 #52
 Den ville give to computere eller to backupprofiler den samme mappe på USB-stikket. Vælg en anden.
-
-#53
-Babawus kan ikke knytte dem sammen uden at blande dem. Flyt i filhåndteringen det, du har brug for, fra den ene mappe over i den anden, fjern den tomme, og prøv igen.
 
 #54
 Meddelelsen siger hvorfor. Se efter, at USB-stikket stadig er sat i og ikke er låst, og gem igen.

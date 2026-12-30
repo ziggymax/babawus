@@ -4,7 +4,6 @@ use std::time::SystemTime;
 use super::*;
 use crate::config::save;
 use crate::fs::fake::FakeFs;
-use crate::log::read_runs;
 use crate::medium::{CONFIG_FILE, LOCK_FILE};
 use crate::ports::fake::{FakeLocks, RANDOMNESS, UTC};
 
@@ -291,7 +290,7 @@ fn linking_a_computer_takes_over_its_entry() {
 }
 
 #[test]
-fn a_missing_account_can_be_added_or_linked_to_an_earlier_name() {
+fn a_missing_account_can_only_be_added() {
     let setup = Setup::new(Some(&config(Some(&["anne"]))));
     let editor = setup.editor();
 
@@ -299,59 +298,23 @@ fn a_missing_account_can_be_added_or_linked_to_an_earlier_name() {
 
     assert_eq!(
         shown.here.actions,
-        [
-            (HereAction::Add, "Add “anna”".to_owned()),
-            (
-                HereAction::LinkAccount("anne".to_owned()),
-                "Link to “anne”…".to_owned()
-            ),
-        ]
+        [(HereAction::Add, "Add “anna”".to_owned()),]
     );
+    assert!(!shown.here.text.contains("link"), "{}", shown.here.text);
 }
 
 #[test]
-fn linking_an_account_renames_it_and_saves_at_once() {
-    let setup = Setup::new(Some(&config(Some(&["anne"]))));
-    setup
-        .files
-        .add_dir_on_device(root().join("backup/laptop/anne"), 1);
-    let mut editor = setup.editor();
-    editor.set_older_versions(ID, "anne", 7);
-
-    editor
-        .link_account(&setup.medium(), &setup.here(), "anne")
-        .unwrap();
-
-    assert!(!editor.unsaved());
-    let loaded = setup.loaded();
-    assert!(loaded.account(ID, "anna").is_some());
-    assert_eq!(loaded.account(ID, "anna").unwrap().1.older_versions, 7);
-    assert!(
-        setup
-            .files
-            .metadata(&root().join("backup/laptop/anna"))
-            .is_ok()
-    );
-    assert!(read_runs(&setup.files, &root()).unwrap().is_empty());
-}
-
-#[test]
-fn linking_an_account_with_both_folders_changes_nothing() {
-    let setup = Setup::new(Some(&config(Some(&["anne"]))));
-    setup
-        .files
-        .add_dir_on_device(root().join("backup/laptop/anne"), 1);
-    setup
-        .files
-        .add_dir_on_device(root().join("backup/laptop/anna"), 1);
+fn an_account_renamed_only_in_case_is_added_once_the_earlier_one_is_removed() {
+    let setup = Setup::new(Some(&config(Some(&["Anna"]))));
     let mut editor = setup.editor();
 
-    let error = editor
-        .link_account(&setup.medium(), &setup.here(), "anne")
-        .unwrap_err();
+    let refused = editor.add_here(&setup.here());
+    assert!(matches!(refused, Err(EntryError::Clash)));
 
-    assert!(matches!(error, SaveError::BothFolders));
-    assert!(setup.loaded().account(ID, "anne").is_some());
+    editor.remove_account(ID, "Anna").unwrap();
+    editor.add_here(&setup.here()).unwrap();
+    editor.save(&setup.medium(), &setup.here()).unwrap();
+    assert!(setup.loaded().account(ID, "anna").is_some());
 }
 
 #[test]

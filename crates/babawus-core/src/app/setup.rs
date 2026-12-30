@@ -268,9 +268,6 @@ impl App {
             SetupEvent::Here(HereAction::LinkComputer(folder)) => {
                 self.ask(Asking::LinkComputer { folder });
             }
-            SetupEvent::Here(HereAction::LinkAccount(old)) => {
-                self.ask(Asking::LinkAccount { old });
-            }
             SetupEvent::RemoveComputer { id, folder } => {
                 self.ask(Asking::RemoveComputer { id, folder });
             }
@@ -303,9 +300,8 @@ impl App {
         setup.notice = (!changed).then_some(Notice::Error(invalid));
     }
 
-    /// Saves the setup on a worker thread. With `link_to`, this account is first linked to its
-    /// earlier name, which saves too.
-    pub(super) fn save_setup(&mut self, link_to: Option<String>) {
+    /// Saves the setup on a worker thread.
+    pub(super) fn save_setup(&mut self) {
         let ports = Arc::clone(&self.ports);
         let this = self.this.clone();
         let username = self.username.clone();
@@ -325,10 +321,7 @@ impl App {
                 root: &root,
             };
             let here = here(&ports, &this, &username, &hostname);
-            let result = match &link_to {
-                Some(old) => editor.link_account(&medium, &here, old),
-                None => editor.save(&medium, &here),
-            };
+            let result = editor.save(&medium, &here);
             Done::Saved(editor, result)
         }));
     }

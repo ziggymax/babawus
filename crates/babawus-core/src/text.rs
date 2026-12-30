@@ -251,12 +251,10 @@ texts! {
     SetupComputerMissing,
     SetupComputerMissingLink,
     SetupAccountMissing,
-    SetupAccountMissingLink,
     SetupHereReady,
     SetupAddComputer,
     SetupLinkComputer,
     SetupAddAccount,
-    SetupLinkAccount,
     SetupChoose,
     SetupChooseTooltip,
     SetupEntries,
@@ -276,8 +274,6 @@ texts! {
     SetupRemoveConfirm,
     SetupLinkComputerQuestion,
     SetupLinkComputerDetail,
-    SetupLinkAccountQuestion,
-    SetupLinkAccountDetail,
     SetupLinkConfirm,
     SetupSave,
     SetupSaveTooltip,
@@ -289,7 +285,6 @@ texts! {
     SetupKeepEditing,
     SetupBusy,
     SetupInvalid,
-    SetupBothFolders,
     SetupSaveFailed,
 
     ChooseHeading,
@@ -412,7 +407,7 @@ texts! {
 impl Text {
     /// The number of a message that tells of a problem, which Babawus shows after it, as in
     /// "The stick is full. #14", so that it can be looked up in Help. The numbers never change
-    /// and are never reused (issues 151 and 153); 1, 40 and 65 are retired (I-207).
+    /// and are never reused (issues 151 and 153); 1, 40, 53 and 65 are retired (I-207, I-210).
     pub fn number(self) -> Option<u16> {
         Some(match self {
             Self::StickCantBeUsedAdvice => 2,
@@ -465,7 +460,6 @@ impl Text {
             Self::SetupNoComputerId => 50,
             Self::SetupBusy => 51,
             Self::SetupInvalid => 52,
-            Self::SetupBothFolders => 53,
             Self::SetupSaveFailed => 54,
             Self::ChooseUnreadable => 55,
             Self::ChooseTooBig => 56,
@@ -636,7 +630,7 @@ mod tests {
         numbers.sort_unstable();
         // 1, 40 and 65 were for sticks that weren't opened and for Ext4, which went in 2.0.0
         // (I-207). A number is never used again.
-        let retired = [1, 40, 65];
+        let retired = [1, 40, 53, 65];
 
         assert_eq!(
             numbers,

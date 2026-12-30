@@ -204,9 +204,6 @@ enum Asking {
     LinkComputer {
         folder: String,
     },
-    LinkAccount {
-        old: String,
-    },
     RemoveComputer {
         id: String,
         folder: String,
@@ -370,7 +367,7 @@ impl App {
             Intent::FormatAgain => self.format_again(),
             Intent::SetUpFormatted => self.set_up_formatted(),
             Intent::Setup(event) => self.setup_event(event),
-            Intent::SaveSetup => self.save_setup(None),
+            Intent::SaveSetup => self.save_setup(),
             Intent::StartNewSetup => self.ask(Asking::StartNewSetup),
             Intent::OpenChoose => self.open_choose(),
             Intent::Choose(event) => self.choose_event(event),
@@ -643,11 +640,6 @@ impl App {
                     self.change_setup(|editor, here| editor.link_computer(&folder, here).is_ok());
                 }
             }
-            Asking::LinkAccount { old } => {
-                if yes {
-                    self.save_setup(Some(old));
-                }
-            }
             Asking::RemoveComputer { id, .. } => {
                 if yes {
                     self.change_setup(|editor, _| editor.remove_computer(&id).is_ok());
@@ -705,14 +697,6 @@ impl App {
             Asking::LinkComputer { folder } => (
                 Text::SetupLinkComputerQuestion.fill(language, &[("folder", folder)]),
                 Some(Text::SetupLinkComputerDetail.fill(language, &[("folder", folder)])),
-                vec![cancel, get(Text::SetupLinkConfirm)],
-            ),
-            Asking::LinkAccount { old } => (
-                Text::SetupLinkAccountQuestion.fill(language, &[("old", old)]),
-                Some(
-                    Text::SetupLinkAccountDetail
-                        .fill(language, &[("old", old), ("user", &self.username)]),
-                ),
                 vec![cancel, get(Text::SetupLinkConfirm)],
             ),
             Asking::RemoveComputer { folder, .. } => (
