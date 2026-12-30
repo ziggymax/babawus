@@ -34,15 +34,22 @@ pub fn device(metadata: &fs::Metadata) -> u64 {
     metadata.dev()
 }
 
+/// Where the kernel lists the block devices that are attached, by their numbers.
+const BLOCK_DEVICES: &str = "/sys/dev/block";
+
 /// Whether the device that holds a file or folder is still attached. A file system without a
 /// device, such as one in memory, has the major number 0 and counts as attached.
 pub fn has_device(metadata: &fs::Metadata) -> bool {
-    device_is_attached(metadata.dev())
+    device_is_attached(metadata.dev(), Path::new(BLOCK_DEVICES))
 }
 
-fn device_is_attached(device: u64) -> bool {
+/// Whether `device` is in the folder `listed`. Where that folder is empty or can't be read, as in
+/// a container that hides it, nobody can tell, and the device counts as attached.
+fn device_is_attached(device: u64, listed: &Path) -> bool {
     let (major, minor) = (libc::major(device), libc::minor(device));
-    major == 0 || Path::new(&format!("/sys/dev/block/{major}:{minor}")).exists()
+    major == 0
+        || listed.join(format!("{major}:{minor}")).exists()
+        || !fs::read_dir(listed).is_ok_and(|mut entries| entries.next().is_some())
 }
 
 /// The space that a user can still use on the file system that holds `path`, in bytes.
@@ -177,16 +184,20 @@ mod tests {
 
     #[test]
     fn a_device_is_attached_while_the_kernel_lists_it() {
-        // Every block device the kernel lists is there, and so is a file system in memory.
-        let listed = fs::read_dir("/sys/dev/block").unwrap().next();
-        if let Some(entry) = listed {
-            let name = entry.unwrap().file_name().into_string().unwrap();
-            let (major, minor) = name.split_once(':').unwrap();
-            let device = libc::makedev(major.parse().unwrap(), minor.parse().unwrap());
-            assert!(device_is_attached(device));
-        }
-        assert!(has_device(&fs::metadata("/proc").unwrap()));
-        assert!(!device_is_attached(libc::makedev(4000, 1)));
+        let folder = Folder::new();
+        let listed = folder.0.as_path();
+        let stick = libc::makedev(8, 17);
+
+        // An empty list, as in a container, says nothing.
+        assert!(device_is_attached(stick, listed));
+        assert!(device_is_attached(stick, &listed.join("missing")));
+
+        fs::write(listed.join("8:1"), "").unwrap();
+        assert!(!device_is_attached(stick, listed));
+        assert!(device_is_attached(libc::makedev(0, 40), listed));
+
+        fs::write(listed.join("8:17"), "").unwrap();
+        assert!(device_is_attached(stick, listed));
     }
 
     /// A folder that is removed afterwards.
