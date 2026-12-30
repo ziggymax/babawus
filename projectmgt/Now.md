@@ -11,12 +11,20 @@ Where Babawus stands, and the only list of open work and open questions. Only th
 
 ## Tasks
 
-In the order to do them. Ext4 and Fedora go one pull request at a time, each leaving everything working, and the history keeps what they were.
+In the order to do them. What the project audit of December 2026 led to is decided under I-210, in [history/2.0.0.md](history/2.0.0.md).
 
 | ID | Task, and when it is done | State | Links |
 | --- | --- | --- | --- |
+| T-248 | The documents and the release test say what is true today: no `e2fsprogs` or `acl`, two test VMs and one package, no dead links, "Back" after "Save", and Windows as a goal in Concept.md; done when nothing on the audit's list is left | Pending | |
+| T-249 | A test on a real exFAT file system backs up, restores and compares content, dates and an older version; done when it runs with the smoke test | Pending | |
+| T-250 | The log window goes: "Show in the log" opens the log file in the text editor | Pending | |
+| T-251 | Linking a renamed user account goes; linking a computer stays | Pending | |
+| T-252 | English, German and Danish are built into the program, and language files are no longer read when Babawus starts; AddingALanguage.md says how to add one to the source | Pending | |
+| T-253 | Window tests, with the real window on the core's fakes: first how to run them, then Help, Language and "Choose what to back up"; done when they run in CI on both GTK versions. An experiment first: stop and ask if it needs workarounds for one of them | Pending | |
+| T-254 | One automated run through the installed app in `vms/smoke.py`, on both VMs: format, set up, back up, restore, eject; and the release test drops the steps that T-253 and this cover, and does those that don't depend on the desktop on one VM only. An experiment first, as T-253 | Pending | |
 | T-241 | Version 2.0.0, then the smoke test and the release test on `mint-22.3` and `ubuntu-26.04`, on CI's packages for that commit; done when they pass, or each failure has a task | Pending | |
 | T-242 | Release 2.0.0: tag `v2.0.0` on the tested commit and a GitHub release with the same files, and notes the user has reviewed | Pending | |
+| T-255 | After 2.0.0: `history/` goes, the decisions still in force move to one short `decisions.md`, and CLAUDE.md says where finished tasks, decisions and the next free numbers are found | Pending | |
 
 ### Waiting
 
@@ -31,13 +39,4 @@ Problems seen rarely, and not yet explained. Each is closed if it can't be made 
 
 An issue gives the question, the options with what speaks for each, and the tasks waiting for it. Its decision is written under it as "**Decided (date):**", and it then moves to history.
 
-### I-203 Can the release test run by itself?
-
-`vms/driver.py` can already click, type and plug sticks; what is missing is judging the screen cheaply. A first try with Claude driving each step cost too many tokens, and the run by hand (I-202) costs hours. The idea, cheapest check first:
-
-- **Babawus says what it shows:** `--debug=screen` prints the page, its texts and which buttons can be pressed, as `--debug=sticks` does for the list. Exact, free, and something to wait on, but it checks what Babawus means to show, not what is drawn.
-- **Text recognition** (such as `tesseract`) on the screenshot, to find a quoted text, click on it and wait for it. Free and local, but it misreads underscores, grey text, `…` and æøü.
-- **A cheap vision model** for what only an eye can judge (colours, nothing cut off, wording), only as advice: a "no" or "unsure" goes to the tester.
-- **The tester** looks through the flagged screenshots afterwards, not step by step.
-
-Against it: ReleaseChecklist.md would need steps that can be carried out, not prose; waiting and races (Cancel during "Backing up…"), focus on Wayland and the three desktops' own dialogs make runs flaky; and every change of wording, layout or snapshot needs the tests changed. Some steps stay by hand (the stick's light, the reboot). To settle with a pilot: one section, such as Help or Formatting, on all three VMs, counting how often a run fails for reasons outside Babawus.
+None.
