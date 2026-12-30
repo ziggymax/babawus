@@ -153,9 +153,9 @@ EjectFailed_34 = "{label} kunne ikke skubbes ud. Luk de programmer, der bruger d
 HistoryHeading = "backups til dette USB-stik"
 HistoryEmpty = "Der er ikke taget backup til dette USB-stik endnu."
 HistoryUnreadable_35 = "Historikken på dette USB-stik kan ikke læses. Gå tilbage, og prøv igen."
-ShowInLog = "Vis i loggen"
-LogWindowTitle = "Log for {label}"
-LogUnreadable_36 = "Loggen på dette USB-stik kan ikke læses."
+OpenLog = "Åbn loggen"
+OpenLogTooltip = "Åbn en kopi af loggen på dette USB-stik i dit tekstredigeringsprogram"
+LogNotOpened_36 = "Loggen på dette USB-stik kunne ikke åbnes."
 ReminderDays = "Din seneste backup var for {days} dage siden."
 ReminderQuestion = "Vil du tage backup nu?"
 ReminderBackUp = "Tag backup nu"
@@ -533,7 +533,7 @@ Hvis det stadig ikke virker, så sluk computeren, før du tager USB-stikket ud.
 Hvis det sker igen, så tag USB-stikket ud, og sæt det i igen.
 
 #36
-Luk vinduet med loggen, og prøv igen. Hvis det sker igen, så tag USB-stikket ud, og sæt det i igen.
+Prøv igen. Hvis det sker igen, så tag USB-stikket ud, og sæt det i igen. Du kan også selv åbne loggen: Det er filen babawus_log.txt i den skjulte mappe .babawus på USB-stikket.
 
 #37
 Vælg, hvad der skal tages backup af, under "{MenuAdvanced}" med "{ChangeSetup}" og "{SetupChoose}".

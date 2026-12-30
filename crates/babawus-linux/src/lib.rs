@@ -50,6 +50,10 @@ impl Locations for System {
         paths::last_backup_file()
     }
 
+    fn temporary_folder(&self) -> PathBuf {
+        paths::temporary_folder()
+    }
+
     fn installed_languages_folder(&self) -> PathBuf {
         paths::installed_languages_folder()
     }

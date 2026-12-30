@@ -41,6 +41,15 @@ pub fn last_backup_file() -> PathBuf {
     .join(LAST_BACKUP_FILE)
 }
 
+/// The user's own folder until they log out, `$XDG_RUNTIME_DIR`, or else the shared one for
+/// temporary files.
+pub fn temporary_folder() -> PathBuf {
+    env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .filter(|folder| folder.is_absolute())
+        .unwrap_or_else(env::temp_dir)
+}
+
 /// The lock file that lets only one Babawus run on this computer, in the shared `/dev/shm/`,
 /// which every user can write to on every distribution, where `/run/lock/` is only writable by
 /// root on some (T-150, issue 181).
@@ -89,6 +98,7 @@ mod tests {
     fn the_files_are_where_they_belong() {
         let home = home_folder();
         assert!(home.is_absolute());
+        assert!(temporary_folder().is_absolute());
         assert!(settings_file().ends_with("babawus/settings.toml"));
         assert!(last_backup_file().ends_with("babawus/last_backup"));
         assert_eq!(computer_lock_file(), Path::new("/dev/shm/babawus.lock"));

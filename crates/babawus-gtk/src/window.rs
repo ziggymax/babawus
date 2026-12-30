@@ -10,8 +10,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use babawus_core::app::{
-    App, BackupView, ChooseEvent, DetailsView, Effect, FormatView, InfoView, Intent, LogIntent,
-    MenuView, Question, RestoreIntent, RestoreRow, Screen, SetupView, StartView,
+    App, BackupView, ChooseEvent, DetailsView, Effect, FormatView, InfoView, Intent, MenuView,
+    Question, RestoreIntent, RestoreRow, Screen, SetupView, StartView,
 };
 use babawus_core::choose_screen::{Entry, Row};
 use babawus_core::debug::Debug;
@@ -35,7 +35,6 @@ use crate::format_page::FormatPage;
 use crate::help_window::HelpWindow;
 use crate::icons;
 use crate::info_page::InfoPage;
-use crate::log_window::LogWindow;
 use crate::restore_window::{RestoreHost, RestoreWindow};
 use crate::setup_page::{Instead, SetupPage};
 
@@ -174,8 +173,6 @@ struct Window {
     /// The app asked to close the window, so it closes without asking.
     closing: Cell<bool>,
 
-    /// The open log windows, by the name of their medium: at most one per stick (issue 135).
-    log_windows: RefCell<HashMap<String, Rc<LogWindow>>>,
     /// The Help window, while it is open.
     help_window: RefCell<Option<Rc<HelpWindow>>>,
     /// The open Restore windows, by the name of their medium: at most one per stick (issue
@@ -282,7 +279,6 @@ pub fn show(app: &Application, ports: Arc<Ports>) {
         shown_menu: RefCell::new(None),
         shown_question: RefCell::new(None),
         closing: Cell::new(false),
-        log_windows: RefCell::new(HashMap::new()),
         help_window: RefCell::new(None),
         restore_windows: RefCell::new(HashMap::new()),
     });
@@ -305,9 +301,9 @@ pub fn show(app: &Application, ports: Arc<Ports>) {
     // references, so this is the one strong one.
     let state = RefCell::new(Some(this_window.clone()));
     this_window.window.connect_destroy(move |_| {
-        // The log windows close with Babawus, which would otherwise go on running for them.
+        // The other windows close with Babawus, which would otherwise go on running for them.
         if let Some(window) = state.take() {
-            window.close_log_windows();
+            window.close_other_windows();
         }
     });
     this_window.window.present();
@@ -372,6 +368,7 @@ impl Window {
         clicked(&self.backup_page.eject, Intent::EjectBackedUp);
         clicked(&self.backup_page.back, Intent::Back);
         clicked(&self.info_page.back, Intent::Back);
+        clicked(&self.info_page.open_log, Intent::OpenLog);
         let format = &self.format_page;
         clicked(&format.erase, Intent::Erase);
         clicked(&format.try_again, Intent::FormatAgain);
@@ -410,8 +407,8 @@ impl Window {
             if !window.closing.get() {
                 return glib::Propagation::Stop;
             }
-            // The log windows close with Babawus, which would otherwise go on running for them.
-            window.close_log_windows();
+            // The other windows close with Babawus, which would otherwise go on running for them.
+            window.close_other_windows();
             glib::Propagation::Proceed
         });
         let weak = Rc::downgrade(self);
@@ -481,10 +478,6 @@ impl Window {
             Some(Intent::Eject(name.to_owned()))
         });
         intent_of("start-backup", false, None, |_| Some(Intent::StartBackup));
-        // "Show in the log", for a run in the history, by its run ID.
-        intent_of("show-in-log", true, None, |run_id| {
-            Some(Intent::ShowInLog(run_id.to_owned()))
-        });
 
         let weak = Rc::downgrade(self);
         action("help", false, None).connect_activate(move |_, _| {
@@ -524,7 +517,15 @@ impl Window {
         let effects = self.app.borrow_mut().take_effects();
         for effect in effects {
             match effect {
-                Effect::OpenLog(name) => self.open_log(name),
+                Effect::OpenLog(log) => {
+                    let uri = gio::File::for_path(log).uri();
+                    let opened =
+                        gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>);
+                    if let Err(error) = opened {
+                        eprintln!("Babawus could not open the log: {error}");
+                        self.app.borrow_mut().intent(Intent::LogNotOpened);
+                    }
+                }
                 Effect::OpenRestore(name) => self.open_restore(name),
                 Effect::CloseRestore(name) => {
                     let restore_window = self.restore_windows.borrow_mut().remove(&name);
@@ -562,7 +563,6 @@ impl Window {
         self.draw_menu(&view.menu);
         self.draw_screen(&view.screen, view.language);
         self.draw_restore_windows();
-        self.draw_log_windows();
         self.drawing.set(false);
         self.draw_question(view.question.as_ref());
     }
@@ -792,8 +792,12 @@ impl Window {
             InfoView::History {
                 label,
                 rows,
-                advanced,
-            } => page.show_history(label, rows.as_deref(), *advanced, language),
+                open_log,
+                log_problem,
+            } => {
+                page.show_history(label, rows.as_deref(), language);
+                page.show_open_log(*open_log, *log_problem, language);
+            }
             InfoView::Coverage { label, shown } => page.show_coverage(label, shown, language),
         }
     }
@@ -900,58 +904,6 @@ impl Window {
         *self.shown_question.borrow_mut() = Some((serial, closing));
     }
 
-    /// Opens the log window of the medium named `name`, or brings it to the front.
-    fn open_log(self: &Rc<Self>, name: String) {
-        let open = self.log_windows.borrow().get(&name).cloned();
-        if let Some(log_window) = open {
-            log_window.window.present();
-            return;
-        }
-        let Some(app) = self.window.application() else {
-            return;
-        };
-        let log = self.app.borrow().log_file(&name);
-        let weak = Rc::downgrade(self);
-        let changed = name.clone();
-        let log_window = LogWindow::open(&app, log.as_deref(), move || {
-            if let Some(window) = weak.upgrade() {
-                window.send(Intent::Log {
-                    name: changed.clone(),
-                    intent: LogIntent::Changed,
-                });
-            }
-        });
-        let weak = Rc::downgrade(self);
-        let closed = name.clone();
-        log_window.window.connect_close_request(move |_| {
-            if let Some(window) = weak.upgrade() {
-                window.log_windows.borrow_mut().remove(&closed);
-                window.app.borrow_mut().intent(Intent::Log {
-                    name: closed.clone(),
-                    intent: LogIntent::Closed,
-                });
-            }
-            glib::Propagation::Proceed
-        });
-        self.log_windows.borrow_mut().insert(name, log_window);
-    }
-
-    /// Draws each open log window.
-    fn draw_log_windows(&self) {
-        let open: Vec<(String, Rc<LogWindow>)> = self
-            .log_windows
-            .borrow()
-            .iter()
-            .map(|(name, open)| (name.clone(), Rc::clone(open)))
-            .collect();
-        for (name, log_window) in open {
-            let view = self.app.borrow().log_view(&name);
-            if let Some(view) = view {
-                log_window.draw(&view);
-            }
-        }
-    }
-
     /// Opens the Restore window of the medium named `name`, or brings it to the front (issue
     /// 161).
     fn open_restore(self: &Rc<Self>, name: String) {
@@ -989,14 +941,10 @@ impl Window {
         }
     }
 
-    /// Closes the log and Restore windows of media that have gone, stopping a restore that is
-    /// going on (issues 135 and 161).
+    /// Closes the Restore windows of media that have gone, stopping a restore that is going on
+    /// (issue 161).
     fn close_windows_of(&self, names: &[String]) {
         for name in names {
-            let log_window = self.log_windows.borrow_mut().remove(name);
-            if let Some(log_window) = log_window {
-                log_window.window.close();
-            }
             let restore_window = self.restore_windows.borrow_mut().remove(name);
             if let Some(restore_window) = restore_window {
                 restore_window.close();
@@ -1004,8 +952,8 @@ impl Window {
         }
     }
 
-    /// Closes every log and Restore window, and the Help, which close with Babawus.
-    fn close_log_windows(&self) {
+    /// Closes every Restore window and the Help, which close with Babawus.
+    fn close_other_windows(&self) {
         let restore_windows: Vec<Rc<RestoreWindow>> = self
             .restore_windows
             .borrow_mut()
@@ -1018,15 +966,6 @@ impl Window {
         let help_window = self.help_window.borrow_mut().take();
         if let Some(help_window) = help_window {
             help_window.window.close();
-        }
-        let open: Vec<Rc<LogWindow>> = self
-            .log_windows
-            .borrow_mut()
-            .drain()
-            .map(|(_, open)| open)
-            .collect();
-        for log_window in open {
-            log_window.window.close();
         }
     }
 

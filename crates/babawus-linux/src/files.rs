@@ -118,6 +118,12 @@ impl WriteFile for RealFile {
         self.0.set_modified(time).map_err(domain)
     }
 
+    fn set_read_only(&mut self) -> Result<()> {
+        let mut permissions = self.0.metadata().map_err(domain)?.permissions();
+        permissions.set_readonly(true);
+        self.0.set_permissions(permissions).map_err(domain)
+    }
+
     fn sync(&mut self) -> Result<()> {
         self.0.sync_all().map_err(domain)
     }

@@ -339,6 +339,10 @@ impl WriteFile for RivalFile {
         self.file.set_modified(time)
     }
 
+    fn set_read_only(&mut self) -> error::Result<()> {
+        self.file.set_read_only()
+    }
+
     fn sync(&mut self) -> error::Result<()> {
         self.file.sync()
     }

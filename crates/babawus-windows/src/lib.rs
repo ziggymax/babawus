@@ -48,6 +48,10 @@ impl Locations for System {
         PathBuf::new()
     }
 
+    fn temporary_folder(&self) -> PathBuf {
+        std::env::temp_dir()
+    }
+
     fn installed_languages_folder(&self) -> PathBuf {
         PathBuf::new()
     }

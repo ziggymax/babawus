@@ -29,7 +29,6 @@ mod backup;
 mod choose;
 mod format;
 mod info;
-mod log;
 mod restore;
 mod setup;
 mod start;
@@ -38,7 +37,6 @@ pub use backup::BackupView;
 pub use choose::{ChooseEvent, ChooseView};
 pub use format::FormatView;
 pub use info::InfoView;
-pub use log::{LogIntent, LogView};
 pub use restore::{RestoreIntent, RestoreRow, RestoreView, VersionView};
 pub use setup::{SetupEvent, SetupView};
 pub use start::{DetailsView, RowView, StartBackupView, StartView};
@@ -46,7 +44,6 @@ pub use start::{DetailsView, RowView, StartBackupView, StartView};
 use backup::BackupState;
 use format::FormatState;
 use info::InfoState;
-use log::LogModel;
 use restore::RestoreModel;
 use setup::SetupState;
 use start::Start;
@@ -81,8 +78,10 @@ pub enum Intent {
     EjectBackedUp,
     /// Back, on the verdict screen, or on the history or "What's backed up".
     Back,
-    /// "Show in the log", for the run with this ID in the history.
-    ShowInLog(String),
+    /// "Open the log", in the history under Advanced.
+    OpenLog,
+    /// The text editor couldn't be started for the log.
+    LogNotOpened,
     /// The format view's label, as typed.
     FormatLabel(String),
     /// "I understand that everything on it will be erased."
@@ -104,11 +103,6 @@ pub enum Intent {
     Choose(ChooseEvent),
     /// Done (true) or Cancel (false) in "Choose what to back up…".
     CloseChoose(bool),
-    /// Something that happened to the log window of the medium with this name.
-    Log {
-        name: String,
-        intent: LogIntent,
-    },
     /// Something done in the Restore window of the medium with this name.
     Restore {
         name: String,
@@ -119,9 +113,9 @@ pub enum Intent {
 /// What only the GUI can do, which the app asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
-    /// Opens the log window of the medium with this name, or brings it to the front. Its view
-    /// is [`App::log_view`].
-    OpenLog(String),
+    /// Opens this copy of a stick's log in the user's text editor. If it can't, the GUI sends
+    /// [`Intent::LogNotOpened`].
+    OpenLog(PathBuf),
     /// Opens the Restore window of the medium with this name, or brings it to the front. Its
     /// view is [`App::restore_view`].
     OpenRestore(String),
@@ -274,8 +268,6 @@ pub struct App {
     /// The open Restore windows, by the name of their medium: at most one per stick (issue
     /// 161).
     restores: HashMap<String, RestoreModel>,
-    /// The open log windows, by the name of their medium.
-    logs: HashMap<String, LogModel>,
 }
 
 impl App {
@@ -326,7 +318,6 @@ impl App {
             effects: Vec::new(),
             close_when_restored: false,
             restores: HashMap::new(),
-            logs: HashMap::new(),
         };
         app.reminder = app.read_reminder();
         app.media_changed();
@@ -351,7 +342,6 @@ impl App {
         changed |= self.poll_format();
         changed |= self.poll_setup();
         changed |= self.poll_restores();
-        changed |= self.poll_logs();
         changed
     }
 
@@ -372,7 +362,8 @@ impl App {
             Intent::BackUpTheRest => self.back_up_the_rest(),
             Intent::EjectBackedUp => self.eject_backed_up(),
             Intent::Back => self.back(),
-            Intent::ShowInLog(run_id) => self.show_in_log(run_id),
+            Intent::OpenLog => self.open_log(),
+            Intent::LogNotOpened => self.log_not_opened(),
             Intent::FormatLabel(label) => self.set_format_label(label),
             Intent::FormatUnderstood(understood) => self.set_format_understood(understood),
             Intent::Erase => self.start_format(),
@@ -385,7 +376,6 @@ impl App {
             Intent::Choose(event) => self.choose_event(event),
             Intent::CloseChoose(done) => self.close_choose(done),
             Intent::Restore { name, intent } => self.restore_intent(name, intent),
-            Intent::Log { name, intent } => self.log_intent(name, intent),
         }
     }
 
@@ -580,8 +570,6 @@ impl App {
     fn close_now(&mut self) {
         let names: Vec<String> = self.restores.keys().cloned().collect();
         self.close_restores(&names);
-        let names: Vec<String> = self.logs.keys().cloned().collect();
-        self.close_logs(&names);
         self.effects.push(Effect::Close);
     }
 

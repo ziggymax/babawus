@@ -135,7 +135,7 @@ impl App {
         if media.iter().any(|entry| !before.contains(&name(entry))) && start.ejecting.is_none() {
             start.notice = None;
         }
-        // The log and Restore windows of a stick that has gone close (issues 135, 161).
+        // The Restore window of a stick that has gone closes (issue 161).
         let gone: Vec<String> = before.difference(&now).cloned().collect();
         if !gone.is_empty() {
             self.effects.push(Effect::Gone(gone.clone()));
@@ -144,7 +144,6 @@ impl App {
         start.media = media;
         start.unprepared = start_screen::unprepared(&snapshot);
         self.close_restores(&gone);
-        self.close_logs(&gone);
         self.reselect();
         self.update_format_target();
 

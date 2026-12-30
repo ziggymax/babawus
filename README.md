@@ -50,7 +50,7 @@ Once a stick is set up, Babawus never deletes the backup of a file because you d
 
 Babawus makes sure that your files have really reached the stick, and aren't still waiting in the computer's memory, by writing them in small chunks and flushing each one (`fsync`). On the stick we measured, this cost nothing noticeable for large files, but made copying many small files up to 3.4 times slower. [Concept.md](projectmgt/Concept.md#writing-straight-through-to-the-medium) has the reasons and the figures.
 
-Each stick keeps a log of every backup made to it, so you can see what happened if something went wrong. It is kept below 1 MB, enough for several thousand entries, by removing the oldest runs; the last run of each account is always kept. Babawus has a built-in log viewer, and the log is plain text, so it can also be read in any text editor. [UserGuide.md](UserGuide.md) explains where to find it.
+Each stick keeps a log of every backup made to it, so you can see what happened if something went wrong. It is kept below 1 MB, enough for several thousand entries, by removing the oldest runs; the last run of each account is always kept. The log is plain text, so it can be read in any text editor, and Babawus can open it there for you. [UserGuide.md](UserGuide.md) explains where to find it.
 
 The simple day-to-day backup operations are by design very easy to carry out. The more tricky setup stuff that involves things like formatting USB sticks and tuning settings is kept under Advanced in the menu, behind a "You are entering a dangerous area, are you sure you want to do that?" warning.
 

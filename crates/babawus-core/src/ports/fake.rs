@@ -82,6 +82,10 @@ impl Locations for FakeLocations {
         self.home.join(".local/state/babawus/last_backup")
     }
 
+    fn temporary_folder(&self) -> PathBuf {
+        PathBuf::from("/run/user/1000")
+    }
+
     fn installed_languages_folder(&self) -> PathBuf {
         PathBuf::from("/usr/share/babawus/languages")
     }

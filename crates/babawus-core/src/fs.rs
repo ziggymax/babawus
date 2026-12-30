@@ -110,6 +110,10 @@ pub trait WriteFile: Send {
     /// Sets the modification time. Do this before [`sync`](Self::sync), so that it is flushed too.
     fn set_modified(&mut self, time: SystemTime) -> Result<()>;
 
+    /// Write-protects the file, for whoever opens it from now on. It can still be read, replaced
+    /// and removed.
+    fn set_read_only(&mut self) -> Result<()>;
+
     /// Flushes this file's content to the medium.
     fn sync(&mut self) -> Result<()>;
 }
