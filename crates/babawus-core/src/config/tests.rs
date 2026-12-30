@@ -3,8 +3,6 @@ use std::time::{Duration, SystemTime};
 
 use super::*;
 use crate::fs::fake::FakeFs;
-use crate::log::{last_backup, read_runs};
-use crate::medium::LOG_FILE;
 use crate::ports::fake::UTC;
 
 const ID: &str = "0123456789abcdef0123456789abcdef";
@@ -678,35 +676,12 @@ impl Medium {
         self.fake.add_file(path, b"data", SystemTime::UNIX_EPOCH);
     }
 
-    fn has_backup(&self, path: &str) -> bool {
-        let path = root().join("backup").join(path);
-        self.fake.metadata(&path).is_ok()
-    }
-
     fn save(&self, config: &Config) {
         save(&self.fake, &UTC, &root(), config).unwrap();
     }
 
     fn load(&self) -> Loaded {
         load(&self.fake, &root()).unwrap()
-    }
-
-    fn add_log(&self) {
-        let log = "2026-11-03 17:54:00 +0100\t0123456789abcdef\tSTART\taccount=usera@mint\n\
-                   2026-11-03 17:55:00 +0100\t0123456789abcdef\tEND\tverdict=ALL_GOOD\t\
-                   reason=NONE\n";
-        let path = root().join(LOG_FILE);
-        self.fake
-            .add_file(path, log.as_bytes(), SystemTime::UNIX_EPOCH);
-    }
-
-    fn last_backup(&self, account: &str) -> bool {
-        let runs = read_runs(&self.fake, &root()).unwrap();
-        last_backup(&runs, account).is_some()
-    }
-
-    fn link(&self, config: &mut Config, old: &str, new: &str) -> Result<(), EntryError> {
-        link_account(&self.fake, &UTC, &root(), config, ID, old, new)
     }
 }
 
@@ -803,132 +778,6 @@ fn the_folders_on_a_medium_are_listed() {
 
     let folders = folders_on_medium(&medium.fake, &root()).unwrap();
     assert_eq!(folders, os_names(&["mint", "old"]));
-}
-
-#[test]
-fn linking_an_account_moves_its_backups_and_renames_the_entry() {
-    let medium = Medium::new();
-    let mut config = config();
-    medium.add_backup("mint/usera/Documents/report.pdf");
-    medium.add_backup("mint/usera/Documents/report[]pdf/report[2026-11-03_175400].pdf");
-
-    medium.link(&mut config, "usera", "Anna").unwrap();
-
-    assert!(medium.has_backup("mint/anna/Documents/report.pdf"));
-    assert!(medium.has_backup("mint/anna/Documents/report[]pdf/report[2026-11-03_175400].pdf"));
-    assert!(!medium.has_backup("mint/usera"));
-    assert!(config.account(ID, "Anna").is_some());
-    assert!(config.account(ID, "usera").is_none());
-    assert_eq!(medium.load(), Loaded::Ready(config));
-}
-
-#[test]
-fn linking_a_change_of_case_only_needs_no_rename() {
-    let medium = Medium::new();
-    let mut config = config();
-    medium.add_backup("mint/usera/file");
-
-    medium.link(&mut config, "usera", "UserA").unwrap();
-
-    assert!(medium.has_backup("mint/usera/file"));
-    assert!(config.account(ID, "UserA").is_some());
-}
-
-#[test]
-fn an_account_that_never_made_a_backup_can_be_linked() {
-    let medium = Medium::new();
-    let mut config = config();
-
-    medium.link(&mut config, "usera", "anna").unwrap();
-
-    assert!(config.account(ID, "anna").is_some());
-}
-
-#[test]
-fn linking_refuses_to_overwrite_an_existing_folder() {
-    let medium = Medium::new();
-    let mut config = config();
-    medium.add_backup("mint/usera/mine");
-    medium.add_backup("mint/anna/theirs");
-    let before = config.clone();
-
-    let result = medium.link(&mut config, "usera", "anna");
-
-    assert!(matches!(result, Err(EntryError::Clash)));
-    assert!(medium.has_backup("mint/usera/mine"));
-    assert!(medium.has_backup("mint/anna/theirs"));
-    assert_eq!(config, before);
-    assert_eq!(medium.load(), Loaded::Missing);
-}
-
-#[test]
-fn linking_needs_a_valid_free_name_and_an_existing_entry() {
-    let medium = Medium::new();
-    let mut config = config();
-    config.add_account(ID, "taken").unwrap();
-    let before = config.clone();
-
-    let bad = medium.link(&mut config, "usera", "a/b");
-    let taken = medium.link(&mut config, "usera", "taken");
-    let missing = medium.link(&mut config, "nobody", "anna");
-
-    assert!(matches!(bad, Err(EntryError::Invalid)));
-    assert!(matches!(taken, Err(EntryError::Clash)));
-    assert!(matches!(missing, Err(EntryError::NotFound)));
-    assert_eq!(config, before);
-}
-
-#[test]
-fn a_linked_account_keeps_its_last_backup() {
-    let medium = Medium::new();
-    let mut config = config();
-    medium.add_log();
-
-    medium.link(&mut config, "usera", "anna").unwrap();
-
-    assert!(medium.last_backup("anna@mint"));
-    assert!(!medium.last_backup("usera@mint"));
-}
-
-#[test]
-fn an_interrupted_link_can_be_repeated() {
-    let steps = {
-        let medium = Medium::new();
-        let mut config = config();
-        medium.add_backup("mint/usera/file");
-        medium.add_log();
-        medium.save(&config);
-        let before = medium.fake.steps();
-        medium.link(&mut config, "usera", "anna").unwrap();
-        medium.fake.steps() - before
-    };
-    for step in 1..=steps {
-        for lose_unflushed in [false, true] {
-            let medium = Medium::new();
-            let mut config = config();
-            medium.add_backup("mint/usera/file");
-            medium.add_log();
-            medium.save(&config);
-            medium.fake.pull_at_step(medium.fake.steps() + step);
-
-            assert!(medium.link(&mut config, "usera", "anna").is_err());
-
-            if lose_unflushed {
-                medium.fake.reinsert_losing_unflushed();
-            } else {
-                medium.fake.reinsert();
-            }
-            let Loaded::Ready(mut loaded) = medium.load() else {
-                panic!("step {step}: the configuration was damaged");
-            };
-            if loaded.account(ID, "usera").is_some() {
-                medium.link(&mut loaded, "usera", "anna").unwrap();
-            }
-            assert!(loaded.account(ID, "anna").is_some(), "step {step}");
-            assert!(medium.has_backup("mint/anna/file"), "step {step}");
-            assert!(medium.last_backup("anna@mint"), "step {step}");
-        }
-    }
 }
 
 #[test]

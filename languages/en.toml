@@ -231,12 +231,10 @@ SetupNoComputerId_50 = "This computer has no ID, so it can't be set up."
 SetupComputerMissing = "This computer ({hostname}) isn't set up on this stick yet. It will be added as “{folder}”."
 SetupComputerMissingLink = "This computer ({hostname}) isn't set up on this stick yet. Add it as “{folder}”, or, if it was set up before under another name, for example before a reinstall, link it to that computer."
 SetupAccountMissing = "You have no backup profile on this computer (“{folder}”) yet."
-SetupAccountMissingLink = "You have no backup profile on this computer (“{folder}”) yet. Add it, or, if your user name has changed, link it to the backup profile for your earlier name."
 SetupHereReady = "Your backup profile, “{user}”, is set up on this computer (“{folder}”)."
 SetupAddComputer = "Add this computer and your account"
 SetupLinkComputer = "Link to “{folder}”…"
 SetupAddAccount = "Add “{user}”"
-SetupLinkAccount = "Link to “{old}”…"
 SetupChoose = "Choose what to back up…"
 SetupChooseTooltip = "Choose which of your files and folders are backed up to this stick"
 SetupEntries = "Backup profiles on this stick"
@@ -256,8 +254,6 @@ SetupRemoveDetail = "Its backups stay on the stick, and you can delete them by h
 SetupRemoveConfirm = "Remove"
 SetupLinkComputerQuestion = "Link this computer to the computer called “{folder}”?"
 SetupLinkComputerDetail = "Do this only if “{folder}” was this computer before, for example before a reinstall. Its backup profiles then go on in the same folders. Nothing changes until you save."
-SetupLinkAccountQuestion = "Link your account to the backup profile for “{old}”?"
-SetupLinkAccountDetail = "Do this only if “{old}” was your user name before. Its backups and history are renamed to “{user}”, and the setup is saved now."
 SetupLinkConfirm = "Link"
 SetupSave = "Save"
 SetupSaveTooltip = "Write the changes to the stick"
@@ -269,7 +265,6 @@ SetupDiscard = "Leave without saving"
 SetupKeepEditing = "Keep editing"
 SetupBusy_51 = "The stick is in use by a backup for {user}. Wait until it has finished, then save again."
 SetupInvalid_52 = "That change can't be made, because it clashes with another computer or backup profile."
-SetupBothFolders_53 = "Both your earlier and your new name have a folder on the stick, so Babawus can't link them. They have to be sorted out by hand in a file manager."
 SetupSaveFailed_54 = "The setup couldn't be saved: {error}"
 
 ChooseHeading = "Choose what to back up for {user}"
@@ -582,9 +577,6 @@ The setup can't be saved while a backup is writing to the stick.
 
 #52
 It would give two computers or two backup profiles the same folder on the stick. Choose another one.
-
-#53
-Babawus can't link them without mixing them up. In the file manager, move what you need from one folder into the other, remove the empty one, and try again.
 
 #54
 The message says why. Check that the stick is still plugged in and not locked, and save again.

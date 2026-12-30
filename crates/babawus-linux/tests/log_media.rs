@@ -9,7 +9,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use babawus_core::config::{Config, link_account, save};
 use babawus_core::log::{RunLog, Runner, Stats, last_backup, new_run_id, read_runs};
 use babawus_core::medium::LOG_FILE;
 use babawus_core::time::{days_since, log_timestamp};
@@ -19,7 +18,6 @@ use support::LoopMedium;
 
 const MIB: u64 = 1024 * 1024;
 const ACCOUNT: &str = "usera@mint";
-const ID: &str = "0123456789abcdef0123456789abcdef";
 
 struct Test {
     medium: LoopMedium,
@@ -139,31 +137,4 @@ fn a_long_log_is_trimmed_on_exfat() {
             .count(),
         0
     );
-}
-
-#[test]
-#[ignore = "needs sudo and loop devices"]
-fn linking_keeps_the_last_backup_on_exfat() {
-    let test = Test::new();
-    let mut config = Config::new();
-    config.add_computer(ID, "mint", "mint", &[]).unwrap();
-    config.add_account(ID, "usera").unwrap();
-    save(&RealFs, &System, test.root(), &config).unwrap();
-    test.start(&now)
-        .end(Reason::None, Stats::default())
-        .unwrap();
-
-    link_account(
-        &RealFs,
-        &System,
-        test.root(),
-        &mut config,
-        ID,
-        "usera",
-        "anna",
-    )
-    .unwrap();
-
-    let runs = read_runs(&RealFs, test.root()).unwrap();
-    assert!(last_backup(&runs, "anna@mint").is_some());
 }

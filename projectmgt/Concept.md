@@ -34,7 +34,7 @@ To protect against hardware loss, the medium is kept apart from the computer out
 
 Babawus is made for **the user**: a non-technical, possibly almost computer-illiterate person, who mostly runs backups, gets files back, views the history and views the status of media. These are Babawus's **everyday functions**.
 
-Setting up media takes more care, and a mistake can cost backups: formatting and preparing a medium, choosing what is backed up, and adding, linking or removing computers and user accounts. These are Babawus's **advanced functions**. They are only shown after choosing "Advanced" in the menu and confirming a warning. The user may do them too, or have someone more technical do them, such as a relative or a friend. Babawus never says who that should be, or where to get help: when something needs fixing, it says what is wrong and where under Advanced it is fixed.
+Setting up media takes more care, and a mistake can cost backups: formatting and preparing a medium, choosing what is backed up, adding or removing computers and user accounts, and linking computers. These are Babawus's **advanced functions**. They are only shown after choosing "Advanced" in the menu and confirming a warning. The user may do them too, or have someone more technical do them, such as a relative or a friend. Babawus never says who that should be, or where to get help: when something needs fixing, it says what is wrong and where under Advanced it is fixed.
 
 Installing, updating and uninstalling Babawus are done outside Babawus.
 
@@ -95,7 +95,7 @@ So a stick used with Babawus should be used for nothing else. Reading the backup
 
 A medium's setup can be changed at any time, under Advanced, for example to add a folder or fix a mistake. Changing the setup never deletes anything already on the medium.
 
-A backup profile is added, linked or changed only on its own computer, logged in as its own user, because Babawus needs that computer's ID and that user's home folder. In practice, whoever sets up the medium visits each computer and logs in as each user, or has the user log in. A backup profile can be removed from any computer, for example for a retired or lost computer: that only removes it from the setup, and its backups stay on the medium.
+A backup profile is added or changed only on its own computer, logged in as its own user, because Babawus needs that computer's ID and that user's home folder. In practice, whoever sets up the medium visits each computer and logs in as each user, or has the user log in. A backup profile can be removed from any computer, for example for a retired or lost computer: that only removes it from the setup, and its backups stay on the medium.
 
 While Babawus changes a medium, the medium is locked, so that nothing else changes it at the same time. Only one Babawus runs on a computer at a time.
 

@@ -69,8 +69,6 @@ pub enum SaveError {
     Busy(Option<String>),
     /// The change would make the configuration invalid, or clashes with an entry.
     Invalid,
-    /// The folder of the account to link to and the folder of the new name both exist.
-    BothFolders,
     Io(error::Error),
 }
 
@@ -215,37 +213,6 @@ impl Editor {
         Ok(())
     }
 
-    /// Links this account to its earlier entry `old_username`, after its user name changed.
-    /// This renames its folder and its name in the log, and saves the configuration with every
-    /// other change, under the medium's lock.
-    pub fn link_account(
-        &mut self,
-        medium: &Medium,
-        here: &Here,
-        old_username: &str,
-    ) -> Result<(), SaveError> {
-        let mut config = self.config.clone();
-        config.note_hostname(&here.this.computer_id, here.hostname);
-        let _lock = self.lock(medium, here)?;
-        let linked = config::link_account(
-            medium.files,
-            here.clock,
-            medium.root,
-            &mut config,
-            &here.this.computer_id,
-            old_username,
-            here.username,
-        );
-        match linked {
-            Err(EntryError::Clash) => return Err(SaveError::BothFolders),
-            linked => linked?,
-        }
-        self.config = config.clone();
-        self.saved = Some(config);
-        self.damaged = false;
-        Ok(())
-    }
-
     fn lock<'a>(&self, medium: &Medium<'a>, here: &Here) -> Result<MediumLock<'a>, SaveError> {
         let folder = self
             .config
@@ -271,8 +238,6 @@ pub enum HereAction {
     Add,
     /// Link this computer to the entry with this folder.
     LinkComputer(String),
-    /// Link this account to the entry with this user name.
-    LinkAccount(String),
 }
 
 /// This computer and account, in the overview.
@@ -357,30 +322,14 @@ pub fn overview(editor: &Editor, here: &Here, language: Language) -> OverviewSho
                     can_choose: false,
                 }
             }
-            Some(computer) if computer.account(username).is_none() => {
-                let mut actions = vec![(
+            Some(computer) if computer.account(username).is_none() => HereShown {
+                text: Text::SetupAccountMissing.fill(language, &[("folder", &computer.folder)]),
+                actions: vec![(
                     HereAction::Add,
                     Text::SetupAddAccount.fill(language, &[("user", username)]),
-                )];
-                actions.extend(computer.accounts.iter().map(|account| {
-                    let label =
-                        Text::SetupLinkAccount.fill(language, &[("old", &account.username)]);
-                    (HereAction::LinkAccount(account.username.clone()), label)
-                }));
-                let text = if computer.accounts.is_empty() {
-                    Text::SetupAccountMissing
-                } else {
-                    Text::SetupAccountMissingLink
-                };
-                HereShown {
-                    text: text.fill(
-                        language,
-                        &[("user", username), ("folder", &computer.folder)],
-                    ),
-                    actions,
-                    can_choose: false,
-                }
-            }
+                )],
+                can_choose: false,
+            },
             Some(computer) => HereShown {
                 text: Text::SetupHereReady.fill(
                     language,
@@ -456,7 +405,6 @@ pub fn save_error_text(error: &SaveError, language: Language) -> String {
         SaveError::Busy(Some(user)) => Text::SetupBusy.fill(language, &[("user", user)]),
         SaveError::Busy(None) => Text::VerdictBusy.get(language).to_owned(),
         SaveError::Invalid => Text::SetupInvalid.get(language).to_owned(),
-        SaveError::BothFolders => Text::SetupBothFolders.get(language).to_owned(),
         SaveError::Io(error) => {
             Text::SetupSaveFailed.fill(language, &[("error", error.kind().describe(language))])
         }
