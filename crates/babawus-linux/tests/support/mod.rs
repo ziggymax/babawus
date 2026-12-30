@@ -74,6 +74,14 @@ impl LoopMedium {
         &self.mount_point
     }
 
+    /// Unmounts the file system and mounts it again, as when a stick is pulled out and plugged
+    /// back in, so that what is read next comes from the medium and not from memory.
+    pub fn replug(&mut self) {
+        sudo(&["umount", path_str(&self.mount_point)]);
+        self.mounted = false;
+        self.mount();
+    }
+
     /// Mounts the file system again, read-only.
     pub fn remount_read_only(&self) {
         sudo(&["mount", "-o", "remount,ro", path_str(&self.mount_point)]);

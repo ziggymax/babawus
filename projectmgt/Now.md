@@ -15,7 +15,6 @@ In the order to do them. What the project audit of December 2026 led to is decid
 
 | ID | Task, and when it is done | State | Links |
 | --- | --- | --- | --- |
-| T-249 | A test on a real exFAT file system backs up, restores and compares content, dates and an older version; done when it runs with the smoke test | Pending | |
 | T-250 | The log window goes: "Show in the log" opens the log file in the text editor | Pending | |
 | T-251 | Linking a renamed user account goes; linking a computer stays | Pending | |
 | T-252 | English, German and Danish are built into the program, and language files are no longer read when Babawus starts; AddingALanguage.md says how to add one to the source | Pending | |
