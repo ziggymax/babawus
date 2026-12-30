@@ -9,7 +9,7 @@
 - [General concept](#general-concept)
 - [Getting your files back](#getting-your-files-back)
 - [A reminder at login](#a-reminder-at-login)
-- [Adding a language](#adding-a-language)
+- [Languages](#languages)
 - [Built-in help](#built-in-help)
 - [File system](#file-system)
 - [Supported platforms](#supported-platforms)
@@ -62,9 +62,9 @@ Choose "Restore files…" for the stick, tick the files and folders you want bac
 
 Babawus can remind a user at login when their last backup is too long ago, and offer to start one. Tick "Remind me at login" in the menu, under Advanced, and at each login Babawus checks whether the last backup is more days ago than configured (7 by default). If not, Babawus quietly closes, but if too many days have passed since the last backup, Babawus asks the user whether a backup should be run. It works on every desktop; [UserGuide.md](UserGuide.md) explains it.
 
-## Adding a language
+## Languages
 
-Babawus comes in English, German and Danish. Other languages can be added as language files, without a new build: [AddingALanguage.md](AddingALanguage.md) explains how.
+Babawus comes in English, German and Danish. The texts of each are in a plain text file of its own: [AddingALanguage.md](AddingALanguage.md) says how to correct one, and how to contribute another language.
 
 ## Built-in help
 
@@ -117,7 +117,7 @@ Every document in the project, and who it is for, sorted by who it is for.
 | [Concept.md](projectmgt/Concept.md) | Everyone | What Babawus is and why: its purpose and limits, who it is for, and its everyday and advanced functions |
 | [LICENSE](LICENSE) | Everyone | Babawus's licence, MIT |
 | [UserGuide.md](UserGuide.md) | Users | The practical details: starting Babawus on each desktop, setting up the reminder at login, how the files are kept on the stick, where to find a stick's log, and what is left behind after uninstalling |
-| [AddingALanguage.md](AddingALanguage.md) | Translators | How to write a language file for a new language and put it in place, without a new build |
+| [AddingALanguage.md](AddingALanguage.md) | Translators | How to correct the texts of a language, and how to contribute a new one |
 | [DevEnvSetup.md](DevEnvSetup.md) | Developers | The steps for setting up the host and the test VMs, the commands for building and testing, and what was learned along the way |
 | [TestSetup.md](TestSetup.md) | Developers | How Babawus is built and tested on every distribution: the containers, CI, the packages, the VMs, the driver and the smoke test, and why |
 | [Requirements.md](projectmgt/Requirements.md) | Developers | The authoritative description of how Babawus behaves, with the glossary, the user stories and the technical requirements |

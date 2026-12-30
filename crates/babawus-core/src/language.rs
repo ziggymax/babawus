@@ -6,8 +6,8 @@
 //! `[texts]` table gives every [`Text`] by name. English is a file like the others, and the
 //! others are checked against it: a file that lacks a text, has a placeholder that differs from
 //! the English one, or can't be read as TOML is rejected, with the reason. Texts a file has that
-//! Babawus doesn't know are only warned about, so that a file made for a newer Babawus still
-//! works.
+//! Babawus doesn't know are only warned about, so that a slip in one text doesn't take the whole
+//! language away. A test allows neither in the files that come with Babawus (I-210).
 
 use std::collections::BTreeMap;
 use std::fmt;

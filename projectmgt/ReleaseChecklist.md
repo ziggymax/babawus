@@ -87,24 +87,7 @@ Start: `tester` logged in; Babawus running, in English, Advanced off; no stick i
 - [ ] Choose Menu → Language → English. → Back to English.
 - [ ] Close Babawus and start it again. → It starts in English.
 - [ ] Rest the mouse on the logo. → The tooltip "Babawus never forgets".
-
-## Adding a language by hand
-
-Start: `tester` logged in; Babawus running, in English, Advanced off; no stick in; a terminal open.
-
-These steps add a made-up French language file by hand, with only one text translated, as a translator would. The broken file is left in place at the end: "Updating" and "Uninstalling" check what happens to it.
-
-- [ ] Close Babawus. In the terminal, copy the English file: `$ cp /usr/share/babawus/languages/en.toml ~/fr.toml`. → No output.
-- [ ] Open `~/fr.toml` in a text editor, change `code = "en"` to `code = "fr"`, `name = "English"` to `name = "Français"`, and `PlugIn = "Plug in your backup stick"` to `PlugIn = "Branchez votre clé de sauvegarde"`. Save it, and close the editor. → Nothing to see.
-- [ ] Install it: `$ sudo cp ~/fr.toml /usr/share/babawus/languages/`. → It asks for your password, and copies it.
-- [ ] Start Babawus from the terminal: `$ babawus`. → The window opens. The terminal shows nothing about the language files.
-- [ ] Open Menu → Language. → Dansk, Deutsch, English and Français.
-- [ ] Choose Français. → The window says "Branchez votre clé de sauvegarde"; the menu and every other text are still English, as in the file.
-- [ ] Choose Menu → Language → English, and close Babawus. → The terminal's prompt is back.
-- [ ] Break the file: `$ sudo sed -i '/^PlugIn/d' /usr/share/babawus/languages/fr.toml`. → No output.
-- [ ] Start Babawus from the terminal again: `$ babawus`. → The window opens, in English. The terminal says "Babawus: /usr/share/babawus/languages/fr.toml: not offered, because these texts are missing: PlugIn".
-- [ ] Open Menu → Language. → Dansk, Deutsch and English: no Français.
-- [ ] Close the menu with Esc, and close Babawus. → The terminal's prompt is back.
+- [ ] Close Babawus. → It closes.
 
 ## Formatting (Advanced)
 
@@ -327,7 +310,7 @@ Start: `tester` logged in; Babawus running; stick A in, stick B ejected; a termi
 - [ ] The script has built a package one patch version newer on the host, and copied it into Downloads. {{Update}}. → It installs over the old one, as an update. <!-- vm: newer-package -->
 - [ ] Start Babawus. → It runs, in English, with stick A listed.
 - [ ] Select stick A, and press "Show history". → The history is as before.
-- [ ] Run `$ ls /usr/share/babawus/languages`. → `da.toml  de.toml  en.toml  fr.toml`: the update kept the file added by hand.
+- [ ] Run `$ ls /usr/share/babawus/languages`. → `da.toml  de.toml  en.toml`.
 
 ## Uninstalling
 
@@ -335,7 +318,6 @@ Start: `tester` logged in; Babawus running; stick A in; a terminal open.
 
 - [ ] Close Babawus. In the terminal, run {{Uninstall}}. → It removes Babawus. It may not ask for your password, as `sudo` doesn't ask again for a few minutes after it last did.
 - [ ] {{Find}}. → No "Backup" entry.
-- [ ] Run `$ ls /usr/share/babawus/languages`. → Only `fr.toml`, the file added by hand, is left.
-- [ ] Remove it and its folder: `$ sudo rm -r /usr/share/babawus`. → No output.
+- [ ] Run `$ ls /usr/share/babawus`. → "No such file or directory": nothing of the program is left.
 - [ ] Run `$ ls -a {{Mounted}}/BACKUP-A`. → `.babawus` and `backup` are still there: uninstalling changes nothing on a stick.
 - [ ] Run `$ ls ~/.config/babawus ~/.local/state/babawus`. → `settings.toml` is still in `~/.config/babawus`, and `last_backup` in `~/.local/state/babawus`: uninstalling can't reach into home folders.

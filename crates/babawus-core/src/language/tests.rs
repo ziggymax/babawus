@@ -60,8 +60,9 @@ fn every_file_in_the_source_tree_is_complete_and_offered_without_problems() {
 
     let loaded = Languages::load(&copy, &source).unwrap();
 
+    // First, so that whoever corrects a file is told what is wrong with it.
+    assert!(loaded.problems.is_empty(), "{:#?}", loaded.problems);
     assert_eq!(loaded.languages.all().len(), toml_files);
-    assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
     assert_eq!(loaded.languages.english(), english());
     assert_eq!(loaded.languages.find("de"), Some(german()));
 }
