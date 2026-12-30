@@ -2,7 +2,7 @@
 
 This document explains what Babawus is and why. [Requirements.md](Requirements.md) describes exactly how it behaves and defines the terms used. If the two ever disagree, Requirements.md wins.
 
-Babawus is a simple application for backing up files and folders from a computer to a USB storage device, typically a USB stick. It is made for the Linux desktop.
+Babawus is a simple application for backing up files and folders from a computer to a USB storage device, typically a USB stick. It is made for home computers: today with Linux, and Windows comes next, after 2.0 (see [Roadmap.md](Roadmap.md)).
 
 ## Purpose and limits
 

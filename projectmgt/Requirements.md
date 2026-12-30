@@ -15,7 +15,7 @@ The user stories describe what users see and do. The technical requirements desc
 | Backup profile | What is set up for one account on one computer: its files and folders, its exclusions and its folder on the medium. It is an account's entry, inside its computer's entry. A computer is not a backup profile. The screen uses this term, never "entry". |
 | Babawus medium | A medium that Babawus has formatted and set up, recognised by its configuration file. |
 | Checksum | The last line of the configuration file, used to detect damage and accidental edits. It is also the file's validation marker. |
-| Computer | One installation of Linux, identified by its computer ID. |
+| Computer | One installation of the operating system, identified by its computer ID. |
 | Computer folder | A computer's folder under `backup` on a medium, for example `mint-2`. |
 | Computer ID | The hashed ID that identifies a computer (see "Identifying a computer"). |
 | Configuration | The contents of `.babawus/babawus_config`. |

@@ -68,7 +68,7 @@ Each step says what to do, then **→** what should be seen. Texts in quotes are
 
 Start: `tester` logged in; Babawus isn't installed; no stick in; {{Package}} in `~/Downloads`.
 
-- [ ] Install {{Package}}: {{Install}}. → On Mint, Captain shows "Basic Backup With Usb Storage" (it capitalises every word), and on Ubuntu, App Center shows "babawus" and "Basic backup with USB storage"; below it, three short paragraphs about Babawus. (App Center also shows "License: unknown" and a blank icon, as for every package from outside it.) It installs after asking for your password. The dependencies (`udisks2`, `exfatprogs`, `e2fsprogs`, `acl`) are already there or come with it.
+- [ ] Install {{Package}}: {{Install}}. → On Mint, Captain shows "Basic Backup With Usb Storage" (it capitalises every word), and on Ubuntu, App Center shows "babawus" and "Basic backup with USB storage"; below it, three short paragraphs about Babawus. (App Center also shows "License: unknown" and a blank icon, as for every package from outside it.) It installs after asking for your password. The dependencies (`udisks2`, `exfatprogs`, the GTK 4 libraries) are already there or come with it.
 - [ ] Close Captain or App Center, if it is open. Find Babawus: {{Find}}. → An entry "Backup" with the Babawus elephant icon is there, straight away, without logging out first. Right after installing, the search may need a few seconds to find it.
 - [ ] Click "Backup" to start it. → A window titled "Backup" opens. With no stick plugged in, it says "Plug in your backup stick".
 - [ ] While it is open, start it again the same way: {{Find}}, and click "Backup". → No second window: the open one comes to the front.
@@ -137,7 +137,8 @@ Start: `tester` logged in; Babawus closed; no stick in; a terminal open.
 - [ ] Press "Back", and select stick B, which `tester` formatted. → "Not set up for you", with "Change setup…".
 - [ ] With stick B selected, press "Change setup…", and "Add this computer and your account". → Your backup profile shows as set up.
 - [ ] Press "Choose what to back up…", tick `StandardTest`, which holds `note.txt`, and press "Done". → The setup again, with `StandardTest` chosen.
-- [ ] Press "Save". → "Stick setup saved." The start screen shows stick B as "Ready", "No backup yet".
+- [ ] Press "Save". → "Stick setup saved."
+- [ ] Press "Back". → The start screen shows stick B as "Ready", "No backup yet".
 - [ ] Press "Start backup". → "All good". Note any password that was asked for, and whose.
 - [ ] The script has ended `standard`'s session, which closed Babawus too, logged the desktop back in as `tester`, and pulled out both sticks and plugged them back in. Start Babawus. → Both sticks are listed, and Advanced is off. <!-- vm: login tester; plug A; plug B -->
 - [ ] Turn Advanced on: Menu → Advanced, and "Continue". → The orange "Advanced" marker.
@@ -163,14 +164,16 @@ Start: `tester` logged in; Babawus running, Advanced off; stick A (BACKUP-A, exF
 - [ ] Tick `anna.txt` again. → Ticked again, and the totals go back up.
 - [ ] Untick `anna.txt` once more, so that it stays left out. → It is crossed out, "Left out".
 - [ ] Press "Done". → The setup again.
-- [ ] Press "Save". → "Stick setup saved." The start screen shows stick A as "Ready", "No backup yet".
+- [ ] Press "Save". → "Stick setup saved."
+- [ ] Press "Back". → The start screen shows stick A as "Ready", "No backup yet".
 - [ ] With stick A selected, press "Change setup…", press the + of "Older versions to keep", and turn Advanced off in the menu. → "Leave without saving?"
 - [ ] Choose "Keep editing". → The setup is still showing with the change, and Advanced is still ticked in the menu.
 - [ ] Turn Advanced off in the menu again, and choose "Leave without saving". → The start screen, with Advanced off.
 - [ ] Damage the setup by hand: open a terminal and run `$ {{Editor}} {{Mounted}}/BACKUP-A/.babawus/babawus_config`. In the editor, change `older_versions = 10` to `11` in your backup profile, save it, and close the editor and the terminal. → Nothing to see yet.
 - [ ] Stick A has been pulled out and plugged back in for you. Select it. → "Needs attention". <!-- vm: plug A -->
 - [ ] Turn Advanced on, and press "Change setup…". → It warns that the setup "was changed outside Babawus, or is damaged", and shows 11 in your backup profile.
-- [ ] Set it back to 10, press the + of "Remind after days without a backup" once, and press "Save". → "Ready" again.
+- [ ] Set it back to 10, press the + of "Remind after days without a backup" once, and press "Save". → "Stick setup saved."
+- [ ] Press "Back". → Stick A is "Ready" again.
 - [ ] Run `$ cat {{Mounted}}/BACKUP-A/.babawus/babawus_config`. → In your profile, `older_versions = 10`, `run_check_days = 8` and `exclude_files = ["BabawusTest/Letters/anna.txt"]`; the `[babawus]` table has `config_format = 3`, this version of Babawus, and the time it was saved.
 
 ## Backing up
@@ -196,7 +199,8 @@ Start: `tester` logged in; Babawus running, Advanced on; stick A (BACKUP-A, set 
 - [ ] Turn Advanced on, select stick B, press "Change setup…", and press "Add “tester”": this computer is on stick B already, from `standard`. → Your backup profile shows as set up.
 - [ ] Press "Choose what to back up…", and tick `BabawusTest`. → The totals, and below them "2 files and folders have names this stick can't store", as on stick A.
 - [ ] Press "Done". → The setup again, with "tester (you) · 1 file or folder chosen".
-- [ ] Press "Save". → "Stick setup saved." The start screen shows stick B as "Ready", "No backup yet".
+- [ ] Press "Save". → "Stick setup saved."
+- [ ] Press "Back". → The start screen shows stick B as "Ready", "No backup yet".
 - [ ] Press "Start backup", "Back up the rest", and wait for the verdict. → "Some files were skipped", for the same three files as on stick A.
 - [ ] Press "Back". → The start screen, with stick B selected.
 
@@ -239,7 +243,7 @@ Start: `tester` logged in; Babawus running, in English, Advanced off; stick A an
 
 - [ ] Choose Menu → Help. → A window "Help" opens, with a search field, "Search the Help", that has the focus, and sections from "What Babawus does" to "Messages". It isn't modal: the main window can still be used while it is open.
 - [ ] Click the main window, and press F1. → No second Help window: the open one comes to the front.
-- [ ] Type `#25` in the search field. → The entry "#25 Name has characters this stick can't store." shows, with "#25" in orange, and next to the field "1 of 4": the entry is the first match, and three other entries refer to it. `#2` alone doesn't find "#25".
+- [ ] Type `#25` in the search field. → The entry "#25 Name has characters this stick can't store." shows, with "#25" in orange, and next to the field "1 of 1". `#2` alone doesn't find "#25".
 - [ ] Clear the field, and type `stick`. → Every "stick" is yellow, the first is orange, and it says "1 of" the number found.
 - [ ] Clear the field, and type `STICK`. → The same matches and the same number: case is ignored.
 - [ ] Press Enter, then Shift+Enter. → "2 of …", then "1 of …" again, the orange match moving with it.
@@ -248,8 +252,8 @@ Start: `tester` logged in; Babawus running, in English, Advanced off; stick A an
 - [ ] Press ↑. → It goes round to the last match.
 - [ ] Press ↓. → Back to "1 of …".
 - [ ] Type `zzqx` in place of the search. → "Not found", and ↑ and ↓ are greyed out.
-- [ ] Type `#14` in place of the search. → "3 of 3": the entry is the third match.
-- [ ] With the Help open, choose Menu → Language → Dansk in the main window. → The Help window's title becomes "Hjælp", its text is Danish, and the search is kept: "#14 USB-stikket er fuldt." shows, with "3 af 3", as the entry is the third match.
+- [ ] Type `#14` in place of the search. → "3 of 4": the entry is the third match, and others refer to it.
+- [ ] With the Help open, choose Menu → Language → Dansk in the main window. → The Help window's title becomes "Hjælp", its text is Danish, and the search is kept: "#14 USB-stikket er fuldt." shows, with "3 af 4", as the entry is the third match.
 - [ ] Choose Menu → Language → English in the main window. → The Help is English again, on "#14 The stick is full.".
 - [ ] Close Babawus. → The Help window closes with it.
 

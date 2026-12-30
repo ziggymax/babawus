@@ -11,7 +11,7 @@
 - [A reminder at login](#a-reminder-at-login)
 - [Adding a language](#adding-a-language)
 - [Built-in help](#built-in-help)
-- [Choice of file system](#choice-of-file-system)
+- [File system](#file-system)
 - [Supported platforms](#supported-platforms)
 - [Installing and uninstalling](#installing-and-uninstalling)
 - [For developers](#for-developers)
