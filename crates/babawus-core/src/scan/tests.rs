@@ -180,11 +180,11 @@ fn a_changed_file_is_counted_for_copying() {
 }
 
 #[test]
-fn symbolic_links_and_special_files_are_ignored_without_a_report() {
-    let setup = Setup::new(&["Documents", "link"]);
+fn links_and_special_files_in_a_selected_folder_are_ignored_without_a_report() {
+    let setup = Setup::new(&["Documents"]);
     setup.add("Documents/a.txt", b"1");
     setup.source.add_other(format!("{HOME}/Documents/link"));
-    setup.source.add_other(format!("{HOME}/link"));
+    setup.source.add_other(format!("{HOME}/Documents/bad:link"));
 
     let scan = setup.run();
 
@@ -193,13 +193,16 @@ fn symbolic_links_and_special_files_are_ignored_without_a_report() {
 }
 
 #[test]
-fn a_symbolic_link_with_a_name_exfat_cannot_store_is_still_ignored() {
-    let setup = Setup::new(&["bad:link", "Documents"]);
-    setup.add("Documents/a.txt", b"1");
-    setup.source.add_other(format!("{HOME}/bad:link"));
-    setup.source.add_other(format!("{HOME}/Documents/bad:link"));
+fn a_selected_link_is_reported_whatever_its_name() {
+    for path in ["link", "bad:link"] {
+        let setup = Setup::new(&[path]);
+        setup.source.add_other(format!("{HOME}/{path}"));
 
-    assert!(setup.run().skipped.is_empty());
+        let scan = setup.run();
+
+        assert_eq!(scan.skipped, [skipped(path, Skip::SelectionLink, 0)]);
+        assert!(scan.entries.is_empty());
+    }
 }
 
 #[test]

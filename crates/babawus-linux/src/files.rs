@@ -82,6 +82,12 @@ impl FileSystem for RealFs {
         flush::free_space(path).map_err(domain)
     }
 
+    /// The file system of a stick that was pulled out keeps answering from memory until it is
+    /// unmounted, so this also asks the kernel whether its device is there.
+    fn is_there(&self, root: &Path) -> bool {
+        fs::symlink_metadata(root).is_ok_and(|metadata| flush::has_device(&metadata))
+    }
+
     fn sync_medium(&self, path: &Path) -> Result<()> {
         flush::flush_file_system(path).map_err(domain)
     }

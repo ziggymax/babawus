@@ -56,6 +56,13 @@ pub trait FileSystem: Send + Sync {
     /// The bytes an ordinary user can still write to the file system that holds `path`.
     fn free_space(&self, path: &Path) -> Result<u64>;
 
+    /// Whether the medium with the root folder `root` is still attached. A platform that can
+    /// still answer [`metadata`](Self::metadata) from memory after a medium was pulled out has to
+    /// look further.
+    fn is_there(&self, root: &Path) -> bool {
+        self.metadata(root).is_ok()
+    }
+
     /// Flushes everything on the file system that holds `path`, including renames and folder
     /// changes, which flushing a file does not cover.
     fn sync_medium(&self, path: &Path) -> Result<()>;

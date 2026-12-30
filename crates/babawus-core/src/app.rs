@@ -200,6 +200,8 @@ enum Asking {
     StopBackup {
         closing: bool,
     },
+    /// Stop the restore, and close the window?
+    StopRestore,
     /// Leave the setup without saving, and then do `after`.
     LeaveSetup {
         after: AfterLeaving,
@@ -267,6 +269,8 @@ pub struct App {
     questions: VecDeque<(u64, Asking)>,
     serial: u64,
     effects: Vec<Effect>,
+    /// The user agreed to stop restoring, so the window closes once the restores have ended.
+    close_when_restored: bool,
     /// The open Restore windows, by the name of their medium: at most one per stick (issue
     /// 161).
     restores: HashMap<String, RestoreModel>,
@@ -320,6 +324,7 @@ impl App {
             questions: VecDeque::new(),
             serial: 0,
             effects: Vec::new(),
+            close_when_restored: false,
             restores: HashMap::new(),
             logs: HashMap::new(),
         };
@@ -563,6 +568,10 @@ impl App {
             self.ask_to_stop(true);
             return;
         }
+        if self.restoring() && !self.close_when_restored {
+            self.ask_to_stop_restoring();
+            return;
+        }
         self.close_now();
     }
 
@@ -600,9 +609,12 @@ impl App {
         self.questions.push_back((self.serial, asking));
     }
 
-    /// Drops the open questions that `unwanted` says are no longer wanted.
-    fn drop_questions(&mut self, unwanted: impl Fn(&Asking) -> bool) {
+    /// Drops the open questions that `unwanted` says are no longer wanted. Says whether there
+    /// were any.
+    fn drop_questions(&mut self, unwanted: impl Fn(&Asking) -> bool) -> bool {
+        let before = self.questions.len();
         self.questions.retain(|(_, asking)| !unwanted(asking));
+        self.questions.len() < before
     }
 
     fn answer(&mut self, answer: Option<usize>) {
@@ -615,6 +627,11 @@ impl App {
             Asking::StopBackup { closing } => {
                 if yes {
                     self.stop_backup(closing);
+                }
+            }
+            Asking::StopRestore => {
+                if yes {
+                    self.stop_restoring_and_close();
                 }
             }
             Asking::LeaveSetup { after } => {
@@ -678,6 +695,11 @@ impl App {
                 get(Text::StopQuestion),
                 Some(get(Text::StopDetail)),
                 vec![get(Text::KeepGoing), get(Text::StopBackup)],
+            ),
+            Asking::StopRestore => (
+                get(Text::RestoreStopQuestion),
+                Some(get(Text::RestoreStopDetail)),
+                vec![get(Text::RestoreKeepGoing), get(Text::RestoreStop)],
             ),
             Asking::LeaveSetup { .. } => (
                 get(Text::SetupDiscardQuestion),

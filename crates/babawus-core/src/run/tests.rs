@@ -4,7 +4,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use super::*;
 use crate::config::save;
-use crate::copy::{CHUNK_SIZE, Skip};
+use crate::copy::{CHUNK_SIZE, RESERVE, Skip};
 use crate::error;
 use crate::fs::fake::FakeFs;
 use crate::lock::Holder;
@@ -196,12 +196,12 @@ impl Setup {
         holder
     }
 
-    /// Leaves room on the medium for `room` more bytes.
+    /// Leaves room on the medium for `room` more bytes of files, besides the reserve.
     fn leave_room(&self, room: u64) {
-        const CAPACITY: u64 = 1_000_000;
+        const CAPACITY: u64 = 100_000_000;
         self.medium.set_capacity(CAPACITY);
         let used = CAPACITY - self.medium.free_space(&root()).unwrap();
-        self.medium.set_capacity(used + room);
+        self.medium.set_capacity(used + RESERVE + room);
     }
 }
 
@@ -223,7 +223,7 @@ fn a_backup_copies_the_selection_and_ends_all_good() {
 #[test]
 fn the_log_has_the_whole_run() {
     let setup = Setup::new();
-    setup.medium.set_capacity(1_000_000);
+    setup.medium.set_capacity(100_000_000);
 
     let outcome = setup.run();
 
@@ -440,19 +440,72 @@ fn a_failed_prune_is_logged_and_does_not_change_the_verdict() {
 }
 
 #[test]
-fn a_full_medium_stops_the_run_and_is_logged() {
+fn a_file_that_does_not_fit_is_left_out_and_the_rest_is_backed_up() {
     let setup = Setup::empty();
     setup.source_file("Documents/a.txt", &[1; 5000], 1000);
     setup.source_file("Documents/b.txt", b"small", 1000);
-    setup.leave_room(1000);
+    setup.leave_room(2000);
 
     let outcome = setup.run();
 
     assert_eq!(outcome.reason, Reason::MediumFull);
     assert_eq!(outcome.verdict(), Verdict::Failed);
-    assert_eq!(setup.copy("Documents/b.txt"), None);
-    assert_eq!(setup.last_run().end.unwrap().reason, Reason::MediumFull);
+    assert_eq!(setup.copy("Documents/a.txt"), None);
+    assert_eq!(setup.copy("Documents/b.txt").unwrap(), b"small");
+    assert_eq!(outcome.skipped.len(), 1);
+    assert_eq!(outcome.skipped[0].reason, Skip::DoesNotFit);
+    assert_eq!(setup.noted(), None, "it doesn't count as a backup");
+    let run = setup.last_run();
+    assert_eq!(run.end.unwrap().reason, Reason::MediumFull);
+    assert_eq!(run.errors[0].code, "DOES_NOT_FIT");
     assert!(!setup.has(LOCK_FILE));
+}
+
+#[test]
+fn a_bad_spot_skips_the_file_and_the_rest_is_backed_up() {
+    let setup = Setup::new();
+    setup.medium.fail_content(b"first");
+
+    let outcome = setup.run();
+
+    // The flush at the end doesn't report the same error again.
+    assert_eq!(outcome.reason, Reason::FilesSkipped);
+    assert_eq!(outcome.skipped.len(), 1);
+    assert_eq!(outcome.skipped[0].reason, Skip::WriteError);
+    assert_eq!(setup.copy("Documents/a.txt"), None);
+    assert_eq!(setup.copy("Documents/b.txt").unwrap(), b"second");
+    assert_eq!(setup.temp_files(), 0);
+}
+
+#[test]
+fn a_full_medium_can_still_be_used_by_the_next_run() {
+    let setup = Setup::empty();
+    for each in 0..50 {
+        setup.source_file(&format!("Documents/{each}.txt"), &[1; 1000], 1000);
+    }
+    setup.leave_room(20_000);
+    assert_eq!(setup.run().reason, Reason::MediumFull);
+
+    setup
+        .system
+        .remove_file(Path::new("/home/usera/Documents/0.txt"))
+        .unwrap();
+    let outcome = setup.run();
+
+    assert_eq!(outcome.reason, Reason::MediumFull);
+    assert!(setup.runs().iter().all(|run| run.end.is_some()));
+}
+
+#[test]
+fn a_chosen_folder_that_became_a_link_is_reported() {
+    let setup = Setup::empty();
+    setup.system.add_other("/home/usera/Documents");
+
+    let outcome = setup.run();
+
+    assert_eq!(outcome.verdict(), Verdict::Skipped);
+    assert_eq!(outcome.skipped[0].reason, Skip::SelectionLink);
+    assert_eq!(outcome.skipped[0].relative, Path::new("Documents"));
 }
 
 #[test]
@@ -490,7 +543,7 @@ fn the_worst_verdict_wins() {
     let outcome = setup.run();
 
     assert_eq!(outcome.reason, Reason::MediumFull);
-    assert_eq!(outcome.skipped.len(), 1);
+    assert_eq!(outcome.skipped.len(), 2);
 }
 
 #[test]

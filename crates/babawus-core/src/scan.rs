@@ -203,6 +203,7 @@ impl Scanner<'_> {
             }
         };
         if metadata.kind == FileKind::Other {
+            self.skip(relative, Skip::SelectionLink, 0, false);
             return Some(());
         }
         if let Some(reason) = relative.iter().find_map(name_problem) {

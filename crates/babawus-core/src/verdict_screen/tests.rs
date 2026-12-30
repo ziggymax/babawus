@@ -280,3 +280,23 @@ fn the_last_backup_reads_well_in_german() {
         "Letzte Sicherung: vor 3 Tagen (2024-10-01 um 12:00:00)"
     );
 }
+
+#[test]
+fn files_that_did_not_fit_and_chosen_links_are_named() {
+    let mut full = outcome(Reason::MediumFull);
+    full.skipped = vec![skipped("Documents", Skip::SelectionLink, 0)];
+    full.skipped
+        .extend((1..=7).map(|each| skipped(&format!("film {each}.mp4"), Skip::DoesNotFit, 1)));
+
+    let shown = shown(full, None);
+
+    assert_eq!(
+        shown.skipped,
+        [
+            "Chosen for backup, but is a link, which Babawus doesn't follow: 1 file #67\n    \
+             “Documents”",
+            "Didn't fit on the stick: 7 files #66\n    “film 1.mp4”\n    “film 2.mp4”\n    \
+             “film 3.mp4”\n    “film 4.mp4”\n    “film 5.mp4”\n    …and 2 more",
+        ]
+    );
+}

@@ -49,6 +49,10 @@ const CASES: &[Case] = &[
         modified_time_survives_rename,
     ),
     ("free_space_is_reported", free_space_is_reported),
+    (
+        "a_medium_is_there_while_its_root_folder_is",
+        a_medium_is_there_while_its_root_folder_is,
+    ),
     ("sync_medium_succeeds", sync_medium_succeeds),
     (
         "a_missing_file_is_not_a_gone_medium",
@@ -318,6 +322,11 @@ fn modified_time_survives_rename(fs: &dyn FileSystem, dir: &Path) {
 
 fn free_space_is_reported(fs: &dyn FileSystem, dir: &Path) {
     assert!(fs.free_space(dir).unwrap() > 0);
+}
+
+fn a_medium_is_there_while_its_root_folder_is(fs: &dyn FileSystem, dir: &Path) {
+    assert!(fs.is_there(dir));
+    assert!(!fs.is_there(&dir.join("not there")));
 }
 
 fn sync_medium_succeeds(fs: &dyn FileSystem, dir: &Path) {

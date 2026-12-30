@@ -783,6 +783,92 @@ fn a_ticked_file_is_restored_back_in_place() {
     );
 }
 
+/// A restore that waits for an answer about a file already there, so that it is still going on.
+fn restore_going_on(test: &mut Test) {
+    let view = open_restore(test, &[("Documents/letter.txt", b"Old")]);
+    let documents = backed_up(test, &view.home, "Documents");
+    restore(test, RestoreIntent::Toggle(documents));
+    restore(test, RestoreIntent::Restore);
+    restore_wait(test, |view| view.question.is_some());
+    test.app.take_effects();
+}
+
+#[test]
+fn closing_babawus_during_a_restore_asks_first() {
+    let mut test = Test::ready();
+    restore_going_on(&mut test);
+
+    let view = test.intent(Intent::Close);
+    assert_eq!(test.app.take_effects(), vec![]);
+    let question = view.question.unwrap();
+    assert_eq!(question.message, Text::RestoreStopQuestion.get(en()));
+    // Asking again doesn't put a second question behind the first.
+    test.app.intent(Intent::Close);
+    let view = test.intent(Intent::Answer(Some(0)));
+    assert_eq!(view.question, None);
+    assert!(test.app.restore_view(VOLUME).unwrap().busy);
+
+    test.app.intent(Intent::Close);
+    test.app.intent(Intent::Answer(Some(1)));
+    test.app.poll();
+    assert_eq!(test.app.take_effects(), vec![Effect::Close]);
+    assert!(test.app.restore_view(VOLUME).is_none());
+}
+
+#[test]
+fn babawus_closes_once_the_restore_it_stopped_has_ended() {
+    let mut test = Test::ready();
+    let view = open_restore(&mut test, &[("Documents/note.txt", b"Hi")]);
+    let documents = backed_up(&test, &view.home, "Documents");
+    restore(&mut test, RestoreIntent::Toggle(documents));
+    restore(&mut test, RestoreIntent::Restore);
+    test.app.take_effects();
+
+    test.app.intent(Intent::Close);
+    test.app.intent(Intent::Answer(Some(1)));
+    // It is still going on until a poll hears that it has ended.
+    assert_eq!(test.app.take_effects(), vec![]);
+    assert!(test.app.restore_view(VOLUME).unwrap().busy);
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut effects = test.app.take_effects();
+    while effects.is_empty() && Instant::now() < deadline {
+        test.app.poll();
+        effects = test.app.take_effects();
+    }
+    assert_eq!(effects, vec![Effect::Close]);
+}
+
+#[test]
+fn a_backup_started_while_a_restore_stops_is_asked_about_before_closing() {
+    let mut test = Test::ready();
+    restore_going_on(&mut test);
+    test.app.intent(Intent::Close);
+    test.app.intent(Intent::Answer(Some(1)));
+
+    // The stopped restore no longer blocks a backup from this stick.
+    test.app.intent(Intent::StartBackup);
+    assert!(test.app.backup_running());
+    test.app.poll_restores();
+
+    assert_eq!(test.app.take_effects(), vec![]);
+    assert!(test.app.view().question.is_some());
+}
+
+#[test]
+fn a_question_about_a_restore_that_has_ended_goes_away() {
+    let mut test = Test::ready();
+    restore_going_on(&mut test);
+    assert!(test.intent(Intent::Close).question.is_some());
+
+    restore(&mut test, RestoreIntent::Answer(Some(3)));
+
+    // The window is only drawn again when a poll says that something changed.
+    assert!(test.app.poll());
+    assert_eq!(test.app.view().question, None);
+    assert_eq!(test.app.take_effects(), vec![]);
+}
+
 #[test]
 fn a_file_already_there_is_asked_about_once() {
     let mut test = Test::ready();
@@ -835,7 +921,6 @@ fn the_restore_window_closes_when_asked_or_when_its_stick_goes() {
 
     open_restore(&mut test, &[]);
     test.sticks.set(Snapshot::default());
-    test.wait_for(|_| true);
     let deadline = Instant::now() + Duration::from_secs(10);
     while test.app.restore_view(VOLUME).is_some() {
         assert!(Instant::now() < deadline);

@@ -135,6 +135,8 @@ SkipCaseClash_30 = "Name differs only in upper and lower case from another, whic
 SkipNameReserved_64 = "Name is one Windows keeps for a device, such as CON or LPT1"
 SkipSelectionMissing_31 = "Chosen for backup, but doesn't exist any more"
 SkipOutsideHome_32 = "Chosen for backup, but outside your home folder"
+SkipSelectionLink_67 = "Chosen for backup, but is a link, which Babawus doesn't follow"
+SkipDoesNotFit_66 = "Didn't fit on the stick"
 
 EjectNow = "Eject {label}"
 EjectNowTooltip = "Make the stick safe to pull out now"
@@ -616,5 +618,11 @@ Babawus keeps the reminder in the folder .config/autostart in your home folder. 
 
 #64
 Windows keeps the names CON, PRN, AUX, NUL, COM0 to COM9 and LPT0 to LPT9 for devices, also with an extension such as CON.txt. Rename the file.
+
+#66
+There was no room for these files, while the rest was backed up. See #14.
+
+#67
+A file or folder you chose has been replaced by a link, for example because it was moved to another disk. Babawus doesn't follow links. Choose what it points to instead, under "{MenuAdvanced}" with "{ChangeSetup}", if that is in your home folder.
 
 """
