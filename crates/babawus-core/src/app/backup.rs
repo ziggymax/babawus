@@ -7,6 +7,7 @@ use std::time::SystemTime;
 
 use crate::backup_screen::{Shown, Tracker};
 use crate::log::LastBackup;
+use crate::media::Drive;
 use crate::names_screen::{NamesShown, names_screen};
 use crate::run::{Backup, Ended, Message, RunningBackup};
 use crate::scan::Skipped;
@@ -21,8 +22,8 @@ pub(super) struct BackupState {
     /// The name of the medium's row.
     pub(super) name: String,
     label: String,
-    /// The drive ID of the medium, to eject it.
-    drive_id: String,
+    /// The medium's drive, to eject it.
+    drive: Drive,
     /// The account's last backup to the medium before this run.
     previous: Option<LastBackup>,
     /// When the run ended, once it has.
@@ -98,10 +99,10 @@ impl App {
             state_file: Some(self.ports.locations.last_backup_file()),
         };
         self.start.notice = None;
-        self.showing = Showing::Backup(BackupState {
+        self.showing = Showing::Backup(Box::new(BackupState {
             name: medium.volume.object_path.clone(),
             label: medium.volume.label.clone(),
-            drive_id: medium.drive.id.clone(),
+            drive: medium.drive.clone(),
             previous,
             ended_at: None,
             running: Some(backup.start()),
@@ -110,7 +111,7 @@ impl App {
             ended: None,
             close_when_done: false,
             back_when_done: false,
-        });
+        }));
     }
 
     /// Takes the run's messages that have come since last time.
@@ -220,8 +221,8 @@ impl App {
         if let Showing::Backup(backup) = &self.showing
             && backup.running.is_none()
         {
-            let (drive_id, label) = (backup.drive_id.clone(), backup.label.clone());
-            self.eject(drive_id, label);
+            let (drive, label) = (backup.drive.clone(), backup.label.clone());
+            self.eject(drive, label);
         }
     }
 

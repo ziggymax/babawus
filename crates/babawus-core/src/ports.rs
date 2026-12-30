@@ -15,7 +15,7 @@ use std::time::SystemTime;
 
 use crate::format::Refusal;
 use crate::fs::FileSystem;
-use crate::media::Snapshot;
+use crate::media::{Drive, Snapshot};
 
 #[cfg(any(test, feature = "contract"))]
 pub mod contract;
@@ -147,14 +147,14 @@ pub trait Sticks: Send + Sync {
     /// dropped.
     fn changes(&self) -> Receiver<Changed>;
 
-    /// Formats the drive with the ID `drive_id` as a Babawus medium, and returns where the new
-    /// file system is mounted. The drive is checked again first, and nothing is changed if it
-    /// may not be formatted. It can't be cancelled once it has started.
-    fn format(&self, drive_id: &str, label: &str) -> Result<PathBuf, FormatError>;
+    /// Formats `drive`, as a [`snapshot`](Self::snapshot) reported it, as a Babawus medium, and
+    /// returns where the new file system is mounted. The drive is checked again first, and
+    /// nothing is changed if it is no longer the same or may not be formatted. It can't be cancelled once it has started.
+    fn format(&self, drive: &Drive, label: &str) -> Result<PathBuf, FormatError>;
 
-    /// Ejects the drive with the ID `drive_id`, like "Safely remove" in a file manager: every
+    /// Ejects `drive`, as a [`snapshot`](Self::snapshot) reported it, like "Safely remove" in a file manager: every
     /// file system on it is unmounted, and then it is powered off, if possible.
-    fn eject(&self, drive_id: &str) -> Result<Ejected, EjectError>;
+    fn eject(&self, drive: &Drive) -> Result<Ejected, EjectError>;
 }
 
 /// Something about the sticks may have changed. Read [`Sticks::snapshot`] again to see what.

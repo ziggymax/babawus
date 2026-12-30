@@ -8,6 +8,7 @@ use crate::format_screen::{
     DriveChoice, Failure, ResultShown, can_format, drive_choice, label_problem, result_screen,
     suggested_label, warning,
 };
+use crate::media::Drive;
 use crate::ports::{FormatError, Step};
 use crate::work::{Job, Polled};
 
@@ -17,8 +18,8 @@ use super::{App, Showing};
 /// The format view, from opening it until the user goes back.
 pub(super) struct FormatState {
     stage: Stage,
-    /// The drive ID of the stick to format, which was selected on the start screen.
-    drive: String,
+    /// The stick to format, as it was when it was selected on the start screen.
+    drive: Drive,
     /// The stick as it is now. Nothing if it has gone, or may no longer be formatted.
     choice: Option<DriveChoice>,
     label: String,
@@ -73,7 +74,7 @@ impl App {
         }
         let Some(drive) = self
             .selected_drive()
-            .filter(|id| self.start.formattable.contains(id))
+            .filter(|drive| self.start.formattable.contains(&drive.object_path))
         else {
             return;
         };
@@ -159,11 +160,11 @@ impl App {
         if !can_format(format.choice.is_some(), &format.label, format.understood) {
             return;
         }
-        let (id, label) = (format.drive.clone(), format.label.clone());
+        let (drive, label) = (format.drive.clone(), format.label.clone());
         let name = label.clone();
         format.stage = Stage::Working {
             label,
-            job: Job::start(move |_| sticks.format(&id, &name)),
+            job: Job::start(move |_| sticks.format(&drive, &name)),
         };
     }
 
@@ -187,7 +188,10 @@ impl App {
         format.stage = match result {
             Ok(root) => Stage::Done { label, root },
             Err(error) => {
-                eprintln!("Babawus could not format {}: {error:?}", format.drive);
+                eprintln!(
+                    "Babawus could not format {}: {error:?}",
+                    format.drive.object_path
+                );
                 Stage::Failed {
                     label,
                     failure: Failure::of(&error),

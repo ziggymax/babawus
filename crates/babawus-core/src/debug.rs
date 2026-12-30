@@ -164,6 +164,7 @@ mod tests {
         let drive = Drive {
             object_path: format!("/drives/{name}"),
             id: name.to_string(),
+            size: 16_000_000_000,
             removable: true,
             connection_bus: "usb".to_string(),
             ..Drive::default()

@@ -166,15 +166,15 @@ impl Sticks for RealSticks {
         receiver
     }
 
-    fn format(&self, drive_id: &str, label: &str) -> Result<PathBuf, FormatError> {
-        let (id, label) = (drive_id.to_owned(), label.to_owned());
-        self.run(move |udisks| async move { udisks.format(&id, &label).await })
+    fn format(&self, drive: &Drive, label: &str) -> Result<PathBuf, FormatError> {
+        let (drive, label) = (drive.clone(), label.to_owned());
+        self.run(move |udisks| async move { udisks.format(&drive, &label).await })
             .unwrap_or_else(|| Err(thread_ended(Step::Unmount)))
     }
 
-    fn eject(&self, drive_id: &str) -> Result<Ejected, EjectError> {
-        let id = drive_id.to_owned();
-        self.run(move |udisks| async move { udisks.eject(&id).await })
+    fn eject(&self, drive: &Drive) -> Result<Ejected, EjectError> {
+        let drive = drive.clone();
+        self.run(move |udisks| async move { udisks.eject(&drive).await })
             .unwrap_or_else(|| Err(EjectError::Failed(Error::failed(THREAD_ENDED))))
     }
 }
@@ -406,16 +406,18 @@ fn udisks_error(error: &glib::Error) -> Error {
 }
 
 impl Udisks {
-    /// Formats the drive with the udisks2 drive ID `id` as a Babawus medium, and returns where
-    /// the new file system is mounted. See "Formatting a medium" in Requirements.md.
+    /// Formats `drive` as a Babawus medium, and returns where the new file system is mounted. See "Formatting a medium" in Requirements.md.
     ///
     /// The drive is checked again first, and nothing is changed if it may not be formatted.
     /// It can't be cancelled once it has started.
-    async fn format(&self, id: &str, label: &str) -> Result<PathBuf, FormatError> {
+    async fn format(&self, drive: &Drive, label: &str) -> Result<PathBuf, FormatError> {
         if !label_is_valid(label) {
             return Err(FormatError::InvalidLabel);
         }
-        let target = self.snapshot().target(id).map_err(FormatError::Refused)?;
+        let target = self
+            .snapshot()
+            .target(drive)
+            .map_err(FormatError::Refused)?;
         self.format_target(&target, label).await
     }
 
@@ -550,13 +552,12 @@ impl Udisks {
 
 /// udisks2's error for a file system that is in use.
 impl Udisks {
-    /// Ejects the drive with the udisks2 drive ID `id`, like "Safely remove" in the file
-    /// manager: every file system on it is unmounted, and then it is powered off, if possible.
+    /// Ejects `drive`, like "Safely remove" in the file manager: every file system on it is unmounted, and then it is powered off, if possible.
     /// See "Offer to eject" in Requirements.md.
-    async fn eject(&self, id: &str) -> Result<Ejected, EjectError> {
-        let plan = self.snapshot().eject_plan(id).ok_or(EjectError::Gone)?;
+    async fn eject(&self, drive: &Drive) -> Result<Ejected, EjectError> {
+        let plan = self.snapshot().eject_plan(drive).ok_or(EjectError::Gone)?;
         self.unmount_all(&plan.mounted).await?;
-        if !plan.drive.can_power_off {
+        if !plan.power_off {
             return Ok(Ejected::UnmountedOnly { reason: None });
         }
         let powered_off = self

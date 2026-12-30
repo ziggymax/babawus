@@ -11,54 +11,34 @@ use crate::media::{Drive, Snapshot, Volume};
 use crate::ports::{FormatError, Step};
 use crate::text::{Text, size};
 
-/// A drive that can be chosen to format.
+/// The drive to format, as the format view names it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DriveChoice {
-    /// The udisks2 drive ID.
-    pub id: String,
     /// Maker, model and size, for example "Kingston DataTraveler 3.0 · 15.5 GB".
     pub name: String,
     /// What is on it now, for example "BACKUP-A (exFAT), with Babawus backups".
     pub contents: String,
 }
 
-/// The drives that may be formatted, mounted or not. `babawus` holds the udisks2 object paths
-/// of the file systems known to be Babawus media.
-pub fn drive_choices(
-    snapshot: &Snapshot,
-    babawus: &HashSet<String>,
-    language: Language,
-) -> Vec<DriveChoice> {
-    snapshot
-        .formattable()
-        .into_iter()
-        .map(|target| {
-            let drive = &target.drive;
-            let volumes: Vec<&Volume> = snapshot
-                .volumes
-                .iter()
-                .filter(|volume| volume.drive == drive.object_path)
-                .collect();
-            DriveChoice {
-                id: drive.id.clone(),
-                name: drive_name(drive, language),
-                contents: contents_text(&volumes, babawus, language),
-            }
-        })
-        .collect()
-}
-
-/// The drive with the udisks2 drive ID `id`, which the format view is to format, if it may be
-/// formatted. The stick is selected on the start screen, not in the format view (issue 183).
+/// What the format view says about `drive`, which it is to format, if it may be formatted.
+/// `babawus` holds the udisks2 object paths of the file systems known to be Babawus media. The
+/// stick is selected on the start screen, not in the format view (issue 183).
 pub fn drive_choice(
     snapshot: &Snapshot,
-    id: &str,
+    drive: &Drive,
     babawus: &HashSet<String>,
     language: Language,
 ) -> Option<DriveChoice> {
-    drive_choices(snapshot, babawus, language)
-        .into_iter()
-        .find(|choice| choice.id == id)
+    let drive = snapshot.target(drive).ok()?.drive;
+    let volumes: Vec<&Volume> = snapshot
+        .volumes
+        .iter()
+        .filter(|volume| volume.drive == drive.object_path)
+        .collect();
+    Some(DriveChoice {
+        name: drive_name(&drive, language),
+        contents: contents_text(&volumes, babawus, language),
+    })
 }
 
 /// Maker, model and size, for example "Kingston DataTraveler 3.0 · 15.5 GB".
@@ -106,18 +86,13 @@ fn volume_text(volume: &Volume, babawus: &HashSet<String>, language: Language) -
     }
 }
 
-/// The label to suggest for the drive with the udisks2 drive ID `id`: the first one that no
-/// other attached medium has. The drive's own labels don't count, because they are erased.
-pub fn suggested_label(snapshot: &Snapshot, id: &str) -> String {
-    let own = snapshot
-        .drives
-        .iter()
-        .find(|drive| drive.id == id)
-        .map(|drive| drive.object_path.as_str());
+/// The label to suggest for `drive`: the first one that no other attached medium has. The
+/// drive's own labels don't count, because they are erased.
+pub fn suggested_label(snapshot: &Snapshot, drive: &Drive) -> String {
     let others = snapshot
         .volumes
         .iter()
-        .filter(|volume| Some(volume.drive.as_str()) != own)
+        .filter(|volume| volume.drive != drive.object_path)
         .map(|volume| volume.label.as_str());
     suggest_label(others)
 }

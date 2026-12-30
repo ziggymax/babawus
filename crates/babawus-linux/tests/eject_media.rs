@@ -154,7 +154,7 @@ fn opens_a_medium_that_is_not_mounted() {
 #[ignore = "needs udisks2"]
 fn a_drive_that_is_not_attached_has_gone() {
     with_udisks(|udisks| {
-        let result = udisks.eject("No-Such-Drive");
+        let result = udisks.eject(&Drive::default());
         assert_eq!(result, Err(EjectError::Gone));
     });
 }

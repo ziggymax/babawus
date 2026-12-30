@@ -295,7 +295,10 @@ fn stick_snapshot(mounted: bool) -> Snapshot {
     Snapshot {
         blocks: vec![
             block("/org/freedesktop/UDisks2/block_devices/sdb", 15_502_147_584),
-            block(&medium.volume.object_path, 15_500_000_000),
+            crate::media::Block {
+                partition_of: Some("/org/freedesktop/UDisks2/block_devices/sdb".to_owned()),
+                ..block(&medium.volume.object_path, 15_500_000_000)
+            },
         ],
         drives: vec![medium.drive],
         volumes: vec![medium.volume],
@@ -333,9 +336,7 @@ fn a_stick_without_a_file_system_cant_be_used() {
 fn a_card_reader_without_a_card_is_not_a_stick() {
     let mut snapshot = stick_snapshot(false);
     snapshot.volumes.clear();
-    for block in &mut snapshot.blocks {
-        block.size = 0;
-    }
+    snapshot.drives[0].size = 0;
 
     assert!(!unusable_stick(&snapshot));
 }
