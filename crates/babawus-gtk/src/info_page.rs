@@ -8,14 +8,13 @@ use babawus_core::history_screen::HistoryRow;
 use babawus_core::language::Language;
 use babawus_core::start_screen::Mark;
 use babawus_core::text::Text;
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::rc::Rc;
 
-use gtk4::gdk::BUTTON_SECONDARY;
 use gtk4::prelude::*;
 use gtk4::{
-    Align, Box, Button, GestureClick, Image, Label, ListBox, Orientation, PolicyType, PopoverMenu,
-    ScrolledWindow, SelectionMode, Separator, Spinner, gdk, gio, graphene,
+    Align, Box, Button, Image, Label, ListBox, Orientation, PolicyType, ScrolledWindow,
+    SelectionMode, Separator, Spinner,
 };
 
 use crate::icons;
@@ -26,11 +25,6 @@ const PICTURE_SIZE: i32 = 24;
 
 pub struct InfoPage {
     pub root: Box,
-    /// The run of each row of the history, in order, while right-clicking a row offers the log.
-    /// Empty otherwise (issue 135).
-    log_runs: Rc<RefCell<Vec<String>>>,
-    /// "Show in the log", in the current language.
-    log_label: Rc<RefCell<String>>,
     /// Keeps the end of the page in view, for the history, until the user scrolls away from it.
     at_end: Rc<Cell<bool>>,
     title: Label,
@@ -42,6 +36,9 @@ pub struct InfoPage {
     left_out_heading: Label,
     left_out: Label,
     pub back: Button,
+    /// "Open the log", for the history under Advanced.
+    pub open_log: Button,
+    log_problem: Label,
 }
 
 fn label(class: Option<&str>) -> Label {
@@ -67,48 +64,6 @@ impl InfoPage {
             .build();
         list.add_css_class("boxed-list");
         list.set_show_separators(true);
-        let log_runs: Rc<RefCell<Vec<String>>> = Rc::default();
-        let log_label: Rc<RefCell<String>> = Rc::default();
-        // "Show in the log", at the pointer, for the run that was right-clicked.
-        let log_menu = PopoverMenu::from_model(None::<&gio::MenuModel>);
-        log_menu.set_has_arrow(false);
-        log_menu.set_halign(Align::Start);
-        let right_click = GestureClick::builder().button(BUTTON_SECONDARY).build();
-        let runs = log_runs.clone();
-        let label_text = log_label.clone();
-        let clicked_list = list.clone();
-        let shown_menu = log_menu.clone();
-        right_click.connect_pressed(move |_, _, x, y| {
-            let Some(row) = clicked_list.row_at_y(y as i32) else {
-                return;
-            };
-            let runs = runs.borrow();
-            let Some(run_id) = usize::try_from(row.index())
-                .ok()
-                .and_then(|index| runs.get(index))
-            else {
-                return;
-            };
-            let menu = gio::Menu::new();
-            let item = gio::MenuItem::new(Some(label_text.borrow().as_str()), None);
-            item.set_action_and_target_value(Some("win.show-in-log"), Some(&run_id.to_variant()));
-            menu.append_item(&item);
-            shown_menu.set_menu_model(Some(&menu));
-            // The menu hangs from the page, because the list removes all its children when
-            // it is filled again.
-            let Some(parent) = shown_menu.parent() else {
-                return;
-            };
-            let Some(point) =
-                clicked_list.compute_point(&parent, &graphene::Point::new(x as f32, y as f32))
-            else {
-                return;
-            };
-            let at = gdk::Rectangle::new(point.x() as i32, point.y() as i32, 1, 1);
-            shown_menu.set_pointing_to(Some(&at));
-            shown_menu.popup();
-        });
-        list.add_controller(right_click);
         let left_out_heading = label(Some("babawus-next-step"));
         let left_out = label(None);
         left_out.set_margin_start(SPACING);
@@ -134,10 +89,6 @@ impl InfoPage {
         page.append(&loading);
         page.append(&intro);
         page.append(&list);
-        log_menu.set_parent(&page);
-        // A popover isn't removed with the widget it hangs from, so it is let go of here.
-        let menu = log_menu.clone();
-        page.connect_destroy(move |_| menu.unparent());
         page.append(&left_out_heading);
         page.append(&left_out);
         let scroll = ScrolledWindow::builder()
@@ -158,7 +109,13 @@ impl InfoPage {
             .margin_end(MARGIN)
             .build();
         bottom.append(&Separator::new(Orientation::Horizontal));
-        bottom.append(&back);
+        let log_problem = label(None);
+        let open_log = Button::new();
+        let buttons = Box::new(Orientation::Horizontal, SPACING);
+        buttons.append(&back);
+        buttons.append(&open_log);
+        bottom.append(&log_problem);
+        bottom.append(&buttons);
         let root = Box::new(Orientation::Vertical, 0);
         root.append(&top);
         root.append(&scroll);
@@ -166,8 +123,6 @@ impl InfoPage {
 
         Self {
             root,
-            log_runs,
-            log_label,
             at_end,
             title,
             heading,
@@ -178,6 +133,8 @@ impl InfoPage {
             left_out_heading,
             left_out,
             back,
+            open_log,
+            log_problem,
         }
     }
 
@@ -190,12 +147,13 @@ impl InfoPage {
             .set_tooltip_text(Some(Text::BackTooltip.get(language)));
         self.loading.set_visible(false);
         self.at_end.set(false);
-        self.log_runs.borrow_mut().clear();
         self.list.remove_all();
         self.list.set_visible(false);
         set_optional(&self.intro, None);
         set_optional(&self.left_out_heading, None);
         set_optional(&self.left_out, None);
+        self.open_log.set_visible(false);
+        set_optional(&self.log_problem, None);
     }
 
     /// Shows a spinner while the medium is read.
@@ -205,16 +163,9 @@ impl InfoPage {
         self.loading.set_visible(true);
     }
 
-    /// Shows the history. `rows` is `None` if the log could not be read. With `log_menu`,
-    /// right-clicking a run offers to show it in the log (issue 135). The newest run is last, so
-    /// the history opens at its end, and keeps its place when it is drawn again (T-221).
-    pub fn show_history(
-        &self,
-        medium: &str,
-        rows: Option<&[HistoryRow]>,
-        log_menu: bool,
-        language: Language,
-    ) {
+    /// Shows the history. `rows` is `None` if the log could not be read. The newest run is last,
+    /// so the history opens at its end, and keeps its place when it is drawn again (T-221).
+    pub fn show_history(&self, medium: &str, rows: Option<&[HistoryRow]>, language: Language) {
         let at_end = self.loading.get_visible() || self.at_end.get();
         self.start(medium, Text::HistoryHeading, language);
         self.at_end.set(at_end);
@@ -223,10 +174,6 @@ impl InfoPage {
             Some([]) => return set_optional(&self.intro, Some(Text::HistoryEmpty.get(language))),
             Some(rows) => rows,
         };
-        if log_menu {
-            *self.log_runs.borrow_mut() = rows.iter().map(|row| row.run_id.clone()).collect();
-            *self.log_label.borrow_mut() = Text::ShowInLog.get(language).to_owned();
-        }
         for row in rows {
             let mark = icons::image(&icons::verdict_mark(row.mark), PICTURE_SIZE);
             mark.set_valign(Align::Start);
@@ -253,6 +200,15 @@ impl InfoPage {
             self.list.append(&list_row(&mark, &text));
         }
         self.list.set_visible(true);
+    }
+
+    /// Offers "Open the log" beside "Back", and says so if it didn't work.
+    pub fn show_open_log(&self, offered: bool, problem: Option<Text>, language: Language) {
+        self.open_log.set_label(Text::OpenLog.get(language));
+        self.open_log
+            .set_tooltip_text(Some(Text::OpenLogTooltip.get(language)));
+        self.open_log.set_visible(offered);
+        set_optional(&self.log_problem, problem.map(|text| text.get(language)));
     }
 
     /// Shows what is backed up.

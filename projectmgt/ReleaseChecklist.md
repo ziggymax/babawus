@@ -187,12 +187,11 @@ Start: `tester` logged in; Babawus running, Advanced on; stick A (BACKUP-A, set 
 - [ ] Press "Back", then "Start backup" again, and "Back up the rest". → "Some files were skipped" again, for the same three files, and it is quick, because nothing else changed.
 - [ ] Press "Back", and turn Advanced off in the menu. → The start screen, with Advanced off.
 - [ ] With stick A selected, press "Show history". → Both runs, the newest at the bottom, each with the time, the verdict, the reason, what was copied, how many were skipped, and whose run it was.
-- [ ] Right-click the older run. → Nothing happens.
-- [ ] Turn Advanced on (Menu → Advanced, and "Continue"), and right-click the older run again. → A menu with "Show in the log".
-- [ ] Choose "Show in the log". → A window "Log of BACKUP-A" shows the log in a fixed-width font, one row per line, with the older run's lines highlighted and its `ERROR` lines in red. Every underscore shows, as in `NAME_INVALID_CHARS`, on shaded and highlighted lines too.
-- [ ] In the main window, right-click the newer run, and choose "Show in the log". → The same window comes to the front, with the newer run highlighted instead.
-- [ ] Leave the log window open. In the main window, press "Back", "Start backup" and "Back up the rest". → When it has finished, the log window shows the new run's lines too, and the highlight hasn't moved.
-- [ ] Close Babawus. → The log window closes with it.
+- [ ] Look beside "Back". → No other button.
+- [ ] Turn Advanced on (Menu → Advanced, and "Continue"). → The history has a button "Open the log" beside "Back".
+- [ ] Press "Open the log". → The text editor opens `babawus-log-BACKUP-A.txt`, with both runs, and it can't be saved over.
+- [ ] Close the text editor. In the main window, press "Back", "Start backup" and "Back up the rest". When it has finished, press "Back", "Show history" and "Open the log". → The log now has the new run's lines too.
+- [ ] Close the text editor, and close Babawus. → Both are closed.
 - [ ] Start Babawus again. → Advanced is off.
 - [ ] Select stick A, and press "What's backed up". → `BabawusTest`, then under "Left out:" the left-out folders, `BabawusTest/Letters/anna.txt`, and the name patterns.
 - [ ] Press "Back". Look for the left-out files on the stick: `$ find {{Mounted}}/BACKUP-A/backup -name anna.txt -o -name notes.tmp`. → No output: neither is on the stick.

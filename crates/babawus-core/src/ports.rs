@@ -62,6 +62,10 @@ pub trait Locations: Send + Sync {
     /// The note of the user's last backup.
     fn last_backup_file(&self) -> PathBuf;
 
+    /// The folder for files that only matter while the user is logged in, which no other user can
+    /// read where the system has such a folder. The system empties it.
+    fn temporary_folder(&self) -> PathBuf;
+
     /// Where an installed Babawus finds its language files.
     fn installed_languages_folder(&self) -> PathBuf;
 }

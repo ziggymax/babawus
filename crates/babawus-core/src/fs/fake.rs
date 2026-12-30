@@ -33,6 +33,7 @@ struct Node {
     data: Vec<u8>,
     modified: SystemTime,
     device: u64,
+    read_only: bool,
 }
 
 impl Node {
@@ -42,6 +43,7 @@ impl Node {
             data: Vec::new(),
             modified: SystemTime::now(),
             device: DEFAULT_DEVICE,
+            read_only: false,
         }
     }
 }
@@ -300,6 +302,13 @@ impl FakeFs {
         self.state().bad_content = Some(content.to_owned());
     }
 
+    /// Whether the file at `path` was write-protected.
+    pub fn is_read_only(&self, path: impl AsRef<Path>) -> bool {
+        let state = self.state();
+        let path = state.resolve(path.as_ref());
+        state.node(&path).is_ok_and(|node| node.read_only)
+    }
+
     /// Whether the content of the file `path` has reached the medium, whether or not its name
     /// has.
     pub fn content_is_flushed(&self, path: impl AsRef<Path>) -> bool {
@@ -399,6 +408,9 @@ impl FileSystem for FakeFs {
         if let Some(&id) = state.live.names.get(path) {
             if state.live.nodes[&id].kind == FileKind::Dir {
                 return Err(failed("is a directory"));
+            }
+            if state.live.nodes[&id].read_only {
+                return Err(Kind::NoPermission.into());
             }
             return Ok(Box::new(self.file(id)));
         }
@@ -540,6 +552,14 @@ impl WriteFile for FakeFile {
         if fits < data.len() {
             return Err(Kind::NoSpace.into());
         }
+        Ok(())
+    }
+
+    fn set_read_only(&mut self) -> Result<()> {
+        let mut state = self.fake.state();
+        state.step()?;
+        let node = state.live.nodes.get_mut(&self.id);
+        node.expect("files keep their node").read_only = true;
         Ok(())
     }
 

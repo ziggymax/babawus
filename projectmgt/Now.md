@@ -15,7 +15,6 @@ In the order to do them. What the project audit of December 2026 led to is decid
 
 | ID | Task, and when it is done | State | Links |
 | --- | --- | --- | --- |
-| T-250 | The log window goes: "Show in the log" opens the log file in the text editor | Pending | |
 | T-251 | Linking a renamed user account goes; linking a computer stays | Pending | |
 | T-252 | English, German and Danish are built into the program, and language files are no longer read when Babawus starts; AddingALanguage.md says how to add one to the source | Pending | |
 | T-253 | Window tests, with the real window on the core's fakes: first how to run them, then Help, Language and "Choose what to back up"; done when they run in CI on both GTK versions. An experiment first: stop and ask if it needs workarounds for one of them | Pending | |

@@ -245,7 +245,7 @@ fn parse_stats(pairs: &HashMap<&str, &str>) -> Option<Stats> {
 }
 
 /// Reads a line, without its line ending. Returns `None` for a garbled line.
-pub(crate) fn parse_line(line: &[u8]) -> Option<Line<'_>> {
+fn parse_line(line: &[u8]) -> Option<Line<'_>> {
     let mut fields = str::from_utf8(line).ok()?.split('\t');
     let time = parse_log_timestamp(fields.next()?)?;
     let run_id = fields.next().filter(|id| is_run_id(id))?;
@@ -338,7 +338,34 @@ pub fn read_runs(medium: &dyn FileSystem, root: &Path) -> error::Result<Vec<Run>
     Ok(parse_runs(&read_log(medium, root)?))
 }
 
-pub(crate) fn read_log(medium: &dyn FileSystem, root: &Path) -> error::Result<Vec<u8>> {
+/// Copies the log of the medium at `root`, whose label is `label`, into the folder `to` on this
+/// computer, so that it can be opened in an editor without any risk to the log itself. The copy
+/// is write-protected, so that nobody takes it for the log and changes it, and replaces the one
+/// before. Gives where it is.
+pub fn copy_log(
+    files: &dyn FileSystem,
+    root: &Path,
+    label: &str,
+    to: &Path,
+) -> error::Result<PathBuf> {
+    let contents = read_log(files, root)?;
+    // Another system can have given the stick any label.
+    let label: String = label
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { '-' })
+        .collect();
+    let copy = to.join(format!("babawus-log-{label}.txt"));
+    match files.remove_file(&copy) {
+        Err(error) if error.kind() != error::Kind::NotFound => return Err(error),
+        _ => {}
+    }
+    let mut file = files.create_new(&copy)?;
+    file.write_all(&contents)?;
+    file.set_read_only()?;
+    Ok(copy)
+}
+
+fn read_log(medium: &dyn FileSystem, root: &Path) -> error::Result<Vec<u8>> {
     match read_file(medium, &root.join(LOG_FILE)) {
         Err(error) if error.kind() == error::Kind::NotFound => Ok(Vec::new()),
         contents => contents,

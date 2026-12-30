@@ -935,3 +935,18 @@ fn every_skip_code_is_a_valid_error_code() {
         .collect();
     assert_eq!(codes, ["VERSION_NAME_TOO_LONG", "PRUNE_FAILED"]);
 }
+
+#[test]
+fn a_label_never_changes_where_the_copy_of_the_log_goes() {
+    let files = FakeFs::new();
+    files.add_dir_on_device("/tmp", 1);
+    files.add_file(
+        "/stick/.babawus/babawus_log.txt",
+        b"line\n",
+        SystemTime::UNIX_EPOCH,
+    );
+
+    let copy = copy_log(&files, Path::new("/stick"), "../a b", Path::new("/tmp")).unwrap();
+
+    assert_eq!(copy, Path::new("/tmp/babawus-log----a-b.txt"));
+}

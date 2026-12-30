@@ -22,7 +22,6 @@ pub mod identity;
 pub mod language;
 pub mod lock;
 pub mod log;
-pub mod log_view;
 pub mod media;
 pub mod medium;
 pub mod names;

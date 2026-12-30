@@ -5,19 +5,18 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::coverage_screen::{CoverageShown, Gathered, coverage_screen};
+use crate::error;
 use crate::history_screen::{HistoryRow, history};
-use crate::log::{Run, read_runs};
+use crate::log::{Run, copy_log, read_runs};
 use crate::media::Status;
 use crate::media::Viewer;
 use crate::text::Text;
 use crate::work::{Job, Polled};
 
-use super::{App, Showing};
+use super::{App, Effect, Showing};
 
 /// The history or "What's backed up", from opening it until the user goes back.
 pub(super) struct InfoState {
-    /// The name of the medium's row.
-    name: String,
     label: String,
     root: PathBuf,
     view: Info,
@@ -31,6 +30,10 @@ enum Info {
         in_progress: Option<String>,
         runs: Option<Option<Vec<Run>>>,
         reading: Option<Job<Option<Vec<Run>>>>,
+        /// Copying the log, to open the copy.
+        copying: Option<Job<error::Result<PathBuf>>>,
+        /// The log couldn't be opened the last time.
+        log_failed: bool,
     },
     /// What reading the medium found, once it is done.
     Coverage {
@@ -47,12 +50,13 @@ pub enum InfoView {
         label: String,
         heading: Text,
     },
-    /// The runs, oldest first, or nothing if the log couldn't be read. `advanced` offers "Show
-    /// in the log".
+    /// The runs, oldest first, or nothing if the log couldn't be read. `open_log` offers "Open
+    /// the log", and `log_problem` says why that didn't work.
     History {
         label: String,
         rows: Option<Vec<HistoryRow>>,
-        advanced: bool,
+        open_log: bool,
+        log_problem: Option<Text>,
     },
     Coverage {
         label: String,
@@ -77,6 +81,8 @@ impl App {
             in_progress,
             runs: None,
             reading: Some(reading),
+            copying: None,
+            log_failed: false,
         };
         self.open_info(view);
     }
@@ -111,7 +117,6 @@ impl App {
             return;
         };
         let state = InfoState {
-            name: medium.volume.object_path.clone(),
             label: medium.volume.label.clone(),
             root: medium.root.clone(),
             view,
@@ -126,6 +131,27 @@ impl App {
             return false;
         };
         match &mut info.view {
+            Info::History {
+                copying: copying @ Some(_),
+                log_failed,
+                ..
+            } => {
+                let copied = match copying.as_ref().map(Job::poll) {
+                    Some(Polled::Done(copied)) => Some(copied),
+                    // It can only fail by panicking, which has been reported already.
+                    Some(Polled::Lost) => None,
+                    Some(Polled::Running) | None => return false,
+                };
+                *copying = None;
+                match copied {
+                    Some(Ok(copy)) => self.effects.push(Effect::OpenLog(copy)),
+                    Some(Err(error)) => {
+                        error.report("could not copy the log to open it");
+                        *log_failed = true;
+                    }
+                    None => *log_failed = true,
+                }
+            }
             Info::History { runs, reading, .. } => {
                 let Some(job) = reading else { return false };
                 let read = match job.poll() {
@@ -151,11 +177,43 @@ impl App {
         true
     }
 
-    /// Asks the GUI to show the run `run_id` in the medium's log window.
-    pub(super) fn show_in_log(&mut self, run_id: String) {
-        if let Showing::Info(info) = &self.showing {
-            let (name, label, root) = (info.name.clone(), info.label.clone(), info.root.clone());
-            self.open_log_window(name, label, root, run_id);
+    /// Copies the log of the medium whose history shows to this computer, on a worker thread, and
+    /// then has the GUI open the copy.
+    pub(super) fn open_log(&mut self) {
+        let Showing::Info(InfoState {
+            label,
+            root,
+            view:
+                Info::History {
+                    copying: copying @ None,
+                    log_failed,
+                    ..
+                },
+        }) = &mut self.showing
+        else {
+            return;
+        };
+        *log_failed = false;
+        let (label, root) = (label.clone(), root.clone());
+        let ports = Arc::clone(&self.ports);
+        *copying = Some(Job::start(move |_| {
+            copy_log(
+                &*ports.files,
+                &root,
+                &label,
+                &ports.locations.temporary_folder(),
+            )
+        }));
+    }
+
+    /// Says that the log couldn't be opened, as the GUI found out.
+    pub(super) fn log_not_opened(&mut self) {
+        if let Showing::Info(InfoState {
+            view: Info::History { log_failed, .. },
+            ..
+        }) = &mut self.showing
+        {
+            *log_failed = true;
         }
     }
 
@@ -170,6 +228,7 @@ impl App {
             Info::History {
                 in_progress,
                 runs: Some(runs),
+                log_failed,
                 ..
             } => InfoView::History {
                 label,
@@ -182,7 +241,8 @@ impl App {
                         language,
                     )
                 }),
-                advanced: self.advanced,
+                open_log: self.advanced && runs.as_ref().is_some_and(|runs| !runs.is_empty()),
+                log_problem: (self.advanced && *log_failed).then_some(Text::LogNotOpened),
             },
             Info::Coverage { gathered: None, .. } => InfoView::Loading {
                 label,

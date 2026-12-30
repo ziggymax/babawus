@@ -152,9 +152,9 @@ EjectFailed_34 = "{label} konnte nicht ausgeworfen werden. Schließ alle Program
 HistoryHeading = "Sicherungen auf diesen Stick"
 HistoryEmpty = "Noch keine Sicherungen auf diesen Stick."
 HistoryUnreadable_35 = "Der Verlauf auf diesem Stick kann nicht gelesen werden. Geh zurück und versuch es noch einmal."
-ShowInLog = "Im Protokoll zeigen"
-LogWindowTitle = "Protokoll von {label}"
-LogUnreadable_36 = "Das Protokoll auf diesem Stick kann nicht gelesen werden."
+OpenLog = "Protokoll öffnen"
+OpenLogTooltip = "Eine Kopie des Protokolls auf diesem Stick in deinem Texteditor öffnen"
+LogNotOpened_36 = "Das Protokoll auf diesem Stick konnte nicht geöffnet werden."
 ReminderDays = "Deine letzte Sicherung ist {days} Tage her."
 ReminderQuestion = "Möchtest du jetzt eine Sicherung machen?"
 ReminderBackUp = "Jetzt sichern"
@@ -532,7 +532,7 @@ Wenn es immer noch nicht geht, fahr den Computer herunter, bevor du den Stick ab
 Wenn es wieder passiert, zieh den Stick ab und steck ihn wieder ein.
 
 #36
-Schließ das Protokollfenster und versuch es noch einmal. Wenn es wieder passiert, zieh den Stick ab und steck ihn wieder ein.
+Versuch es noch einmal. Wenn es wieder passiert, zieh den Stick ab und steck ihn wieder ein. Du kannst das Protokoll auch selbst öffnen: Es ist die Datei babawus_log.txt im versteckten Ordner .babawus auf dem Stick.
 
 #37
 Wähle unter "{MenuAdvanced}" mit "{ChangeSetup}" und "{SetupChoose}", was gesichert werden soll.

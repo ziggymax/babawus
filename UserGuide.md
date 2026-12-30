@@ -76,8 +76,8 @@ Each stick keeps a log of every backup made to it, in `.babawus/babawus_log.txt`
 
 There are two ways to read it:
 
-- **In Babawus.** Turn on Advanced in the menu, right-click a run in the history, and choose "Show in the log". The whole log opens in a window of its own, laid out clearly, with that run highlighted.
-- **In a text editor.** Open the file with any text editor. The folder `.babawus` is hidden, so show hidden files in the file manager first.
+- **From Babawus.** Turn on Advanced in the menu, show the stick's history, and press "Open the log". A copy of the log opens in your text editor. It is write-protected, so the log on the stick can't be changed by accident, and it shows the log as it was when you pressed the button.
+- **On your own.** Open the file on the stick with any text editor. The folder `.babawus` is hidden, so show hidden files in the file manager first.
 
 The format is described under "Format of the log" in [Requirements.md](projectmgt/Requirements.md).
 

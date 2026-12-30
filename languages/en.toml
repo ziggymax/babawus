@@ -155,9 +155,9 @@ EjectFailed_34 = "{label} could not be ejected. Close any program that uses it, 
 HistoryHeading = "Backups to this stick"
 HistoryEmpty = "No backups to this stick yet."
 HistoryUnreadable_35 = "The history on this stick can't be read. Go back and try again."
-ShowInLog = "Show in the log"
-LogWindowTitle = "Log of {label}"
-LogUnreadable_36 = "The log on this stick can't be read."
+OpenLog = "Open the log"
+OpenLogTooltip = "Open a copy of this stick's log in your text editor"
+LogNotOpened_36 = "The log on this stick couldn't be opened."
 ReminderDays = "Your last backup was {days} days ago."
 ReminderQuestion = "Do you want to back up now?"
 ReminderBackUp = "Back up now"
@@ -535,7 +535,7 @@ If it still fails, shut down the computer before pulling out the stick.
 If it happens again, pull the stick out and plug it back in.
 
 #36
-Close the log window and try again. If it happens again, pull the stick out and plug it back in.
+Try again. If it happens again, pull the stick out and plug it back in. You can also open the log yourself: it is the file babawus_log.txt in the hidden folder .babawus on the stick.
 
 #37
 Choose what to back up under {MenuAdvanced}, with "{ChangeSetup}" and "{SetupChoose}".

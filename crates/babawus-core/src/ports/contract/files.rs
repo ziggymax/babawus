@@ -48,6 +48,10 @@ const CASES: &[Case] = &[
         "modified_time_survives_rename",
         modified_time_survives_rename,
     ),
+    (
+        "a_read_only_file_is_read_and_removed",
+        a_read_only_file_is_read_and_removed,
+    ),
     ("free_space_is_reported", free_space_is_reported),
     (
         "a_medium_is_there_while_its_root_folder_is",
@@ -318,6 +322,19 @@ fn modified_time_survives_rename(fs: &dyn FileSystem, dir: &Path) {
     fs.rename(&from, &to).unwrap();
 
     assert_close(fs.metadata(&to).unwrap().modified, test_time());
+}
+
+/// That it can't be written to isn't tested here, since root can, as in a container.
+fn a_read_only_file_is_read_and_removed(fs: &dyn FileSystem, dir: &Path) {
+    let path = dir.join("file");
+    let mut file = fs.create_new(&path).unwrap();
+    file.write_all(b"content").unwrap();
+    file.set_read_only().unwrap();
+    drop(file);
+
+    assert_eq!(crate::fs::read(fs, &path).unwrap(), b"content");
+    fs.remove_file(&path).unwrap();
+    assert!(!crate::fs::exists(fs, &path).unwrap());
 }
 
 fn free_space_is_reported(fs: &dyn FileSystem, dir: &Path) {

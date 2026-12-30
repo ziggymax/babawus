@@ -15,7 +15,7 @@ use crate::names_screen::NamesShown;
 use crate::ports::fake::{
     FakeClock, FakeIdentity, FakeLocations, FakeLocks, FakeRandomness, FakeSticks, UTC,
 };
-use crate::ports::{Clock, EjectError, Ejected, Locations};
+use crate::ports::{EjectError, Ejected, Locations};
 use crate::restore::Item;
 
 const ROOT: &str = "/media/usera/BACKUP-A";
@@ -119,7 +119,6 @@ struct Test {
     app: App,
     files: Arc<FakeFs>,
     sticks: Arc<FakeSticks>,
-    clock: Arc<FakeClock>,
 }
 
 impl Test {
@@ -141,7 +140,7 @@ impl Test {
             files: Arc::clone(&files) as Arc<dyn FileSystem>,
             identity: Arc::new(FakeIdentity::default()),
             locations: Arc::new(FakeLocations::default()),
-            clock: Arc::clone(&clock) as Arc<dyn Clock>,
+            clock,
             randomness: Arc::new(FakeRandomness::new()),
             locks: Arc::new(FakeLocks::default()),
             connect_sticks: Box::new(move || Ok(Arc::clone(&connect) as Arc<dyn Sticks>)),
@@ -153,12 +152,7 @@ impl Test {
             "usera",
             Debug::default(),
         );
-        Self {
-            app,
-            files,
-            sticks,
-            clock,
-        }
+        Self { app, files, sticks }
     }
 
     /// Babawus started with a Babawus stick plugged in, on which this computer and account
@@ -573,107 +567,94 @@ fn the_history_is_read_and_offers_the_log_in_advanced() {
     test.app.intent(Intent::Act(Action::ShowHistory));
     let view = test.wait_for(|view| matches!(view.screen, Screen::Info(InfoView::History { .. })));
 
-    let Screen::Info(InfoView::History { rows, advanced, .. }) = view.screen else {
+    let Screen::Info(InfoView::History { rows, open_log, .. }) = view.screen else {
         unreachable!()
     };
     assert_eq!(rows.map(|rows| rows.len()), Some(1));
-    assert!(!advanced);
+    assert!(!open_log);
     let view = test.intent(Intent::Back);
     assert!(matches!(view.screen, Screen::Start(_)));
 }
 
-const RUN_A: &str = "3c8d0c3f4316f9e0";
-const RUN_B: &str = "00112233445566aa";
 const LOG: &str = "\
 2026-11-12 16:24:07 +0100\t3c8d0c3f4316f9e0\tSTART\taccount=usera@mint\n\
-2026-11-12 16:24:08 +0100\t3c8d0c3f4316f9e0\tEND\tverdict=ALL_GOOD\treason=NONE\n\
-2026-11-12 17:00:00 +0100\t00112233445566aa\tSTART\taccount=usera@mint\n\
-2026-11-12 17:01:00 +0100\t00112233445566aa\tEND\tverdict=ALL_GOOD\treason=NONE\n";
+2026-11-12 16:24:08 +0100\t3c8d0c3f4316f9e0\tEND\tverdict=ALL_GOOD\treason=NONE\n";
 
-/// Polls until `done` holds for the log window's view.
-fn log_wait(test: &mut Test, done: impl Fn(&LogView) -> bool) -> LogView {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        test.app.poll();
-        let view = test.app.log_view(VOLUME).expect("the window is open");
-        if done(&view) {
-            return view;
-        }
-        assert!(Instant::now() < deadline, "still {view:#?}");
-        thread::sleep(Duration::from_millis(2));
+const LOG_COPY: &str = "/run/user/1000/babawus-log-BACKUP-A.txt";
+
+/// Shows the history of the plugged-in stick, with one run in its log, under Advanced.
+fn history_under_advanced(test: &mut Test) {
+    test.files.add_file(
+        Path::new(ROOT).join(crate::medium::LOG_FILE),
+        LOG.as_bytes(),
+        SystemTime::UNIX_EPOCH,
+    );
+    test.app.intent(Intent::SwitchAdvanced);
+    test.app.intent(Intent::Answer(Some(1)));
+    test.app.intent(Intent::Act(Action::ShowHistory));
+    test.wait_for(|view| matches!(view.screen, Screen::Info(InfoView::History { .. })));
+    test.app.take_effects();
+}
+
+/// Whether the history offers "Open the log", and what it says about it.
+fn log_offer(view: &View) -> (bool, Option<Text>) {
+    match &view.screen {
+        Screen::Info(InfoView::History {
+            open_log,
+            log_problem,
+            ..
+        }) => (*open_log, *log_problem),
+        other => panic!("not the history: {other:#?}"),
     }
 }
 
 #[test]
-fn show_in_log_opens_the_log_window_on_the_run() {
+fn open_the_log_opens_a_write_protected_copy() {
     let mut test = Test::ready();
+    test.files.add_dir_on_device("/run/user/1000", 1);
+    history_under_advanced(&mut test);
+    assert_eq!(log_offer(&test.app.view()), (true, None));
+
+    // The second time replaces the first copy.
+    for _ in 0..2 {
+        test.app.intent(Intent::OpenLog);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !test.app.poll() {
+            assert!(Instant::now() < deadline);
+            thread::sleep(Duration::from_millis(2));
+        }
+        assert_eq!(
+            test.app.take_effects(),
+            vec![Effect::OpenLog(PathBuf::from(LOG_COPY))]
+        );
+    }
+
+    let copy = crate::fs::read(&*test.files, Path::new(LOG_COPY)).unwrap();
+    assert_eq!(copy, LOG.as_bytes());
+    assert!(test.files.is_read_only(LOG_COPY));
     let log = Path::new(ROOT).join(crate::medium::LOG_FILE);
-    test.files
-        .add_file(&log, LOG.as_bytes(), SystemTime::UNIX_EPOCH);
-    test.app.intent(Intent::Act(Action::ShowHistory));
-    test.wait_for(|view| matches!(view.screen, Screen::Info(InfoView::History { .. })));
-    test.app.take_effects();
-
-    test.app.intent(Intent::ShowInLog(RUN_A.to_owned()));
-    assert_eq!(
-        test.app.take_effects(),
-        vec![Effect::OpenLog(VOLUME.to_owned())]
-    );
-    let view = log_wait(&mut test, |view| view.revision > 0);
-    assert!(view.title.contains("BACKUP-A"), "{}", view.title);
-    assert_eq!(view.lines.len(), 4);
-    assert_eq!(view.highlighted, vec![0, 1]);
-    assert_eq!(view.scroll, 1);
-    assert_eq!(test.app.log_file(VOLUME), Some(log));
-
-    // Another run in the window that is open already.
-    let view = test.intent(Intent::ShowInLog(RUN_B.to_owned()));
-    assert!(matches!(view.screen, Screen::Info(_)));
-    assert_eq!(
-        test.app.take_effects(),
-        vec![Effect::OpenLog(VOLUME.to_owned())]
-    );
-    let view = test.app.log_view(VOLUME).unwrap();
-    assert_eq!(view.highlighted, vec![2, 3]);
-    assert_eq!(view.scroll, 2);
+    assert!(!test.files.is_read_only(log));
 }
 
 #[test]
-fn the_log_window_reads_a_changed_log_once_it_has_settled() {
+fn a_log_that_cannot_be_opened_is_said_until_the_next_try() {
     let mut test = Test::ready();
-    let log = Path::new(ROOT).join(crate::medium::LOG_FILE);
-    test.files
-        .add_file(&log, LOG.as_bytes(), SystemTime::UNIX_EPOCH);
-    test.app.intent(Intent::Act(Action::ShowHistory));
-    test.wait_for(|view| matches!(view.screen, Screen::Info(InfoView::History { .. })));
-    test.app.intent(Intent::ShowInLog(RUN_A.to_owned()));
-    log_wait(&mut test, |view| view.revision > 0);
+    test.files.add_dir_on_device("/run/user/1000", 1);
+    history_under_advanced(&mut test);
+    test.files.fail_path(LOG_COPY, error::Kind::NoSpace);
 
-    let more = format!("{LOG}2026-11-12 18:00:00 +0100\t{RUN_A}\tSTART\taccount=usera@mint\n");
-    test.files
-        .add_file(&log, more.as_bytes(), SystemTime::UNIX_EPOCH);
-    let name = VOLUME.to_owned();
-    test.app.intent(Intent::Log {
-        name: name.clone(),
-        intent: LogIntent::Changed,
-    });
-    test.app.poll();
-    thread::sleep(Duration::from_millis(20));
-    test.app.poll();
-    assert_eq!(test.app.log_view(VOLUME).unwrap().revision, 1);
+    test.app.intent(Intent::OpenLog);
+    let view = test.wait_for(|view| log_offer(view).1.is_some());
+    assert_eq!(log_offer(&view), (true, Some(Text::LogNotOpened)));
+    assert_eq!(test.app.take_effects(), vec![]);
 
-    test.clock.set(test.clock.now() + Duration::from_secs(1));
-    let view = log_wait(&mut test, |view| view.revision > 1);
-    assert_eq!(view.lines.len(), 5);
-    // The place is kept: the run was scrolled to already.
-    assert_eq!(view.highlighted, vec![0, 1, 4]);
-    assert_eq!(view.scroll, 1);
+    assert_eq!(log_offer(&test.intent(Intent::OpenLog)), (true, None));
+    // No text editor.
+    let view = test.intent(Intent::LogNotOpened);
+    assert_eq!(log_offer(&view).1, Some(Text::LogNotOpened));
 
-    test.app.intent(Intent::Log {
-        name,
-        intent: LogIntent::Closed,
-    });
-    assert!(test.app.log_view(VOLUME).is_none());
+    let view = test.intent(Intent::SwitchAdvanced);
+    assert_eq!(log_offer(&view), (false, None));
 }
 
 /// The user's backup on the plugged-in stick.
