@@ -91,7 +91,6 @@ The newer version replaces the old one. The chosen language, the reminder at log
 
 To uninstall Babawus, run `sudo apt remove babawus`. On Linux Mint, "Uninstall" in the right-click menu of "Backup" in the menu does the same. This removes the program and its "Backup" entry in the menu, and nothing else:
 
-- **Language files added by hand stay behind,** in `/usr/share/babawus/languages/`: `sudo rm -r /usr/share/babawus`.
 - **Nothing on any stick is changed.** Backups, their history and the stick's configuration stay as they are, and a later install of Babawus finds them again.
 - **The settings file stays behind.** Babawus keeps the chosen language in `~/.config/babawus/settings.toml`, in the home folder of each user who chose one. Uninstalling can't reach into home folders, so delete that file by hand if it is no longer wanted: `rm -r ~/.config/babawus`.
 - **So does the note of the last backup,** `~/.local/state/babawus/last_backup`, for the reminder at login: `rm -r ~/.local/state/babawus`.
