@@ -10,6 +10,8 @@ mod names_list;
 mod restore_window;
 mod scroll;
 mod setup_page;
+#[cfg(test)]
+mod tests;
 mod window;
 mod wrap;
 

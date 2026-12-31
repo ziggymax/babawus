@@ -15,8 +15,7 @@ In the order to do them. What the project audit of December 2026 led to is decid
 
 | ID | Task, and when it is done | State | Links |
 | --- | --- | --- | --- |
-| T-253 | Window tests, with the real window on the core's fakes: first how to run them, then Help, Language and "Choose what to back up"; done when they run in CI on both GTK versions. An experiment first: stop and ask if it needs workarounds for one of them | Pending | |
-| T-254 | One automated run through the installed app in `vms/smoke.py`, on both VMs: format, set up, back up, restore, eject; and the release test drops the steps that T-253 and this cover, and does those that don't depend on the desktop on one VM only. An experiment first, as T-253 | Pending | |
+| T-254 | One automated run through the installed app in `vms/smoke.py`, on both VMs: format, set up, back up, restore, eject; and the release test drops the steps that T-253 and this cover, and does those that don't depend on the desktop on one VM only. An experiment first: stop and ask if it needs workarounds for one of the VMs | Pending | |
 | T-241 | Version 2.0.0, then the smoke test and the release test on `mint-22.3` and `ubuntu-26.04`, on CI's packages for that commit; done when they pass, or each failure has a task | Pending | |
 | T-242 | Release 2.0.0: tag `v2.0.0` on the tested commit and a GitHub release with the same files, and notes the user has reviewed | Pending | |
 | T-255 | After 2.0.0: `history/` goes, the decisions still in force move to one short `decisions.md`, and CLAUDE.md says where finished tasks, decisions and the next free numbers are found | Pending | |
