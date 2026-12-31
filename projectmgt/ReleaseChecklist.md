@@ -183,7 +183,7 @@ Start: `tester` logged in; Babawus running, Advanced on; stick A and stick B in,
 - [ ] Tick `big.bin`, choose "Put them in another folder:", press "Restore", and while it shows "Restoring… 0 of 1 files" and the bar, press "Cancel". → "The restore was stopped. Nothing was restored."
 - [ ] Look in the folder: `$ ls -A ~/"Restored from BACKUP-B"*`. → No `big.bin`, and no other file.
 - [ ] Delete the folder: `$ rm -r ~/"Restored from BACKUP-B"*`, and empty the file cache again: `$ sync; echo 3 | sudo tee /proc/sys/vm/drop_caches`. → It prints `3`.
-- [ ] Start the same restore of `big.bin` to another folder, and close the Restore window while it runs. → "Stop restoring?"
+- [ ] Start the same restore of `big.bin` to another folder, and press "Close", beside "Restore", while it runs. → "Stop restoring?"
 - [ ] Choose "Stop". → The Restore window closes.
 - [ ] Delete the folder: `$ rm -r ~/"Restored from BACKUP-B"*`. → No output.
 - [ ] In the main window, with stick B selected, press "Restore files…" again. → The whole window shows again, as the first time, not an empty frame.

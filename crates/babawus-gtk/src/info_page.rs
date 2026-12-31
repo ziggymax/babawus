@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 use gtk4::prelude::*;
 use gtk4::{
-    Align, Box, Button, Image, Label, ListBox, Orientation, PolicyType, ScrolledWindow,
+    Align, Box, Button, Image, Label, ListBox, ListBoxRow, Orientation, PolicyType, ScrolledWindow,
     SelectionMode, Separator, Spinner,
 };
 
@@ -246,8 +246,9 @@ impl InfoPage {
     }
 }
 
-/// A row of the list: a picture, and texts beside it.
-fn list_row(picture: &Image, text: &Box) -> Box {
+/// A row of the list: a picture, and texts beside it. A click on it does nothing, so it isn't
+/// highlighted under the pointer.
+fn list_row(picture: &Image, text: &Box) -> ListBoxRow {
     let row = Box::builder()
         .orientation(Orientation::Horizontal)
         .spacing(SPACING)
@@ -258,7 +259,7 @@ fn list_row(picture: &Image, text: &Box) -> Box {
         .build();
     row.append(picture);
     row.append(text);
-    row
+    ListBoxRow::builder().child(&row).activatable(false).build()
 }
 
 /// An icon from the desktop's theme.

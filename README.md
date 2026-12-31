@@ -17,7 +17,7 @@
 - [For developers](#for-developers)
 - [Document map](#document-map)
 - [The motivation behind Babawus](#the-motivation-behind-babawus)
-- [Use of AI](#use-of-ai---aissing-acing-it)
+- [Use of AI](#use-of-ai)
 - [Licence](#licence)
 
 Babawus is an application designed to make it easy to maintain backups of important files on detachable USB media (USB sticks). Think of it as the backup solution you might set up for your Gramps. Once it has been set up, all Gramps has to do is (and the order of the first two steps does not matter, should Gramps get confused):
@@ -76,7 +76,7 @@ Babawus formats its sticks as exFAT, which can be read and written on almost any
 
 ## Supported platforms
 
-From Babawus 1.2.0, these Linux distributions are supported, each with the desktop it comes with:
+From Babawus 2.0.0, these Linux distributions are supported, each with the desktop it comes with:
 
 | Distribution | Desktop | Package |
 | --- | --- | --- |
@@ -139,11 +139,9 @@ Right, then, what language to write such an application in? Next to coming up wi
 
 So my estimate for this project went up from a day or two to write a smallish script to "unknown number of days". In hindsight that turned out to be several weeks, even with help from Claude.
 
-## Use of AI - aissing ("acing") it?
+## Use of AI
 
 If you look around in the project you can immediately see that this project has been made with AI assistance. But as a person who has been programming and fiddling about with computers for 50 years, and making a living from it for 40+ years, I don't think it is fair to say this project is an example of "vibe coding". This project was not created on a Tuesday morning by asking Claude to "make me a simple application for doing backup on usb sticks". It took me around 3 full weeks with 5-6 hours spent per day to reach the first useful version from an initial concept description. Without using Claude it would probably have taken 5-6 times longer (i.e. 15–18 weeks), mostly to do research, improving my Rust and getting up to speed on the Rust universe at large.
-
-We need a better term for skilled software engineers using AI to create exactly what they want. AISSE (**AI** **S**upported **S**oftware **E**ngineering)? Pronounced "ace"? Can be used as both a noun and a verb - "yeah, I aisse'd a small web application last weekend". Or "we used aisse to create a better solution for the blah-blah".
 
 In any case, for this project all major and most minor design decisions are mine — reviewed and discussed with valuable input from Claude but still mine. Claude has written all the Rust code, I have looked at the code in selected places, but to be honest my Rust skills have not been improved much by this project.
 

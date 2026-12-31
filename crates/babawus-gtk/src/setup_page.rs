@@ -14,8 +14,8 @@ use babawus_core::start_screen::Mark;
 use babawus_core::text::Text;
 use gtk4::prelude::*;
 use gtk4::{
-    Adjustment, Align, Box, Button, Label, ListBox, Orientation, PolicyType, ScrolledWindow,
-    SelectionMode, Separator, SpinButton, Spinner,
+    Adjustment, Align, Box, Button, Label, ListBox, ListBoxRow, Orientation, PolicyType,
+    ScrolledWindow, SelectionMode, Separator, SpinButton, Spinner,
 };
 
 use crate::icons;
@@ -405,7 +405,12 @@ impl SetupPage {
                 rows.append(&profile);
                 numbers.push(fields);
             }
-            self.entries.append(&rows);
+            // A click on the entry does nothing, so it isn't highlighted under the pointer.
+            let entry = ListBoxRow::builder()
+                .child(&rows)
+                .activatable(false)
+                .build();
+            self.entries.append(&entry);
         }
         *self.numbers.borrow_mut() = numbers;
     }
