@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
 
 const LABEL: &str = "BACKUP-A";
 
@@ -185,8 +186,18 @@ impl BlankLoop {
     }
 
     /// Keeps the loop device attached when its file system is unmounted. udisks2 sets the
-    /// device to detach itself when it mounts it for the user who set it up.
+    /// device to detach itself when it mounts it for the user who set it up. It does so after
+    /// the mount shows, so this waits for it, or it would undo this.
     pub fn keep_attached(&self) {
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(5)
+            && command_output(
+                "/usr/sbin/losetup",
+                &["--noheadings", "--output", "AUTOCLEAR", &self.device],
+            ) != "1"
+        {
+            std::thread::sleep(Duration::from_millis(20));
+        }
         command_output(
             "gdbus",
             &[

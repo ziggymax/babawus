@@ -24,7 +24,7 @@ To build, install Rust, `cargo-deb`, `cargo-about`, `libgtk-4-dev` and `libgtk-4
 | Build the `.deb` package, with the licences of the crates it is built from in `THIRD-PARTY-LICENSES` | `containers/licences.sh && cargo deb -p babawus` |
 | Build the `.deb` in the Ubuntu 24.04 container, and check that it installs in clean images of the distributions it is for | `containers/package.sh` |
 | Download the `.deb` and its `SHA256SUMS` that CI built for main's newest commit, or the commit given, and check the sums; the folder is printed last | `vms/fetch-packages.sh [commit]` |
-| Try the package on every test VM, without Claude: install, a stick, and the tests on real file systems | `vms/smoke.py [--packages <folder>] [guest ...]` |
+| Try the package on every test VM, without Claude: install, a stick, a run through the app, and the tests on real file systems | `vms/smoke.py [--packages <folder>] [guest ...]` |
 | Try a change on one test VM: build its package and run the smoke test there | `containers/package.sh deb && vms/smoke.py mint-22.3` |
 
 ## The host

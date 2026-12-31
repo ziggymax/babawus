@@ -480,7 +480,10 @@ impl Udisks {
                 error: Error::failed("udisks2 did not name the new partition"),
             })?;
         self.format_partition(&partition, label).await?;
-        let root = self.mount(&partition).await?;
+        let root = match self.desktop_mounts(&partition).await {
+            Some(root) => root,
+            None => self.mount(&partition).await?,
+        };
         prepare(&RealFs, &System, &root).map_err(|error| FormatError::Failed {
             step: Step::Prepare,
             error,
@@ -500,17 +503,23 @@ impl Udisks {
         Ok(())
     }
 
-    /// Mounts the file system on `block`, and returns where. The desktop mounts a stick that was
-    /// blank before by itself, and says that it can't if Babawus gets there first (I-211), so it
-    /// gets [`DESKTOP_MOUNTS`] to do so.
-    async fn mount(&self, block: &str) -> Result<PathBuf, FormatError> {
+    /// Gives the desktop [`DESKTOP_MOUNTS`] to mount the new file system on `block`, and returns
+    /// where it did, if it did. It mounts a stick that was blank before by itself, and says that
+    /// it can't if Babawus gets there first (I-211).
+    async fn desktop_mounts(&self, block: &str) -> Option<PathBuf> {
         let deadline = Instant::now() + DESKTOP_MOUNTS;
         while Instant::now() < deadline {
             if let Some(point) = self.mount_point(block).await {
-                return Ok(point);
+                return Some(point);
             }
             glib::timeout_future(MOUNT_CHECK).await;
         }
+        None
+    }
+
+    /// Mounts the file system on `block`, and returns where. If the desktop got there first,
+    /// its mount is used.
+    async fn mount(&self, block: &str) -> Result<PathBuf, FormatError> {
         let mounted = self.call(block, FILESYSTEM, "Mount", &[options(&[])]).await;
         let error = match mounted {
             Ok(reply) => {
@@ -521,7 +530,6 @@ impl Udisks {
             }
             Err(error) => error,
         };
-        // The desktop may have got there just now.
         self.mount_point(block)
             .await
             .ok_or_else(|| failed(Step::Mount)(error))

@@ -113,18 +113,21 @@ Claude uses the driver to drive the window in every guest, and the smoke test us
 1. reverts it to `clean`, and sets its clock, which stood still in the snapshot;
 2. installs the package as a user would (`apt-get install ./babawus….deb`), after reading apt's package lists again, up to four times a minute apart, since a mirror in the middle of a sync refuses them for a while;
 3. starts Babawus with `--debug=sticks`, plugs in an emulated exFAT stick labelled `SMOKE`, checks that Babawus lists it, saves a screenshot, pulls the stick out, and checks that Babawus no longer lists it;
-4. installs the tools that the tests on real file systems use, and a polkit rule that lets `tester` use udisks2 from SSH, outside the desktop session;
-5. runs the tests on real file systems, built in that distribution's container by `containers/build-tests.sh` (Mint's in Ubuntu 24.04's).
+4. does one run through the app, with `vms/app_run.py` (below);
+5. installs the tools that the tests on real file systems use, and a polkit rule that lets `tester` use udisks2 from SSH, outside the desktop session;
+6. runs the tests on real file systems, built in that distribution's container by `containers/build-tests.sh` (Mint's in Ubuntu 24.04's).
 
-The tools and the rule come only after Babawus has been tried, so that they can't hide a dependency missing from the package, and the `clean` snapshot has neither, so that testing by hand runs with no rights a user wouldn't have. It takes the package from `target/containers/packages/`, where `containers/package.sh` leaves it, or from the folder given with `--packages`. Each guest is left running as the test left it, and its log and screenshot go to `target/smoke/`. The two guests take a little over a minute together.
+The tools and the rule come only after Babawus has been tried, so that they can't hide a dependency missing from the package, and the `clean` snapshot has neither, so that testing by hand runs with no rights a user wouldn't have. It takes the package from `target/containers/packages/`, where `containers/package.sh` leaves it, or from the folder given with `--packages`. Each guest is left running as the test left it, and its log and screenshots go to `target/smoke/`. The two guests take about two minutes together.
+
+**The run through the app**, `vms/app_run.py`, uses the installed Babawus as a user would, in about 16 seconds: it formats a blank stick, sets it up, backs up, restores the files after deleting them, backs up a changed file and ejects. It checks what is on the stick and in the home folder, not how it looks. It finds everything by the text it shows, through the accessibility interface (AT-SPI), which has to be on before Babawus starts. It presses buttons there too, but tick boxes need real keys, which the host sends. The script is the same for both guests, with no workaround for either; if one ever needs it, ask before adding it.
 
 **`--debug`** lets a test ask Babawus what it sees, rather than compare screenshots, which differ between desktops. `babawus --debug=sticks` prints a line to standard error each time the start screen reads the list of sticks, such as `Babawus debug sticks: listed "SMOKE"`. More topics can be added to the same option, as a comma-separated list; an unknown topic is reported and ignored. It is for testing, so the Help and the README don't mention it.
 
-**The release test** is by hand, on each distribution's VM: see [ReleaseChecklist.md](projectmgt/ReleaseChecklist.md).
+**The release test** is by hand, on each distribution's VM: see [ReleaseChecklist.md](projectmgt/ReleaseChecklist.md). It leaves out what the window tests and the run through the app cover, and does the sections that hardly depend on the desktop on Ubuntu only.
 
 **The window tests**, in `crates/babawus-gtk/src/tests.rs`, open the real window on the core's fakes, and find everything by the text the user sees. They cover Language, Help and "Choose what to back up…". They run with `cargo test`, and start their own display, GTK's `gtk4-broadwayd` from the package `libgtk-4-bin`, so nothing opens on the desktop. The logic behind each screen is tested in `babawus-core`, so they only check that what the core says reaches the screen, and that what the user does reaches the core. They press no real keys, and don't check how it looks: that is tested by hand.
 
-A large suite that drove the window through AT-SPI was tried and given up, since each desktop needed workarounds of its own. One automated run on the VMs is planned before 2.0.0 (T-254 in [Now.md](projectmgt/Now.md)).
+A large suite that drove the window through AT-SPI was tried and given up, since each desktop needed workarounds of its own. That is why there is only one run through the app.
 
 ## Not part of the set-up
 
