@@ -7,8 +7,9 @@ T-217).
 projectmgt/ReleaseChecklist.md is the law for a release; this script only helps carry it out, and
 holds no steps of its own. It reads the steps from that file, every "- [ ]" line from "Installing"
 to the end, and the table of what differs per distribution, so a change to the release test is
-made there. What the script does itself must match the file: prepare() is the section "How
-checklist.py prepares a VM for the release test", and act() the <!-- vm: … --> tags.
+made there. A section with a line "Only on: `<vm>`" is left out on the other VMs. What the script
+does itself must match the file: prepare() is the section "How checklist.py prepares a VM for the
+release test", and act() the <!-- vm: … --> tags.
 
 A new run first prepares the VM by itself, and stops with the reason if something isn't as it
 should be. Then it shows the steps
@@ -46,6 +47,7 @@ IMAGES = Path.home() / ".local/share/libvirt/images"  # as in driver.py
 TAG = re.compile(r"\s*<!--\s*vm:\s*(.*?)\s*-->")
 COMMAND = re.compile(r"`\$ ([^`]+)`")
 PLACEHOLDER = re.compile(r"\{\{(.+?)\}\}")
+ONLY = "Only on: "  # the line of a section that is done on one VM alone
 FIRST_ACCOUNT = "tester"  # logged in when the VM is ready
 SECOND_ACCOUNT = "standard"
 KEYS = "p pass · f fail · n note · s screenshot · c command · w password · b back · r redo · t table · q quit"
@@ -111,7 +113,7 @@ def known_tag(action):
 
 def read_checklist(vm, version):
     """This VM's values from the table, by key, the steps, as (section, text, tags), and the
-    "Start:" line of each section that has one."""
+    "Start:" line of each section that has one. Sections only for another VM are left out."""
     text = CHECKLIST.read_text()
     rows = [[c.strip() for c in line.strip().strip("|").split("|")]
             for line in text.split("## What differs per distribution")[1].split("\n## ")[0].split("\n")
@@ -123,10 +125,18 @@ def read_checklist(vm, version):
     newer = f"{major}.{minor}.{int(patch) + 1}"
     table = {row[0]: row[column].replace("<version>", version).replace("<newer version>", newer)
              for row in rows}
-    steps, section, starts = [], "", {}
+    vms = {cell.strip("`") for cell in rows[1][1:]}
+    steps, section, starts, left_out = [], "", {}, False
     for line in text[text.index("## Installing"):].split("\n"):
         if line.startswith("## "):
-            section = line[3:]
+            section, left_out = line[3:], False
+        elif line.startswith(ONLY):
+            only = line.removeprefix(ONLY).strip().strip("`")
+            if only not in vms:
+                sys.exit(f"The checklist's section {section} is only on {only}, which its table hasn't")
+            left_out = only != vm
+        elif left_out:
+            continue
         elif line.startswith("Start: "):
             starts[section] = line
             continue

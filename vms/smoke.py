@@ -6,13 +6,15 @@ For each guest, one after another:
 2. install the package as a user would, with apt;
 3. start Babawus with --debug=sticks, plug in an emulated stick, check that Babawus lists it,
    save a screenshot, pull the stick out and check that Babawus no longer lists it;
-4. install the polkit rule and the tools that the tests on real file systems need, and run those
+4. do one run through the app, with vms/app_run.py: format a blank stick, set it up, back up,
+   restore, back up again and eject;
+5. install the polkit rule and the tools that the tests on real file systems need, and run those
    tests, built in that distribution's container.
 
 The tools and the rule come only after Babawus is tried, so that they can't hide a dependency
 missing from a package, and the clean snapshot has neither (issue 170). Each guest is left
 running as the test left it. The packages are taken from target/containers/packages/, where
-containers/package.sh leaves them, or from the folder given. A log and a screenshot of each
+containers/package.sh leaves them, or from the folder given. A log and two screenshots of each
 guest go to target/smoke/.
 
     vms/smoke.py                      every guest
@@ -61,6 +63,8 @@ STICK_LABEL = "SMOKE"
 STICK_SIZE = 64 * 1024 * 1024
 DEBUG_LOG = "/tmp/babawus-smoke.log"
 UNIT = "smoke-babawus"
+APP_STICK_SIZE = 2 * 1024 * 1024 * 1024
+APP_RUN_TIMEOUT = 180  # seconds; it takes about 16
 
 
 class Failed(Exception):
@@ -185,6 +189,40 @@ def stick(guest, _package, _tests):
                         f"take {STICK_LABEL} off its list once it was pulled out")
 
 
+def app_run(guest, _package, _tests):
+    guest.copy([HERE / "app_run.py"], "/tmp/")
+    # Programs only offer their windows to the accessibility interface if this is on when they
+    # start.
+    guest.run("gsettings set org.gnome.desktop.interface toolkit-accessibility true")
+    guest.run(f"systemctl --user stop {UNIT}; systemd-run --user --collect --quiet "
+              f"--unit={UNIT}-app /usr/bin/babawus", check=False)
+    image = OUT / f"{guest.name}-app-stick.img"
+    image.unlink(missing_ok=True)
+    with open(image, "wb") as file:
+        file.truncate(APP_STICK_SIZE)
+    plug(guest, image)
+    command = f"timeout {APP_RUN_TIMEOUT} python3 -u /tmp/app_run.py 2>&1"
+    guest.note(f"$ {command}")
+    failure = None
+    try:
+        with subprocess.Popen(driver.ssh_command(guest.dom) + ["--", command], text=True,
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=1) as run:
+            for line in run.stdout:
+                guest.note(line.rstrip())
+                if line.startswith("@key "):
+                    driver.press(guest.dom, [line.split()[1]])
+                    run.stdin.write("\n")
+                elif line.startswith("ok "):
+                    print(f"    {line.rstrip()}", flush=True)
+                elif line.startswith("FAILED "):
+                    failure = line.removeprefix("FAILED ").rstrip()
+        if run.returncode != 0:
+            raise Failed(failure or f"the run ended with exit code {run.returncode}; see the log")
+    finally:
+        driver.screendump(guest.dom, OUT / f"{guest.name}-app.png")
+        guest.dom.detachDeviceAlias(driver.stick_alias("a"), libvirt.VIR_DOMAIN_AFFECT_LIVE)
+
+
 def plug(guest, image):
     guest.dom.attachDeviceFlags(f"""
         <disk type="file" device="disk">
@@ -223,6 +261,7 @@ STEPS = [
     ("revert to the clean snapshot", revert),
     ("install the package", install),
     ("Babawus lists a stick", stick),
+    ("a run through the app", app_run),
     ("install the test tools and polkit rule", test_tools),
     ("tests on real file systems", real_file_systems),
 ]
