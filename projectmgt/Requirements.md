@@ -715,7 +715,7 @@ Babawus is delivered as a `.deb` package, built with `cargo-deb` in the Ubuntu 2
 - Its summary is "Basic backup with USB storage", and a longer description below it says in plain words what Babawus does, and that preparing a stick and choosing what is backed up are advanced functions, under Advanced in the menu.
 - It installs AppStream metadata, `/usr/share/metainfo/io.github.ziggymax.Babawus.metainfo.xml`, with the same summary and description, the developer, the MIT licence, the project's website, and the README's screenshot, which GNOME Software shows for the installed Babawus. The `.deb` names the website as its `Homepage`. Ubuntu's App Center doesn't read the metadata in a local `.deb`, and shows its licence as unknown. The metadata lists no releases, since each needs a date, which would be built into the packages before the day they are released.
 - It installs the language files in `/usr/share/babawus/languages/`. An update replaces them, and uninstalling removes them.
-- It declares its dependencies: the GTK 4 libraries, `udisks2` and `exfatprogs`.
+- It declares its dependencies: the GTK 4 libraries, `librsvg2-common`, which draws its pictures, `udisks2` and `exfatprogs`.
 - Uninstalling never touches any medium. The small settings file in each user's home folder stays behind, and the uninstall notes in `UserGuide.md` mention it.
 
 ### Supported platform

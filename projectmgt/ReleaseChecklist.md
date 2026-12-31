@@ -68,7 +68,7 @@ Each step says what to do, then **→** what should be seen. Texts in quotes are
 
 Start: `tester` logged in; Babawus isn't installed; no stick in; {{Package}} in `~/Downloads`.
 
-- [ ] Install {{Package}}: {{Install}}. → On Mint, Captain shows "Basic Backup With Usb Storage" (it capitalises every word), and on Ubuntu, App Center shows "babawus" and "Basic backup with USB storage"; below it, three short paragraphs about Babawus. (App Center also shows "License: unknown" and a blank icon, as for every package from outside it.) It installs after asking for your password. The dependencies (`udisks2`, `exfatprogs`, the GTK 4 libraries) are already there or come with it.
+- [ ] Install {{Package}}: {{Install}}. → On Mint, Captain shows "Basic Backup With Usb Storage" (it capitalises every word), and on Ubuntu, App Center shows "babawus" and "Basic backup with USB storage"; below it, three short paragraphs about Babawus. (App Center also shows "License: unknown" and a blank icon, as for every package from outside it.) It installs after asking for your password. The dependencies (`udisks2`, `exfatprogs`, `librsvg2-common`, the GTK 4 libraries) are already there or come with it.
 - [ ] Close Captain or App Center, if it is open. Find Babawus: {{Find}}. → An entry "Backup" with the Babawus elephant icon is there, straight away, without logging out first. Right after installing, the search may need a few seconds to find it.
 - [ ] Click "Backup" to start it. → A window titled "Backup" opens. With no stick plugged in, it says "Plug in your backup stick".
 - [ ] While it is open, start it again the same way: {{Find}}, and click "Backup". → No second window: the open one comes to the front.

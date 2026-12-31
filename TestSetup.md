@@ -102,7 +102,7 @@ Claude uses the driver to drive the window in every guest, and the smoke test us
 
 | Test | Runs where | Run by | When |
 | --- | --- | --- | --- |
-| Unit tests, clippy | The host, each container, CI | Claude, CI | Every change |
+| Unit tests, window tests, clippy | The host, each container, CI | Claude, CI | Every change |
 | Tests on real file systems | CI, the VMs | CI, Claude over SSH | Every pull request, and when needed |
 | The package installs and finds its libraries | Clean container images, CI | `containers/package.sh` | Every pull request |
 | Smoke test | Every VM | `vms/smoke.py`, without Claude | Before each release |
@@ -122,7 +122,9 @@ The tools and the rule come only after Babawus has been tried, so that they can'
 
 **The release test** is by hand, on each distribution's VM: see [ReleaseChecklist.md](projectmgt/ReleaseChecklist.md).
 
-There is no automated test suite for the window yet: the logic behind each screen is tested in `babawus-core`, and testing by hand covers the window itself. A large suite that drove the window through AT-SPI was tried and given up, since each desktop needed workarounds of its own. Smaller window tests, and one automated run on the VMs, are planned before 2.0.0 (T-253 and T-254 in [Now.md](projectmgt/Now.md)).
+**The window tests**, in `crates/babawus-gtk/src/tests.rs`, open the real window on the core's fakes, and find everything by the text the user sees. They cover Language, Help and "Choose what to back up…". They run with `cargo test`, and start their own display, GTK's `gtk4-broadwayd` from the package `libgtk-4-bin`, so nothing opens on the desktop. The logic behind each screen is tested in `babawus-core`, so they only check that what the core says reaches the screen, and that what the user does reaches the core. They press no real keys, and don't check how it looks: that is tested by hand.
+
+A large suite that drove the window through AT-SPI was tried and given up, since each desktop needed workarounds of its own. One automated run on the VMs is planned before 2.0.0 (T-254 in [Now.md](projectmgt/Now.md)).
 
 ## Not part of the set-up
 

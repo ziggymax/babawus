@@ -8,12 +8,12 @@ The steps are split between **You** (things that need `sudo` on the host, a pass
 
 Babawus is a Cargo workspace with a crate per layer (see [the design](design_and_architecture/design_architecture.md)): `crates/babawus-core` holds all logic and no UI or platform code, `crates/babawus-linux` and `crates/babawus-windows` the platform layer, `crates/babawus-gtk` the GTK 4 window, and `crates/babawus` only `main()`, with the packages' metadata. See [Requirements.md](projectmgt/Requirements.md) for what it must do.
 
-To build, install Rust, `cargo-deb`, `cargo-about` and `libgtk-4-dev`, then use the commands below. The rest of this guide explains how to set up the host and rebuild the test VM.
+To build, install Rust, `cargo-deb`, `cargo-about`, `libgtk-4-dev` and `libgtk-4-bin`, then use the commands below. The rest of this guide explains how to set up the host and rebuild the test VM.
 
 | Task | Command |
 | --- | --- |
 | Run the application | `cargo run -p babawus` |
-| Run the unit tests | `cargo test` |
+| Run the unit tests and the window tests | `cargo test` |
 | Also run the tests on real file systems (needs passwordless `sudo`, so only in a test VM and in CI) | `cargo test -- --include-ignored` |
 | List the USB media as Babawus sees them, and follow changes | `cargo run -p babawus-linux --example media -- --follow` |
 | List the drives Babawus may format, or format one (this erases it) | `cargo run -p babawus-linux --example format` |
@@ -45,7 +45,7 @@ The host is a computer that matters, so it has no passwordless `sudo` and no pol
 Ubuntu's desktop install already has most of what is needed. Install what is missing:
 
 ```bash
-sudo apt-get install -y build-essential pkg-config libgtk-4-dev exfatprogs udisks2 podman git gh
+sudo apt-get install -y build-essential pkg-config libgtk-4-dev libgtk-4-bin librsvg2-common exfatprogs udisks2 podman git gh
 ```
 
 ### 2. Sign in to GitHub (You)

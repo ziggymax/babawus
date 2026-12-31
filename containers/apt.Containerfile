@@ -12,10 +12,11 @@ RUN UBUNTU_MIRROR="$UBUNTU_MIRROR" apt-setup.sh
 
 # What building Babawus needs, and what its package depends on (crates/babawus/Cargo.toml),
 # without udisks2, which only the tests on real file systems use, and they don't run here.
+# libgtk-4-bin has the display that the window tests run on (T-253).
 RUN apt-retry update \
     && DEBIAN_FRONTEND=noninteractive apt-retry install -y --no-install-recommends \
         build-essential pkg-config libgtk-4-dev curl ca-certificates \
-        exfatprogs \
+        exfatprogs librsvg2-common libgtk-4-bin \
     && rm -rf /var/lib/apt/lists/*
 
 COPY install-rust.sh /usr/local/bin/
