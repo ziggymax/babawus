@@ -14,7 +14,7 @@ use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gio::glib::{self, Variant, thread_guard::ThreadGuard};
 use gio::prelude::*;
@@ -46,6 +46,11 @@ const NO_TIMEOUT: i32 = i32::MAX;
 
 /// How long to gather a burst of changes. This is short enough to look immediate.
 const GATHER_CHANGES: Duration = Duration::from_millis(100);
+
+/// How long the desktop gets to mount a newly formatted stick, and how often to look. It took
+/// about 0.1 seconds on Mint and Ubuntu (I-211).
+const DESKTOP_MOUNTS: Duration = Duration::from_secs(2);
+const MOUNT_CHECK: Duration = Duration::from_millis(50);
 
 /// The sticks attached to this computer, through udisks2: the Sticks port on Linux.
 ///
@@ -495,9 +500,17 @@ impl Udisks {
         Ok(())
     }
 
-    /// Mounts the file system on `block`, and returns where. If the desktop got there first,
-    /// its mount is used.
+    /// Mounts the file system on `block`, and returns where. The desktop mounts a stick that was
+    /// blank before by itself, and says that it can't if Babawus gets there first (I-211), so it
+    /// gets [`DESKTOP_MOUNTS`] to do so.
     async fn mount(&self, block: &str) -> Result<PathBuf, FormatError> {
+        let deadline = Instant::now() + DESKTOP_MOUNTS;
+        while Instant::now() < deadline {
+            if let Some(point) = self.mount_point(block).await {
+                return Ok(point);
+            }
+            glib::timeout_future(MOUNT_CHECK).await;
+        }
         let mounted = self.call(block, FILESYSTEM, "Mount", &[options(&[])]).await;
         let error = match mounted {
             Ok(reply) => {
@@ -508,6 +521,14 @@ impl Udisks {
             }
             Err(error) => error,
         };
+        // The desktop may have got there just now.
+        self.mount_point(block)
+            .await
+            .ok_or_else(|| failed(Step::Mount)(error))
+    }
+
+    /// Where the file system on `block` is mounted, if it is.
+    async fn mount_point(&self, block: &str) -> Option<PathBuf> {
         let points = self
             .call(
                 block,
@@ -518,11 +539,8 @@ impl Udisks {
             .await
             .ok()
             .and_then(|reply| reply.child_value(0).as_variant())
-            .and_then(|points| points.get::<Vec<Vec<u8>>>());
-        match points.and_then(|points| points.into_iter().next()) {
-            Some(point) => Ok(path_from_bytes(point)),
-            None => Err(failed(Step::Mount)(error)),
-        }
+            .and_then(|points| points.get::<Vec<Vec<u8>>>())?;
+        points.into_iter().next().map(path_from_bytes)
     }
 
     /// Calls `method` on udisks2, allowing it to ask for the administrator password, and with

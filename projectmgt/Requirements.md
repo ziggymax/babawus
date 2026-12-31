@@ -525,10 +525,10 @@ Babawus always formats a medium before using it for the first time; there is no 
 2. The signatures of the old partitions are wiped, so that the new partition, which starts where an old one did, does not show the old file system: the desktop would mount it while it is being formatted. Then a new partition table is written to the whole device: MBR, or GPT if the device is larger than 2 TiB. It holds one partition that spans the whole device, with the type for exFAT: `0x07` on MBR, "Microsoft basic data" on GPT.
 
 3. The exFAT file system is created on that partition, with the defaults of `mkfs.exfat` and the label that was entered. The label has 1 to 11 characters (the exFAT limit), using the letters `A`–`Z` and `a`–`z`, digits and `-`. Babawus suggests the first of `BACKUP-A` to `BACKUP-Z`, then `BACKUP-1`, `BACKUP-2` and so on, that no attached medium has, ignoring case. On Mint and Ubuntu, the user of the active desktop session can format a stick without a password.
-4. The medium is mounted through udisks2.
+4. The desktop gets up to 2 seconds to mount the medium, as it does with a stick that was blank before; Mint shows an error, "Unable to mount", if Babawus mounts it first (I-211). If the desktop doesn't, as after formatting a stick again, Babawus mounts it through udisks2.
 5. Babawus creates `.babawus` and `backup` and writes a new configuration, with no computers yet. The medium then shows as "Not set up for you" until this computer and account are added under Advanced.
 
-Formatting cannot be cancelled once step 1 has started. It is almost instant.
+Formatting cannot be cancelled once step 1 has started. It takes a few seconds.
 
 ### One Babawus at a time
 
