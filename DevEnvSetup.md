@@ -426,7 +426,7 @@ These results come from the Kingston stick, using the `Format` and `CreatePartit
 - **Format times:** exFAT took 0.3 seconds. (Ext4, which Babawus 1.x could also format, took up to a minute.)
 - **D-Bus timeout:** GIO's default call timeout is 25 seconds, which formatting or unmounting a large stick can take longer than, so Babawus sets a long timeout on the call.
 - **Partition types:** `0x07` for exFAT on the MBR was checked on the stick, and the GPT type on loop devices by the integration tests.
-- **No automount after formatting:** Cinnamon didn't mount the stick after a format, so Babawus has to mount it itself.
+- **Automount after formatting:** measured on the test VMs on 2026-12-31. Cinnamon and GNOME mount a stick that was blank before within about 0.1 seconds of the format, but not one that is formatted again, so Babawus waits a moment and then mounts it itself (I-211).
 
 ### Formatting in Babawus
 

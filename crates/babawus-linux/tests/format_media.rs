@@ -151,6 +151,35 @@ fn formats_a_medium_again_after_unmounting_it() {
     assert!(!root.join("holiday.jpg").exists());
 }
 
+/// The desktop mounts a stick that was blank by itself, and shows an error if Babawus does so
+/// first (I-211).
+#[test]
+#[ignore = "needs sudo, loop devices and udisks2"]
+fn the_desktop_may_mount_the_new_medium() {
+    let blank = BlankLoop::new(64 * MIB);
+    let partition = format!("{}p1", blank.device());
+    let desktop = std::thread::spawn(move || {
+        let start = Instant::now();
+        while start.elapsed() < WAIT {
+            // It fails until the file system is there.
+            let mounted = Command::new("udisksctl")
+                .args(["mount", "--no-user-interaction", "-b", &partition])
+                .output()
+                .expect("run udisksctl");
+            if mounted.status.success() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        false
+    });
+
+    let root = format(&blank, Table::Mbr, "TEST-DESK").expect("formatting works");
+
+    assert!(desktop.join().unwrap(), "the desktop's mount works");
+    check_medium(&blank, &root, Table::Mbr, "TEST-DESK");
+}
+
 #[test]
 #[ignore = "needs sudo, loop devices and udisks2"]
 fn an_invalid_label_changes_nothing() {
