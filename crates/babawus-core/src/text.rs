@@ -363,6 +363,8 @@ texts! {
     RestoreStopped,
     RestoreNotRestored,
     RestoreFailedLine,
+    RestoreClose,
+    RestoreCloseTooltip,
     RestoreOpenFolder,
     RestoreOpenFolderTooltip,
     RestoreStopQuestion,

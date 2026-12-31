@@ -101,6 +101,8 @@ pub struct RestoreView {
     pub restore: &'static str,
     pub restore_enabled: bool,
     pub restore_tooltip: &'static str,
+    pub close: &'static str,
+    pub close_tooltip: &'static str,
     pub question: Option<Question>,
 }
 
@@ -700,6 +702,8 @@ impl RestoreModel {
             restore: Text::RestoreButton.get(language),
             restore_enabled: !busy && !backup_running && !empty,
             restore_tooltip: restore_tooltip.get(language),
+            close: Text::RestoreClose.get(language),
+            close_tooltip: Text::RestoreCloseTooltip.get(language),
             question: self
                 .question
                 .map(|(serial, asking)| self.question(serial, asking, language)),

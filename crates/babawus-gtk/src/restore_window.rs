@@ -139,6 +139,7 @@ pub struct RestoreWindow {
     details: Label,
     open_folder: Button,
     restore: Button,
+    close_button: Button,
     shared: Rc<Shared>,
     drawn: RefCell<Option<Drawn>>,
     shown_versions: RefCell<Option<ShownVersions>>,
@@ -246,7 +247,9 @@ impl RestoreWindow {
         let restore = Button::new();
         restore.add_css_class("suggested-action");
         let buttons = Box::new(Orientation::Horizontal, 8);
+        let close_button = Button::new();
         buttons.append(&restore);
+        buttons.append(&close_button);
         buttons.append(&open_folder);
 
         let page = Box::new(Orientation::Vertical, SPACING);
@@ -300,6 +303,7 @@ impl RestoreWindow {
             details,
             open_folder,
             restore,
+            close_button,
             shared: Rc::new(Shared {
                 host,
                 updating: Cell::new(false),
@@ -345,6 +349,13 @@ impl RestoreWindow {
         self.choose.connect_clicked(move |_| {
             if let Some(window) = weak.upgrade() {
                 window.choose_folder();
+            }
+        });
+        // The same as the window's own close button, for those who don't think of that one.
+        let weak = Rc::downgrade(self);
+        self.close_button.connect_clicked(move |_| {
+            if let Some(window) = weak.upgrade() {
+                window.window.close();
             }
         });
         // Closing asks the app, which may ask the user first.
@@ -427,6 +438,8 @@ impl RestoreWindow {
         self.restore.set_label(view.restore);
         self.restore.set_sensitive(view.restore_enabled);
         self.restore.set_tooltip_text(Some(view.restore_tooltip));
+        self.close_button.set_label(view.close);
+        self.close_button.set_tooltip_text(Some(view.close_tooltip));
 
         self.counting.set_visible(view.counting);
         self.totals.set_label(&view.totals);

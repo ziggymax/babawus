@@ -8,7 +8,7 @@ mod driver;
 use display::on_display;
 use driver::{Babawus, all, press, row, sees, sees_no, wait_for};
 use gtk4::prelude::*;
-use gtk4::{Expander, Image, Label, SearchEntry, TextView, Window};
+use gtk4::{Expander, Image, Label, ListBoxRow, SearchEntry, SpinButton, TextView, Window};
 
 #[test]
 fn every_text_follows_the_language_and_the_choice_is_kept() {
@@ -192,6 +192,40 @@ fn choose_what_to_back_up_shows_the_choice_and_follows_the_clicks() {
         press("Done");
         press("Choose what to back up…");
         looks("BabawusTest", "[-] BabawusTest");
+    });
+}
+
+#[test]
+fn the_restore_window_has_a_close_button() {
+    on_display(|| {
+        let babawus = Babawus::new();
+        babawus.plug_in_stick();
+        babawus.start();
+        press("Restore files…");
+        babawus.window("Restore from BACKUP-A");
+        press("Close this window");
+        wait_for("the Restore window to close", || {
+            (babawus.window_count() == 1).then_some(())
+        });
+    });
+}
+
+#[test]
+fn a_computer_in_the_setup_is_not_highlighted_under_the_pointer() {
+    on_display(|| {
+        let babawus = Babawus::new();
+        babawus.plug_in_stick();
+        babawus.start();
+        babawus.choose(&["Advanced"]);
+        press("Continue");
+        press("Change setup…");
+        let spins = wait_for("the backup profile", || {
+            let windows = Window::list_toplevels();
+            windows.iter().flat_map(all::<SpinButton>).next()
+        });
+        let entry = spins.ancestor(ListBoxRow::static_type()).unwrap();
+        // GTK highlights only the rows that can be activated.
+        assert!(!entry.downcast::<ListBoxRow>().unwrap().is_activatable());
     });
 }
 
