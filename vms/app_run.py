@@ -228,9 +228,7 @@ def back_up():
     press("Start backup")
     press("Back up the rest")
     sees("Some files were skipped", 60)
-    sees("#25")
-    sees("#64")
-    sees("#19")
+    sees("Skipped: 3 files")
 
 
 def on_stick():
@@ -275,6 +273,26 @@ def second_backup():
        and list(older.values()) == [FILES["Letters/anna.txt"]])
 
 
+def window_titles():
+    desktop = Atspi.get_desktop(0)
+    apps = [desktop.get_child_at_index(i) for i in range(desktop.get_child_count())]
+    return [app.get_child_at_index(i).get_name() or ""
+            for app in apps if app for i in range(app.get_child_count())]
+
+
+def skipped_files():
+    # The editor takes the focus, so nothing after this can press a key in Babawus.
+    press("Show skipped files")
+    name = "babawus-skipped-BACKUP-A"
+    wait("the text editor with the list", lambda: any(name in each for each in window_titles()))
+    path = Path(os.environ["XDG_RUNTIME_DIR"]) / f"{name}.txt"
+    text = path.read_text()
+    ok("the text editor shows the skipped files, each below its reason", all(
+        f"{number}\n    “{FOLDER / file}”\n" in text for number, file in (
+            ("#25", "meeting: notes.txt"), ("#64", "aux.txt"), ("#19", "secret.txt"))))
+    ok("the list is write-protected", not path.stat().st_mode & 0o222)
+
+
 def eject():
     press("Eject BACKUP-A")
     sees("You can pull out BACKUP-A now.")
@@ -287,7 +305,8 @@ def eject():
 def main():
     try:
         make_files()
-        for step in (format_stick, set_up, first_backup, restore, second_backup, eject):
+        for step in (format_stick, set_up, first_backup, restore, second_backup,
+                     skipped_files, eject):
             step()
     except Failed as failure:
         print(f"FAILED {failure}", flush=True)

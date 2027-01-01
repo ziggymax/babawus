@@ -42,7 +42,7 @@ pub enum SetupEvent {
 
 /// The setup, from opening it until the user goes back.
 pub(super) struct SetupState {
-    label: String,
+    pub(super) label: String,
     root: PathBuf,
     hostname: String,
     stage: Stage,
@@ -50,7 +50,7 @@ pub(super) struct SetupState {
     /// The medium is being read or written on a worker thread.
     working: Option<Job<Done>>,
     /// "Choose what to back up…", while it is open.
-    choosing: Option<Box<ChooseModel>>,
+    pub(super) choosing: Option<Box<ChooseModel>>,
 }
 
 /// How far the setup has got.

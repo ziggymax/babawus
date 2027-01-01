@@ -86,9 +86,6 @@ NamesTitleOne = "1 Datei oder Ordner hat einen Namen, den dieser Stick nicht spe
 NamesTitle = "{names} Dateien und Ordner haben Namen, die dieser Stick nicht speichern kann"
 NamesDetailOne = "Es wird nichts davon gesichert. Um das zu ändern, drück auf „Abbrechen“, ändere den Namen und starte die Sicherung noch einmal."
 NamesDetail = "Sie werden nicht gesichert. Um sie mitzusichern, drück auf „Abbrechen“, benenne sie um und starte die Sicherung noch einmal."
-NamesFile = "„{path}“"
-NamesFolder = "„{path}“ (Ordner, {files})"
-NamesMore = "… und {names} weitere"
 BackUpTheRest = "Den Rest sichern"
 BackUpTheRestTooltip = "Die Sicherung ohne diese Dateien und Ordner fortsetzen"
 NamesCancelTooltip = "Zurückgehen, ohne etwas zu sichern"
@@ -99,12 +96,21 @@ NextWait = "Warte, bis sie fertig ist, und versuch es dann noch einmal."
 NextRunAgain = "Starte die Sicherung noch einmal. Wenn es wieder passiert, schau die Nummer der Meldung in der Hilfe nach."
 NextRunAgainLater = "Starte die Sicherung noch einmal, wenn es dir passt."
 NextLookUp = "Schau die Nummer der Meldung in der Hilfe nach, um zu sehen, was zu tun ist."
+NextShowSkipped = "Drück auf „Übersprungene anzeigen“, um zu sehen, welche und warum."
 NothingToCopy = "Alles war schon auf dem neuesten Stand."
 Copied = "Kopiert: {files} ({size})"
 CopiedSpeed = "Kopiert: {files} ({size}), etwa {speed}"
 OneFile = "1 Datei"
 Files = "{files} Dateien"
+ShowSkipped = "Übersprungene anzeigen"
+ShowSkippedTooltip = "Eine Liste aller übersprungenen Dateien im Texteditor öffnen, jede mit ihrem vollständigen Pfad und dem Grund"
+SkippedNotOpened_68 = "Die Liste der übersprungenen Dateien konnte nicht geöffnet werden."
+SkippedListTitle = "Übersprungene Dateien: {label}, {date}, {time}"
+SkippedListHelp = "Schau die Nummer eines Grundes in der Hilfe nach, um zu sehen, was zu tun ist."
 SkippedGroup = "{reason}: {files}"
+SkippedFile = "„{path}“"
+SkippedFolder = "„{path}“ (Ordner)"
+SkippedFolderFiles = "„{path}“ (Ordner, {files})"
 
 ReasonFilesSkipped = "Einige Dateien konnten nicht gesichert werden."
 ReasonCancelled = "Du hast die Sicherung angehalten."
@@ -402,7 +408,7 @@ Es kopiert nur, was sich seit der letzten Sicherung geändert hat. Hat sich eine
 - Steck deinen Sicherungs-Stick ein.
 - Wähle ihn in der Liste, wenn er nicht schon gewählt ist.
 - Drück "{StartBackup}" und warte auf das Ergebnis.
-- Zeigt Babawus Namen, die der Stick nicht speichern kann, drück "{BackUpTheRest}", um ohne diese Dateien fortzufahren, oder "{Cancel}", um zurückzugehen und sie umzubenennen. Vorher wird nichts kopiert.
+- Meldet Babawus Namen, die der Stick nicht speichern kann, zeigt "{ShowSkipped}" eine Liste davon. Drück "{BackUpTheRest}", um ohne diese Dateien fortzufahren, oder "{Cancel}", um zurückzugehen und sie umzubenennen. Vorher wird nichts kopiert.
 - Wenn es "{VerdictAllGood}" heißt, drück auf "Auswerfen" und zieh den Stick ab.
 
 Bewahre den Stick zwischen den Sicherungen getrennt vom Computer auf, damit das, was dem Computer passiert, nicht auch dem Stick passiert. Zwei Sticks, abwechselnd benutzt, sind sicherer als einer.
@@ -615,5 +621,8 @@ Für diese Dateien war kein Platz, der Rest wurde gesichert. Siehe #14.
 
 #67
 Eine ausgewählte Datei oder ein ausgewählter Ordner wurde durch eine Verknüpfung ersetzt, zum Beispiel weil der Ordner auf eine andere Festplatte verschoben wurde. Babawus folgt Verknüpfungen nicht. Wähle stattdessen unter "{MenuAdvanced}" mit "{ChangeSetup}" das Ziel aus, wenn es in deinem persönlichen Ordner liegt.
+
+#68
+Babawus schreibt die Liste in eine Datei auf dem Computer und öffnet sie im Programm für Textdateien. Prüfe, ob auf dem Computer noch Platz frei ist und ob ein solches Programm installiert ist.
 
 """

@@ -15,7 +15,7 @@ In the order to do them. What the project audit of December 2026 led to is decid
 
 | ID | Task, and when it is done | State | Links |
 | --- | --- | --- | --- |
-| T-241 | Version 2.0.0, then the smoke test and the release test on `mint-22.3` and `ubuntu-26.04`, on CI's packages for that commit; done when they pass, or each failure has a task | Waits for the commit to release, now that T-259 has changed it | |
+| T-241 | Version 2.0.0, then the smoke test and the release test on `mint-22.3` and `ubuntu-26.04`, on CI's packages for that commit; done when they pass, or each failure has a task | Waits for the commit to release, now that T-260 has changed it. The first run on `mint-22.3`, on 32d0821, passed 40 of 42 steps and led to T-260 | |
 | T-242 | Release 2.0.0: tag `v2.0.0` on the tested commit and a GitHub release with the same files, and notes the user has reviewed | Pending | |
 | T-255 | After 2.0.0: `history/` goes, the decisions still in force move to one short `decisions.md`, and CLAUDE.md says where finished tasks, decisions and the next free numbers are found | Pending | |
 
@@ -26,7 +26,7 @@ Problems seen rarely, and not yet explained. Each is closed if it can't be made 
 | ID | Task | State | Links |
 | --- | --- | --- | --- |
 | T-043 | Find out why the buttons under "You on this computer" were once drawn squeezed under the line below them, after the setup was read again in another state. A lead from T-227: on Mint's GTK 4.14, a list that is emptied and filled again in place can keep its old height, and what follows is drawn on top of it. `here_actions` in `setup_page.rs` is filled that way. Filling a new box and swapping it in cured it on the backup screen | Pending | [#55](https://github.com/ziggymax/babawus/pull/55) |
-| T-186 | Find out why two of `format_media`'s tests failed once on Fedora 45 (udisks2 found `/dev/loop0p1` busy, then couldn't set up a loop device); they passed when run again. Seen again on 2026-12-15, on Ubuntu 26.04: `formats_a_medium_again_after_unmounting_it` found `/dev/loop22p1` busy when the old partitions were wiped, and passed when run again. And on 2026-12-31, in 1 of 13 rounds on Ubuntu 26.04: `a_medium_in_use_is_busy_and_stays_mounted` found `/dev/loop23p1` busy when udisks2 wiped the partition it had just made | Pending | |
+| T-186 | Find out why two of `format_media`'s tests failed once on Fedora 45 (udisks2 found `/dev/loop0p1` busy, then couldn't set up a loop device); they passed when run again. Seen again on 2026-12-15, on Ubuntu 26.04: `formats_a_medium_again_after_unmounting_it` found `/dev/loop22p1` busy when the old partitions were wiped, and passed when run again. And on 2026-12-31, in 1 of 13 rounds on Ubuntu 26.04: `a_medium_in_use_is_busy_and_stays_mounted` found `/dev/loop23p1` busy when udisks2 wiped the partition it had just made. The same test and error again on 2027-01-01, in the smoke test on Ubuntu 26.04, which passed when run again | Pending | |
 
 ## Open issues
 

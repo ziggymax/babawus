@@ -109,9 +109,6 @@ texts! {
     NamesTitle,
     NamesDetailOne,
     NamesDetail,
-    NamesFile,
-    NamesFolder,
-    NamesMore,
     BackUpTheRest,
     BackUpTheRestTooltip,
     NamesCancelTooltip,
@@ -122,12 +119,21 @@ texts! {
     NextRunAgain,
     NextRunAgainLater,
     NextLookUp,
+    NextShowSkipped,
     NothingToCopy,
     Copied,
     CopiedSpeed,
     OneFile,
     Files,
+    ShowSkipped,
+    ShowSkippedTooltip,
+    SkippedNotOpened,
+    SkippedListTitle,
+    SkippedListHelp,
     SkippedGroup,
+    SkippedFile,
+    SkippedFolder,
+    SkippedFolderFiles,
 
     ReasonFilesSkipped,
     ReasonCancelled,
@@ -475,6 +481,7 @@ impl Text {
             Self::SkipNameReserved => 64,
             Self::SkipDoesNotFit => 66,
             Self::SkipSelectionLink => 67,
+            Self::SkippedNotOpened => 68,
             _ => return None,
         })
     }
@@ -636,7 +643,7 @@ mod tests {
 
         assert_eq!(
             numbers,
-            (1..=67)
+            (1..=68)
                 .filter(|number| !retired.contains(number))
                 .collect::<Vec<_>>()
         );

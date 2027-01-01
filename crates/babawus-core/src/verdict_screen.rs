@@ -9,9 +9,8 @@ use crate::copy::Skip;
 use crate::language::Language;
 use crate::log::{LastBackup, Stats};
 use crate::media::user_of;
-use crate::names_screen::printable;
 use crate::run::{Ended, Outcome};
-use crate::scan::Skipped;
+use crate::skipped_list::skipped_count;
 use crate::text::{Text, size, speed};
 use crate::time::ClockTime;
 use crate::verdict::{Reason, Verdict};
@@ -45,9 +44,9 @@ pub struct VerdictShown {
     pub title: String,
     /// The reason in plain words, for any verdict but "All good".
     pub reason: Option<String>,
-    /// The skipped files, grouped by reason, for example "Couldn't be read: 3 files". Below files
-    /// that didn't fit, and chosen links, come the first few names, each on a line of its own.
-    pub skipped: Vec<String>,
+    /// How many files were skipped, if any were: "Skipped: 3 files". "Show skipped files" is
+    /// then offered, which lists them with the reasons.
+    pub skipped: Option<String>,
     /// What to do next, if anything.
     pub next_step: Option<String>,
     /// What was copied, for a run that got that far.
@@ -91,7 +90,7 @@ pub fn verdict_screen(
                 mark: VerdictMark::Attention,
                 title,
                 reason: None,
-                skipped: Vec::new(),
+                skipped: None,
                 next_step: Some(Text::NextWait.get(language).to_owned()),
                 copied: None,
                 last_backup: last_backup_text(
@@ -131,7 +130,8 @@ fn finished(outcome: &Outcome, context: &Context, language: Language) -> Verdict
             Some(Text::NextRunAgainLater)
         }
         Verdict::NotFinished => Some(Text::NextRunAgain),
-        Verdict::Skipped | Verdict::Failed => Some(Text::NextLookUp),
+        Verdict::Skipped => Some(Text::NextShowSkipped),
+        Verdict::Failed => Some(Text::NextLookUp),
     };
     let speed = speed(outcome.stats.copied_bytes, outcome.copying, language);
     let copied = copied_text(&outcome.stats, speed, verdict, language);
@@ -152,7 +152,7 @@ fn finished(outcome: &Outcome, context: &Context, language: Language) -> Verdict
             .then(|| reason_text(outcome.reason))
             .flatten()
             .map(|text| text.get(language).to_owned()),
-        skipped: skipped_groups(outcome, language),
+        skipped: skipped_count(&outcome.skipped, language),
         next_step: next_step.map(|text| text.get(language).to_owned()),
         copied,
         last_backup: last_backup_text(previous, context.now, context.clock, language),
@@ -242,67 +242,6 @@ pub(crate) fn files_text(files: u64, language: Language) -> String {
     } else {
         Text::Files.fill(language, &[("files", &number(files, language))])
     }
-}
-
-/// How many names are shown below a reason. The rest are only counted.
-const MOST_NAMES: usize = 5;
-
-/// The skipped files, grouped by reason, in the order the reasons first came up. The user has to
-/// know which files didn't fit, and which chosen ones are links, so those are named.
-fn skipped_groups(outcome: &Outcome, language: Language) -> Vec<String> {
-    let mut groups: Vec<(Text, u64, Vec<&Skipped>)> = Vec::new();
-    for skipped in &outcome.skipped {
-        let text = skip_text(skipped.reason);
-        // A folder that was skipped as a whole counts its files, and at least one.
-        let files = skipped.files.max(1);
-        match groups.iter_mut().find(|(each, ..)| *each == text) {
-            Some((_, count, members)) => {
-                *count += files;
-                members.push(skipped);
-            }
-            None => groups.push((text, files, vec![skipped])),
-        }
-    }
-    groups
-        .into_iter()
-        .map(|(text, files, members)| {
-            let files = files_text(files, language);
-            let line = Text::SkippedGroup.fill(
-                language,
-                &[("reason", text.without_number(language)), ("files", &files)],
-            );
-            // The number ends the line rather than the reason (issue 153).
-            let line = match text.number() {
-                Some(number) => format!("{line} #{number}"),
-                None => line,
-            };
-            match text {
-                Text::SkipDoesNotFit | Text::SkipSelectionLink => {
-                    format!("{line}{}", names(&members, language))
-                }
-                _ => line,
-            }
-        })
-        .collect()
-}
-
-/// The first few of `skipped` by name, each on an indented line of its own, and how many more
-/// there are.
-fn names(skipped: &[&Skipped], language: Language) -> String {
-    let mut lines: Vec<String> = skipped
-        .iter()
-        .take(MOST_NAMES)
-        .map(|skipped| {
-            let path = printable(&skipped.relative);
-            Text::NamesFile.fill(language, &[("path", &path)])
-        })
-        .collect();
-    let left = skipped.len().saturating_sub(MOST_NAMES);
-    if left > 0 {
-        let count = number(left as u64, language);
-        lines.push(Text::NamesMore.fill(language, &[("names", &count)]));
-    }
-    lines.iter().map(|line| format!("\n    {line}")).collect()
 }
 
 /// "Last backup: today at 14:03:27", "Last backup: yesterday at 09:12:40" or "Last backup: 47

@@ -156,7 +156,7 @@ impl State {
             return Err(medium_gone());
         }
         self.steps += 1;
-        if self.pull_at == Some(self.steps) {
+        if self.pull_at.is_some_and(|step| self.steps >= step) {
             self.pulled = true;
             return Err(medium_gone());
         }
@@ -362,8 +362,9 @@ impl FakeFs {
         self.state().steps
     }
 
-    /// Pulls the medium out when the count of steps reaches `step`, so that step fails and has
-    /// no effect. From then on, everything fails until the medium is put back.
+    /// Pulls the medium out at step `step`, or at the next one if it is past that already, which
+    /// it can be while another thread works on it. That step fails and has no effect. From then
+    /// on, everything fails until the medium is put back.
     pub fn pull_at_step(&self, step: u64) {
         self.state().pull_at = Some(step);
     }

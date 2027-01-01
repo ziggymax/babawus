@@ -21,7 +21,7 @@ use super::{App, Asking, Showing};
 pub(super) struct BackupState {
     /// The name of the medium's row.
     pub(super) name: String,
-    label: String,
+    pub(super) label: String,
     /// The medium's drive, to eject it.
     drive: Drive,
     /// The account's last backup to the medium before this run.
@@ -40,6 +40,19 @@ pub(super) struct BackupState {
     close_when_done: bool,
     /// The user stopped at the names that can't be stored, which needs no verdict.
     back_when_done: bool,
+}
+
+impl BackupState {
+    /// The files that the run skipped, and when it ended, or the names that it waits with at the
+    /// time `now`.
+    pub(super) fn skipped(&self, now: SystemTime) -> (SystemTime, &[Skipped]) {
+        match &self.ended {
+            Some(Some(Ended::Finished(outcome))) => {
+                (self.ended_at.unwrap_or(now), &outcome.skipped)
+            }
+            _ => (now, self.names.as_deref().unwrap_or_default()),
+        }
+    }
 }
 
 /// The backup screen, as the GUI draws it.
@@ -256,7 +269,7 @@ impl App {
             None => match &backup.names {
                 Some(names) => BackupView::Names {
                     label,
-                    shown: names_screen(names, &self.ports.locations.home_folder(), language),
+                    shown: names_screen(names, language),
                 },
                 None => BackupView::Progress {
                     label,

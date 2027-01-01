@@ -479,8 +479,7 @@ fn copied(test: &Test) -> bool {
 #[test]
 fn names_that_cannot_be_stored_are_shown_before_the_rest_is_backed_up() {
     let (mut test, shown) = at_the_names();
-    assert_eq!(shown.names.len(), 1);
-    assert_eq!(shown.names[0].path, "“/home/usera/Documents/a: b.txt”");
+    assert_eq!(shown.title, Text::NamesTitleOne.get(en()));
     assert!(!copied(&test));
 
     let view = test.intent(Intent::BackUpTheRest);
@@ -490,6 +489,93 @@ fn names_that_cannot_be_stored_are_shown_before_the_rest_is_backed_up() {
     ));
     test.wait_for(|view| matches!(view.screen, Screen::Backup(BackupView::Verdict { .. })));
     assert!(copied(&test));
+}
+
+const SKIPPED_LIST: &str = "/run/user/1000/babawus-skipped-BACKUP-A.txt";
+
+/// Presses "Show skipped files", and gives the list that it opens.
+fn skipped_files(test: &mut Test) -> String {
+    test.app.take_effects();
+    test.app.intent(Intent::ShowSkipped);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let effects = loop {
+        test.app.poll();
+        let effects = test.app.take_effects();
+        if !effects.is_empty() {
+            break effects;
+        }
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(2));
+    };
+    assert_eq!(
+        effects,
+        vec![Effect::OpenSkipped(PathBuf::from(SKIPPED_LIST))]
+    );
+    assert!(test.files.is_read_only(SKIPPED_LIST));
+    let list = crate::fs::read(&*test.files, Path::new(SKIPPED_LIST)).unwrap();
+    String::from_utf8(list).unwrap()
+}
+
+#[test]
+fn skipped_files_are_listed_while_choosing_before_a_backup_and_after_it() {
+    let bad_name = "stick can't store: 1 file #25\n    “/home/usera/Documents/a: b.txt”\n";
+    let unreadable = "Couldn't be read: 1 file #19\n    “/home/usera/Documents/secret.txt”\n";
+    let mut test = with_a_bad_name();
+    test.files.add_dir_on_device("/run/user/1000", 1);
+    let secret = "/home/usera/Documents/secret.txt";
+    test.files
+        .add_file(secret, b"Secret", SystemTime::UNIX_EPOCH);
+    test.files.fail_path(secret, error::Kind::NoPermission);
+
+    open_choose(&mut test);
+    let list = skipped_files(&mut test);
+    assert!(
+        list.contains(bad_name) && !list.contains(unreadable),
+        "{list}"
+    );
+    test.app.intent(Intent::CloseChoose(false));
+    test.app.intent(Intent::Back);
+
+    test.app.intent(Intent::SwitchAdvanced);
+    test.wait_for(|view| matches!(view.screen, Screen::Start(_)));
+    test.app.intent(Intent::StartBackup);
+    test.wait_for(|view| matches!(view.screen, Screen::Backup(BackupView::Names { .. })));
+    let list = skipped_files(&mut test);
+    assert!(
+        list.contains(bad_name) && !list.contains(unreadable),
+        "{list}"
+    );
+
+    test.app.intent(Intent::BackUpTheRest);
+    test.wait_for(|view| matches!(view.screen, Screen::Backup(BackupView::Verdict { .. })));
+    let list = skipped_files(&mut test);
+    assert!(
+        list.contains(bad_name) && list.contains(unreadable),
+        "{list}"
+    );
+    assert!(list.contains("\nSkipped: 2 files\n"), "{list}");
+}
+
+#[test]
+fn a_list_of_skipped_files_that_cannot_be_opened_is_said() {
+    let (mut test, _) = at_the_names();
+    test.files.add_dir_on_device("/run/user/1000", 1);
+    test.files.fail_path(SKIPPED_LIST, error::Kind::NoSpace);
+    let message = Text::SkippedNotOpened.get(en());
+
+    test.app.intent(Intent::ShowSkipped);
+    let view = test.wait_for(|view| view.question.is_some());
+    assert_eq!(view.question.unwrap().message, message);
+    assert_eq!(test.intent(Intent::Answer(Some(0))).question, None);
+
+    // No text editor.
+    let view = test.intent(Intent::SkippedNotOpened);
+    assert_eq!(view.question.unwrap().message, message);
+    let view = test.intent(Intent::Answer(None));
+    assert!(matches!(
+        view.screen,
+        Screen::Backup(BackupView::Names { .. })
+    ));
 }
 
 #[test]
@@ -1202,7 +1288,6 @@ fn chosen_names_the_stick_cannot_store_follow_the_choice() {
     let view = open_choose(&mut test);
     let names = choose_view(&view).names.clone().expect("a name");
     assert_eq!(names.title, Text::NamesTitleOne.get(en()));
-    assert_eq!(names.names[0].path, "“/home/usera/Documents/a: b.txt”");
     let odd = Entry {
         name: "a: b.txt".to_owned(),
         relative: "Documents/a: b.txt".into(),
@@ -1235,8 +1320,7 @@ fn a_whole_home_folder_has_only_the_names_in_it_listed() {
     let view = test.wait_for(|view| !choose_view(view).counting);
 
     let names = choose_view(&view).names.clone().expect("a name");
-    assert_eq!(names.names.len(), 1);
-    assert_eq!(names.names[0].path, "“/home/usera/Documents/a: b.txt”");
+    assert_eq!(names.title, Text::NamesTitleOne.get(en()));
 }
 
 #[test]

@@ -89,9 +89,6 @@ NamesTitleOne = "1 file or folder has a name this stick can't store"
 NamesTitle = "{names} files and folders have names this stick can't store"
 NamesDetailOne = "It won't be backed up. To include it, press “Cancel”, rename it, and start the backup again."
 NamesDetail = "They won't be backed up. To include them, press “Cancel”, rename them, and start the backup again."
-NamesFile = "“{path}”"
-NamesFolder = "“{path}” (folder, {files})"
-NamesMore = "…and {names} more"
 BackUpTheRest = "Back up the rest"
 BackUpTheRestTooltip = "Go on with the backup, without these files and folders"
 NamesCancelTooltip = "Go back without backing anything up"
@@ -102,12 +99,21 @@ NextWait = "Wait until it has finished, then try again."
 NextRunAgain = "Run the backup again. If it happens again, look up its number in Help."
 NextRunAgainLater = "Run the backup again when it suits you."
 NextLookUp = "Look up its number in Help to see what to do."
+NextShowSkipped = "Press “Show skipped files” to see which, and why."
 NothingToCopy = "Everything was already up to date."
 Copied = "Copied: {files} ({size})"
 CopiedSpeed = "Copied: {files} ({size}), about {speed}"
 OneFile = "1 file"
 Files = "{files} files"
+ShowSkipped = "Show skipped files"
+ShowSkippedTooltip = "Open a list of them all in your text editor, each with its full path and the reason"
+SkippedNotOpened_68 = "The list of skipped files couldn't be opened."
+SkippedListTitle = "Skipped files: {label}, {date}, {time}"
+SkippedListHelp = "Look up a reason's number in Help to see what to do about it."
 SkippedGroup = "{reason}: {files}"
+SkippedFile = "“{path}”"
+SkippedFolder = "“{path}” (folder)"
+SkippedFolderFiles = "“{path}” (folder, {files})"
 
 ReasonFilesSkipped = "Some files could not be backed up."
 ReasonCancelled = "You stopped the backup."
@@ -405,7 +411,7 @@ It only copies what has changed since the last backup. When a file has changed, 
 - Plug in your backup stick.
 - Choose it in the list, if it isn't chosen already.
 - Press "{StartBackup}", and wait for the verdict.
-- If Babawus shows names the stick can't store, press "{BackUpTheRest}" to go on without those files, or "{Cancel}" to go back and rename them. Nothing is copied until you choose.
+- If Babawus says that there are names the stick can't store, "{ShowSkipped}" lists them. Press "{BackUpTheRest}" to go on without those files, or "{Cancel}" to go back and rename them. Nothing is copied until you choose.
 - When it says "{VerdictAllGood}", press "Eject", and pull out the stick.
 
 Keep the stick away from the computer between backups, so that whatever happens to the computer doesn't happen to the stick too. Two sticks, used in turn, are safer than one.
@@ -618,5 +624,8 @@ There was no room for these files, while the rest was backed up. See #14.
 
 #67
 A file or folder you chose has been replaced by a link, for example because it was moved to another disk. Babawus doesn't follow links. Choose what it points to instead, under "{MenuAdvanced}" with "{ChangeSetup}", if that is in your home folder.
+
+#68
+Babawus writes the list to a file on the computer, and opens it in the program for text files. Check that there is free space on the computer, and that such a program is installed.
 
 """

@@ -56,6 +56,8 @@ pub struct ChooseView {
     pub too_big: Option<String>,
     /// The chosen files and folders whose names the medium can't store, if there are any.
     pub names: Option<NamesShown>,
+    pub show_skipped: &'static str,
+    pub show_skipped_tooltip: &'static str,
     pub done: &'static str,
     pub done_tooltip: &'static str,
     pub cancel: &'static str,
@@ -116,6 +118,11 @@ impl ChooseModel {
     /// The choice as it stands.
     pub(super) fn choice(&self) -> &Choice {
         &self.choice
+    }
+
+    /// The names found last that can't be stored.
+    pub(super) fn names(&self) -> &[Skipped] {
+        &self.names
     }
 
     /// Whether the choice differs from what it was when the screen opened.
@@ -261,7 +268,9 @@ impl ChooseModel {
             counting: self.totals.is_none() || self.checking.is_some(),
             totals,
             too_big,
-            names: chosen_names(&self.names, &self.home, language),
+            show_skipped: Text::ShowSkipped.get(language),
+            show_skipped_tooltip: Text::ShowSkippedTooltip.get(language),
+            names: chosen_names(&self.names, language),
             done: Text::ChooseDone.get(language),
             done_tooltip: Text::ChooseDoneTooltip.get(language),
             cancel: Text::Cancel.get(language),

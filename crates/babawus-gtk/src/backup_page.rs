@@ -15,7 +15,6 @@ use gtk4::{
 };
 
 use crate::icons;
-use crate::names_list::NamesList;
 
 const MARGIN: i32 = 32;
 const SPACING: i32 = 12;
@@ -38,8 +37,10 @@ pub struct BackupPage {
     names: Box,
     names_title: Label,
     names_detail: Label,
-    names_list: NamesList,
     pub back_up_the_rest: Button,
+
+    /// Then, and once it has ended with skipped files.
+    pub show_skipped: Button,
 
     // Once it has ended.
     verdict: Box,
@@ -92,11 +93,9 @@ impl BackupPage {
 
         let names_title = label(Some("babawus-status"));
         let names_detail = label(Some("babawus-next-step"));
-        let names_list = NamesList::new();
         let names = column();
         names.append(&names_title);
         names.append(&names_detail);
-        names.append(&names_list.root);
 
         let mark = icons::image(
             &icons::verdict_mark(babawus_core::verdict_screen::VerdictMark::Good),
@@ -108,7 +107,6 @@ impl BackupPage {
         verdict_row.append(&verdict_title);
         let reason = label(None);
         let skipped = label(None);
-        skipped.set_margin_start(SPACING);
         let next_step = label(Some("babawus-next-step"));
         let copied = label(None);
         let last_backup = label(None);
@@ -124,13 +122,15 @@ impl BackupPage {
         let cancel = Button::new();
         let back_up_the_rest = Button::new();
         back_up_the_rest.add_css_class("suggested-action");
+        let show_skipped = Button::new();
         let eject = Button::new();
         eject.add_css_class("suggested-action");
         let back = Button::new();
         let buttons = Box::new(Orientation::Horizontal, 8);
         buttons.append(&back_up_the_rest);
-        buttons.append(&cancel);
         buttons.append(&eject);
+        buttons.append(&show_skipped);
+        buttons.append(&cancel);
         buttons.append(&back);
 
         let page = Box::builder()
@@ -180,8 +180,8 @@ impl BackupPage {
             names,
             names_title,
             names_detail,
-            names_list,
             back_up_the_rest,
+            show_skipped,
             verdict,
             mark,
             verdict_title,
@@ -215,6 +215,7 @@ impl BackupPage {
             }
             None => self.bar.set_visible(false),
         }
+        self.show_skipped.set_visible(false);
         self.back_up_the_rest.set_visible(false);
         self.cancel.set_visible(true);
         self.cancel.set_sensitive(shown.can_cancel);
@@ -237,9 +238,9 @@ impl BackupPage {
         self.names.set_visible(true);
         self.verdict.set_visible(false);
         self.names_title.set_label(&shown.title);
-        self.names_detail.set_label(&shown.detail);
-        self.names_list.show(shown);
+        self.names_detail.set_label(shown.detail);
         self.back_up_the_rest.set_visible(true);
+        self.show_skipped.set_visible(true);
         self.cancel.set_visible(true);
         self.cancel.set_sensitive(true);
         self.notice.set_visible(false);
@@ -270,13 +271,8 @@ impl BackupPage {
             .set_paintable(Some(&icons::verdict_mark(shown.mark)));
         self.verdict_title.set_label(&shown.title);
         set_optional(&self.reason, shown.reason.as_deref());
-        let skipped: Vec<String> = shown
-            .skipped
-            .iter()
-            .map(|group| format!("• {group}"))
-            .collect();
-        let skipped = (!skipped.is_empty()).then(|| skipped.join("\n"));
-        set_optional(&self.skipped, skipped.as_deref());
+        set_optional(&self.skipped, shown.skipped.as_deref());
+        self.show_skipped.set_visible(shown.skipped.is_some());
         set_optional(&self.next_step, shown.next_step.as_deref());
         set_optional(&self.copied, shown.copied.as_deref());
         self.last_backup.set_label(&shown.last_backup);
@@ -298,6 +294,9 @@ impl BackupPage {
             .set_label(Text::BackUpTheRest.get(language));
         self.back_up_the_rest
             .set_tooltip_text(Some(Text::BackUpTheRestTooltip.get(language)));
+        self.show_skipped.set_label(Text::ShowSkipped.get(language));
+        self.show_skipped
+            .set_tooltip_text(Some(Text::ShowSkippedTooltip.get(language)));
         self.eject
             .set_label(&Text::EjectNow.fill(language, &[("label", label)]));
         self.eject

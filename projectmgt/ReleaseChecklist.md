@@ -39,7 +39,6 @@ The script puts this VM's value in place of each `{{key}}` in the steps.
 | Find | open the menu in the lower left, and type "Backup" | press the Super key (the one with the Windows logo), and type "Backup" |
 | Switch | open the menu in the lower left, press its "Log out" button, then "Switch User" | open the system menu in the top right, press the power button, then "Switch User…" |
 | Mounted | /media/tester | /run/media/tester |
-| Editor | xed | gnome-text-editor |
 | Uninstall | `$ sudo apt remove babawus` | `$ sudo apt remove babawus` |
 
 ## How checklist.py prepares a VM for the release test
@@ -103,9 +102,10 @@ Start: `tester` logged in; Babawus running; stick A (BACKUP-A) and stick B (BACK
 Start: `tester` logged in; Babawus running, Advanced off; stick A (BACKUP-A, not set up) and stick B (BACKUP-B, set up for `standard`) in.
 
 - [ ] Turn Advanced on, select stick A, press "Change setup…", "Add this computer and your account" and "Choose what to back up…", tick `BabawusTest`, and open it and `Letters` in it. → The tree is easy to read: `notes.tmp` is crossed out, and below the totals are an amber "!" and "2 files and folders have names this stick can't store".
-- [ ] Press "Done", "Save" and "Back", and then "Start backup". → The two names, each with its reason and number, and "Back up the rest" and "Cancel".
+- [ ] Press "Done", "Save" and "Back", and then "Start backup". → "2 files and folders have names this stick can't store", what to do about them, and "Back up the rest", "Show skipped files" and "Cancel".
 - [ ] Press "Back up the rest". → "Backing up…", with the bar and the counters moving evenly, and then "Finishing…".
-- [ ] Wait for the verdict. → "Some files were skipped", with an amber "!", and the skipped files below, easy to read.
+- [ ] Wait for the verdict. → "Some files were skipped", with an amber "!", and "Skipped: 3 files".
+- [ ] Press "Show skipped files", and close the text editor again. → It opened a list that is easy to read: three reasons, each with its number and below it the file: `aux.txt`, `meeting: notes.txt` and `secret.txt`.
 - [ ] Press "Back", "Show history" and "Open the log". → The text editor opens `babawus-log-BACKUP-A.txt`, with this run, and it can't be saved over.
 - [ ] Close the text editor, press "Back", and turn Advanced off. → The start screen, with stick A "Ready".
 
@@ -146,7 +146,7 @@ Only on: `ubuntu-26.04`
 Start: `tester` logged in; Babawus running, on the start screen; stick A, with a backup, and stick B in.
 
 - [ ] `big.bin` has been changed for you, so that a backup has 2 GB to copy. Select stick A, press "Start backup", and "Back up the rest". As soon as it says "Backing up…", pass this step: the next one pulls stick A out when you press Enter. → "Backing up…", with the bar moving. <!-- vm: touch big.bin -->
-- [ ] Stick A has been pulled out for you, in the middle of the backup. → "Backup not finished", "The stick was removed. #10". Files skipped before the pull may be listed, such as `meeting: notes.txt`, but nothing that the pull caused: no "Couldn't be written". <!-- vm: unplug A -->
+- [ ] Stick A has been pulled out for you, in the middle of the backup. → "Backup not finished", "The stick was removed. #10". "Show skipped files" lists files that were skipped before the pull, such as `meeting: notes.txt`, but nothing that the pull caused: no "Couldn't be written". <!-- vm: unplug A -->
 - [ ] Stick A has been plugged back in for you. Press "Back", select stick A, press "Start backup", and "Back up the rest". → It finishes, catching up on `big.bin`, and "Copied:" ends with "about" and a speed in MB/s. <!-- vm: plug A -->
 - [ ] Press "Back". → The start screen, with stick A "Ready".
 
@@ -188,4 +188,4 @@ Start: `tester` logged in; Babawus running; stick A in; a terminal open.
 - [ ] {{Find}}. → No "Backup" entry.
 - [ ] Run `$ ls /usr/share/babawus`. → "No such file or directory": nothing of the program is left.
 - [ ] Run `$ ls -a {{Mounted}}/BACKUP-A`. → `.babawus` and `backup` are still there: uninstalling changes nothing on a stick.
-- [ ] Run `$ ls ~/.config/babawus ~/.local/state/babawus`. → `settings.toml` is still in `~/.config/babawus`, and `last_backup` in `~/.local/state/babawus`: uninstalling can't reach into home folders.
+- [ ] Run `$ ls ~/.config/babawus ~/.local/state/babawus`. → `last_backup` is still in `~/.local/state/babawus`, and on Ubuntu `settings.toml` in `~/.config/babawus`: uninstalling can't reach into home folders. (On Mint there is no `~/.config/babawus`, as Babawus only makes it when a language is chosen.)

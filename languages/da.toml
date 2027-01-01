@@ -87,9 +87,6 @@ NamesTitleOne = "1 fil eller mappe har et navn, som dette USB-stik ikke kan gemm
 NamesTitle = "{names} filer og mapper har navne, som dette USB-stik ikke kan gemme"
 NamesDetailOne = "Der bliver ikke taget backup af den. Hvis den skal med, så tryk på »Annuller«, omdøb den, og start backuppen igen."
 NamesDetail = "Der bliver ikke taget backup af dem. Hvis de skal med, så tryk på »Annuller«, omdøb dem, og start backuppen igen."
-NamesFile = "»{path}«"
-NamesFolder = "»{path}« (mappe, {files})"
-NamesMore = "…og {names} mere"
 BackUpTheRest = "Tag backup af resten"
 BackUpTheRestTooltip = "Fortsæt backuppen uden disse filer og mapper"
 NamesCancelTooltip = "Gå tilbage uden at tage backup af noget"
@@ -100,12 +97,21 @@ NextWait = "Vent, til den er færdig, og prøv så igen."
 NextRunAgain = "Kør backuppen igen. Hvis det sker igen, så slå fejl-nummeret op i Hjælp."
 NextRunAgainLater = "Kør backuppen igen, når det passer dig."
 NextLookUp = "Slå nummeret op i Hjælp for at se, hvad du skal gøre."
+NextShowSkipped = "Tryk på »Vis oversprungne filer« for at se hvilke og hvorfor."
 NothingToCopy = "Alt var allerede opdateret."
 Copied = "Kopieret: {files} ({size})"
 CopiedSpeed = "Kopieret: {files} ({size}), ca. {speed}"
 OneFile = "1 fil"
 Files = "{files} filer"
+ShowSkipped = "Vis oversprungne filer"
+ShowSkippedTooltip = "Åbn en liste over dem alle i dit tekstredigeringsprogram, hver med sin fulde sti og årsagen"
+SkippedNotOpened_68 = "Listen over oversprungne filer kunne ikke åbnes."
+SkippedListTitle = "Oversprungne filer: {label}, {date}, {time}"
+SkippedListHelp = "Slå nummeret på en årsag op i Hjælp for at se, hvad du skal gøre ved den."
 SkippedGroup = "{reason}: {files}"
+SkippedFile = "»{path}«"
+SkippedFolder = "»{path}« (mappe)"
+SkippedFolderFiles = "»{path}« (mappe, {files})"
 
 ReasonFilesSkipped = "Der var nogle filer der ikke kunne tages backup af."
 ReasonCancelled = "Du stoppede backuppen."
@@ -403,7 +409,7 @@ Babawus kopierer kun det, der er ændret siden sidste backup. Når en fil er æn
 - Sæt dit backup-stik i.
 - Vælg stikket på listen, hvis det ikke allerede er valgt.
 - Tryk på "{StartBackup}", og vent på resultatet.
-- Hvis Babawus viser navne, som USB-stikket ikke kan gemme, så tryk på "{BackUpTheRest}" for at fortsætte uden de filer, eller på "{Cancel}" for at gå tilbage og omdøbe dem. Intet bliver kopieret, før du vælger.
+- Hvis Babawus melder om navne, som USB-stikket ikke kan gemme, viser "{ShowSkipped}" en liste over dem. Tryk på "{BackUpTheRest}" for at fortsætte uden de filer, eller på "{Cancel}" for at gå tilbage og omdøbe dem. Intet bliver kopieret, før du vælger.
 - Når der står "{VerdictAllGood}", så tryk på "Skub ud", og tag USB-stikket ud.
 
 Opbevar USB-stikket væk fra computeren mellem backups, så hvad måtte der ske med computeren, ikke også sker med USB-stikket. To USB-stik, der bruges på skift, er mere sikkert end ét.
@@ -616,5 +622,8 @@ Der var ikke plads til disse filer, men resten blev der taget backup af. Se #14.
 
 #67
 En fil eller mappe, der blev valgt, er blevet erstattet af et link, for eksempel fordi den blev flyttet til en anden disk. Babawus følger ikke links. Vælg i stedet det, linket peger på, under "{MenuAdvanced}" med "{ChangeSetup}", hvis det ligger i din hjemmemappe.
+
+#68
+Babawus skriver listen til en fil på computeren og åbner den i programmet til tekstfiler. Se efter, om der er ledig plads på computeren, og om der er installeret et sådant program.
 
 """
