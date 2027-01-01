@@ -15,7 +15,7 @@ In the order to do them. What the project audit of December 2026 led to is decid
 
 | ID | Task, and when it is done | State | Links |
 | --- | --- | --- | --- |
-| T-241 | Version 2.0.0, then the smoke test and the release test on `mint-22.3` and `ubuntu-26.04`, on CI's packages for that commit; done when they pass, or each failure has a task | In progress: the version is raised, and the tests come next | |
+| T-241 | Version 2.0.0, then the smoke test and the release test on `mint-22.3` and `ubuntu-26.04`, on CI's packages for that commit; done when they pass, or each failure has a task | Waits for the commit to release, now that T-259 has changed it | |
 | T-242 | Release 2.0.0: tag `v2.0.0` on the tested commit and a GitHub release with the same files, and notes the user has reviewed | Pending | |
 | T-255 | After 2.0.0: `history/` goes, the decisions still in force move to one short `decisions.md`, and CLAUDE.md says where finished tasks, decisions and the next free numbers are found | Pending | |
 

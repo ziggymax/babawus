@@ -2,8 +2,14 @@
 //! check that what the core says reaches the screen, and that what the user does reaches the
 //! core. What the core says is tested there.
 
+mod backing_up;
 mod display;
 mod driver;
+mod ejecting;
+mod formatting;
+mod reminder;
+mod restoring;
+mod setting_up;
 
 use display::on_display;
 use driver::{Babawus, all, press, row, sees, sees_no, wait_for};
