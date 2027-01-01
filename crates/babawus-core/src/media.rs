@@ -9,9 +9,11 @@ use std::path::PathBuf;
 
 use crate::config::{self, Loaded};
 use crate::fs::FileSystem;
+use crate::language::Language;
 use crate::lock::{ThisProcess, live_holder};
 use crate::log::{LastBackup, account_name, last_backup, read_runs};
 use crate::ports::Locks;
+use crate::text::size;
 
 /// The `ConnectionBus` of a USB drive.
 const USB: &str = "usb";
@@ -121,6 +123,16 @@ pub struct Medium {
     pub root: PathBuf,
 }
 
+impl Medium {
+    /// What Babawus calls it: its label, or its size if it has none, as many new sticks don't.
+    pub fn name(&self, language: Language) -> String {
+        match self.volume.label.trim() {
+            "" => size(self.drive.size, language),
+            label => label.to_owned(),
+        }
+    }
+}
+
 impl Snapshot {
     /// The rows of the media list, sorted by label. Media that are not mounted are left out,
     /// because Babawus never mounts media.
@@ -197,29 +209,44 @@ impl Snapshot {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Status {
     /// This computer and account have been added, so a backup can start.
-    Ready {
-        last_backup: Option<LastBackup>,
-    },
+    Ready { last_backup: Option<LastBackup> },
     /// A Babawus medium, but this computer or account has not been added.
     NotSetUp,
+    /// An exFAT medium that Babawus has never been used with. To the user it is the same as
+    /// `NotSetUp`: the next step is the setup, which erases nothing (I-212).
+    New,
     /// Another Babawus holds the medium's lock, for the user `user`.
-    InProgress {
-        user: String,
-    },
+    InProgress { user: String },
     /// The configuration is damaged, or needs a newer Babawus.
     NeedsAttention,
-    /// A Babawus medium that is mounted read-only.
-    WriteProtected,
+    /// An exFAT medium that is mounted read-only.
+    WriteProtected {
+        /// It is a Babawus medium.
+        babawus: bool,
+    },
     /// Mounted for another account, where this account can't reach it, for example at
     /// `/media/anna/BACKUP-A`. What is on it is unknown. See issue 110.
     OtherAccount,
-    NotBackupMedium,
+    /// It isn't exFAT, so Babawus can only erase it.
+    NeedsFormatting,
 }
 
 impl Status {
     /// Whether the medium is known to be a Babawus medium.
     pub fn is_babawus(&self) -> bool {
-        !matches!(self, Self::NotBackupMedium | Self::OtherAccount)
+        match self {
+            Self::Ready { .. }
+            | Self::NotSetUp
+            | Self::InProgress { .. }
+            | Self::NeedsAttention => true,
+            Self::WriteProtected { babawus } => *babawus,
+            Self::New | Self::OtherAccount | Self::NeedsFormatting => false,
+        }
+    }
+
+    /// Whether the medium has a setup, or can be given one without formatting it.
+    pub fn can_be_set_up(&self) -> bool {
+        self.is_babawus() || *self == Self::New
     }
 }
 
@@ -239,7 +266,7 @@ impl Viewer<'_> {
     /// reads, so it is safe to do for every medium in the list, as often as needed.
     pub fn status(&self, files: &dyn FileSystem, medium: &Medium) -> Status {
         if !medium.volume.is_exfat() {
-            return Status::NotBackupMedium;
+            return Status::NeedsFormatting;
         }
         let root = &medium.root;
         // A mount stays after its account logs out, and only that account can reach it.
@@ -250,16 +277,19 @@ impl Viewer<'_> {
         }
         let config = match config::load(files, root) {
             Ok(Loaded::Ready(config)) => config,
-            Ok(Loaded::Missing) => return Status::NotBackupMedium,
+            Ok(Loaded::Missing) if medium.volume.read_only => {
+                return Status::WriteProtected { babawus: false };
+            }
+            Ok(Loaded::Missing) => return Status::New,
             Ok(Loaded::Damaged(_) | Loaded::NewerFormat) => return Status::NeedsAttention,
-            // Everything on a Babawus medium can be read by everyone.
+            // exFAT has no permissions of its own, so the medium was mounted for someone else.
             Err(error) if error.kind() == error::Kind::NoPermission => {
-                return Status::NotBackupMedium;
+                return Status::OtherAccount;
             }
             Err(_) => return Status::NeedsAttention,
         };
         if medium.volume.read_only {
-            return Status::WriteProtected;
+            return Status::WriteProtected { babawus: true };
         }
         // A lock that can't be read stops nobody yet. A backup would find out what is wrong.
         if let Ok(Some(holder)) = live_holder(files, root, self.locks, self.this) {

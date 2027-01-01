@@ -10,11 +10,11 @@ mod support;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use babawus_core::config::{Config, save};
 use babawus_core::identity::this_computer_id;
 use babawus_core::lock::ThisProcess;
 use babawus_core::media::{Drive, Medium, Snapshot, Status, Viewer, Volume};
 use babawus_core::ports::Sticks;
+use babawus_core::setup_screen::{self, Editor, Here, Opened};
 use babawus_linux::RealSticks;
 use babawus_linux::{RealFs, System};
 use gio::glib;
@@ -151,7 +151,7 @@ fn changes_are_reported() {
 
 #[test]
 #[ignore = "needs sudo, loop devices and udisks2"]
-fn a_real_babawus_medium_is_ready() {
+fn a_real_exfat_medium_is_set_up_without_formatting_and_then_ready() {
     with_udisks(|udisks| {
         let loop_medium = LoopMedium::new(32 * MIB);
         let root = loop_medium.path();
@@ -159,13 +159,7 @@ fn a_real_babawus_medium_is_ready() {
         let this = ThisProcess::read(&System, &computer_id).unwrap();
         let username = glib::user_name().to_string_lossy().into_owned();
 
-        std::fs::create_dir(root.join(".babawus")).unwrap();
-        let mut config = Config::new();
-        config
-            .add_computer(&computer_id, "pc", "mint", &[])
-            .unwrap();
-        config.add_account(&computer_id, &username).unwrap();
-        save(&RealFs, &System, root, &config).unwrap();
+        std::fs::write(root.join("holiday.jpg"), b"mine").unwrap();
 
         // The status depends on the file system, which udisks2 can report after the mount.
         let mut snapshot = Snapshot::default();
@@ -188,10 +182,31 @@ fn a_real_babawus_medium_is_ready() {
             username: &username,
         };
 
+        assert_eq!(viewer.status(&RealFs, &medium), Status::New);
+
+        let here = Here {
+            locks: &System,
+            clock: &System,
+            randomness: &System,
+            this: &this,
+            username: &username,
+            hostname: "mint",
+        };
+        let to_set_up = setup_screen::Medium {
+            files: &RealFs,
+            root,
+        };
+        let Opened::Editing(mut editor) = Editor::open(&to_set_up).unwrap() else {
+            panic!("it can't be set up");
+        };
+        editor.add_here(&here).unwrap();
+        editor.save(&to_set_up, &here).unwrap();
+
         assert_eq!(
             viewer.status(&RealFs, &medium),
             Status::Ready { last_backup: None }
         );
+        assert_eq!(std::fs::read(root.join("holiday.jpg")).unwrap(), b"mine");
 
         loop_medium.remount_read_only();
         wait_until(|| volume_at(&udisks.snapshot(), root).is_some_and(|volume| volume.read_only));
@@ -199,6 +214,9 @@ fn a_real_babawus_medium_is_ready() {
             volume: volume_at(&udisks.snapshot(), root).unwrap().clone(),
             ..medium
         };
-        assert_eq!(viewer.status(&RealFs, &medium), Status::WriteProtected);
+        assert_eq!(
+            viewer.status(&RealFs, &medium),
+            Status::WriteProtected { babawus: true }
+        );
     });
 }

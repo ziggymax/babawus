@@ -114,7 +114,7 @@ impl App {
         self.start.notice = None;
         self.showing = Showing::Backup(Box::new(BackupState {
             name: medium.volume.object_path.clone(),
-            label: medium.volume.label.clone(),
+            label: medium.name(self.language),
             drive: medium.drive.clone(),
             previous,
             ended_at: None,

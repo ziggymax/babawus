@@ -22,7 +22,7 @@ fn advanced_asks_first_and_shows_a_marker_until_it_is_off() {
         babawus.plug_in(&[BLANK_A]);
         babawus.start();
         babawus.select("15.5 GB");
-        sees("Not a backup medium");
+        sees("Needs formatting");
         assert!(button("Start backup").is_none());
         assert!(button("Prepare…").is_none());
 
@@ -131,7 +131,7 @@ fn turning_advanced_off_leaves_prepare_a_stick() {
         sees("Prepare a stick");
         babawus.choose(&["Advanced"]);
         sees_no("Prepare a stick");
-        sees("Not a backup medium");
+        sees("Needs formatting");
         assert!(!babawus.has_marker());
     });
 }

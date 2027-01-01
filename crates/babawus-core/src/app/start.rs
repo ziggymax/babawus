@@ -256,7 +256,7 @@ impl App {
                 if let Some((medium, _)) = self.selected_medium()
                     && medium.volume.is_exfat()
                 {
-                    let (label, root) = (medium.volume.label.clone(), medium.root.clone());
+                    let (label, root) = (medium.name(self.language), medium.root.clone());
                     self.open_setup(label, root);
                 }
             }
@@ -279,7 +279,7 @@ impl App {
             username: &self.username,
         };
         let name = medium.volume.object_path.clone();
-        let label = medium.volume.label.clone();
+        let label = medium.name(self.language);
         match viewer.backup_folder(&*self.ports.files, &medium.root) {
             Some(folder) => self.open_restore_window(name, label, folder),
             None => {
@@ -299,7 +299,7 @@ impl App {
             .media
             .iter()
             .find(|(medium, _)| medium.volume.object_path == name)
-            .map(|(medium, _)| (medium.drive.clone(), medium.volume.label.clone()));
+            .map(|(medium, _)| (medium.drive.clone(), medium.name(self.language)));
         let stick = || {
             self.start
                 .unprepared

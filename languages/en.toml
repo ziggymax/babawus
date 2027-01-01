@@ -40,7 +40,7 @@ NotSetUp = "Not set up for you"
 InProgress = "Backup in progress (by {user})"
 NeedsAttention = "Needs attention"
 WriteProtected = "Write-protected"
-NotBackupMedium = "Not a backup medium"
+NeedsFormatting = "Needs formatting"
 OtherAccount = "Open for another account"
 
 ExplainNotSetUp_5 = "This stick hasn't been set up for you on this computer. It can be set up under Advanced, with “Change setup…”."
@@ -48,7 +48,7 @@ ExplainInProgress = "A backup to this stick is running for {user}. Wait until it
 ExplainNeedsAttention_6 = "The setup on this stick is damaged, or needs a newer Babawus. A damaged setup can be repaired under Advanced, with “Change setup…”."
 ExplainWriteProtected_7 = "This stick can only be read, so no backup can be written to it. If it has a lock switch, slide it to unlocked."
 ExplainOtherAccount_8 = "This stick is still open for another account on this computer, so Babawus can't look at it. If nobody else is using it, pull it out and plug it back in."
-ExplainNotBackupMedium_9 = "This stick isn't set up for backups with Babawus. It can be prepared under Advanced, with “Prepare…”."
+ExplainNeedsFormatting_9 = "Babawus can only use sticks formatted as exFAT. This one can be prepared under Advanced, with “Prepare…”, which erases everything on it."
 
 LastBackupToday = "Last backup: today at {time}"
 LastBackupYesterday = "Last backup: yesterday at {time}"
@@ -227,7 +227,6 @@ SetupStartNew = "Start a new setup…"
 SetupStartNewQuestion = "Start a new setup?"
 SetupStartNewDetail = "The old setup is replaced when you save. The backups on the stick are kept."
 SetupNewerFormat_48 = "The setup on this stick needs a newer Babawus. It can't be changed here."
-SetupNotBabawus_49 = "This stick has no Babawus setup any more."
 SetupOlderVersions = "Older versions to keep:"
 SetupRunCheckDays = "Remind after days without a backup:"
 SetupRunCheckDaysDetail = "When this account logs in, Babawus can remind it to back up if its last backup is older than this many days, once \"Remind me at login\" is on in the menu, under Advanced. 0 means never."
@@ -426,7 +425,7 @@ You can also open the stick in the file manager: your files are in the folder "b
 
 # Advanced functions
 
-Under {MenuAdvanced} in the menu are the functions that set up a stick: "{Prepare}" erases a stick and makes it ready for Babawus, and "{ChangeSetup}" chooses what is backed up, and for which computers and accounts. A mistake here can cost backups, so Babawus asks first. {MenuAdvanced} turns off again when Babawus is closed.
+Under {MenuAdvanced} in the menu are the functions that set up a stick: "{Prepare}" erases a stick and makes it ready for Babawus, and "{ChangeSetup}" chooses what is backed up, and for which computers and accounts. A mistake here can cost backups, so Babawus asks first. {MenuAdvanced} turns off again when Babawus is closed. A stick that is formatted as exFAT already needs no "{Prepare}": its files stay, but they take room from the backups.
 
 {MenuReminder}, in the menu while {MenuAdvanced} is on, makes Babawus look at each login whether your last backup is too long ago, and if so offer to start one. How many days are too long is set for each stick, under "{ChangeSetup}". It works on every desktop, and an entry you made yourself in the desktop's "Startup Applications" counts too.
 
@@ -445,7 +444,7 @@ Babawus uses the system's udisks2 service to find USB sticks.
 Only one Babawus can run on a computer at a time, so it has to be closed in the other account first.
 
 #5
-Each computer and account must be added to a stick before it can back up to it. Do that under {MenuAdvanced}, with "{ChangeSetup}" and "{SetupAddComputer}".
+Each computer and account must be added to a stick before it can back up to it. Do that under {MenuAdvanced}, with "{ChangeSetup}" and "{SetupAddComputer}". Files that are already on the stick stay there.
 
 #6
 If the stick was set up with a newer Babawus, install that version here too. Otherwise the setup is damaged: open it under {MenuAdvanced}, with "{ChangeSetup}", check it, and save it.
@@ -457,7 +456,7 @@ Some sticks have a small lock switch. A stick that can no longer be written to m
 Another account on this computer has the stick open, so this account can't use it.
 
 #9
-Prepare it under {MenuAdvanced}, with "{Prepare}". That erases everything on it, so first copy anything you want to keep.
+Babawus needs the exFAT file system, and this stick has another one, or none. Prepare it under {MenuAdvanced}, with "{Prepare}". That erases everything on it, so first copy anything you want to keep.
 
 #10
 The stick was pulled out during the backup. Nothing already on it is damaged. Plug it back in and run the backup again: it carries on where it stopped.
@@ -573,9 +572,6 @@ Start one under {MenuAdvanced}, with "{ChangeSetup}" and "{SetupStartNew}".
 
 #48
 It was made with a newer version of Babawus. Install that version on this computer.
-
-#49
-The setup was removed from the stick while it was open here. Go back. To use the stick again, prepare it under {MenuAdvanced}, which erases it, so first copy anything you want to keep.
 
 #50
 Babawus tells computers apart by the ID the system gives each installation, in /etc/machine-id, and this computer has none. Creating one needs the system's own tools, for example "sudo systemd-machine-id-setup" in a terminal.

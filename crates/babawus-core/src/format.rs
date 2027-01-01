@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use crate::config::{self, Config, EntryError};
 use crate::fs::FileSystem;
 use crate::media::{Drive, Snapshot};
-use crate::medium::BACKUP_FOLDER;
+use crate::medium::make_folders;
 use crate::ports::Clock;
 
 /// The longest label: the exFAT limit.
@@ -24,9 +24,6 @@ const MBR_LIMIT: u64 = 2 * 1024 * 1024 * 1024 * 1024;
 /// Where a desktop mounts removable media. A file system mounted anywhere else is in use by
 /// the system or by someone who set it up by hand, so its drive is not offered.
 const MEDIA_FOLDERS: [&str; 2] = ["/media/", "/run/media/"];
-
-/// The `.babawus` folder.
-const BABAWUS_FOLDER: &str = ".babawus";
 
 /// The partition table that formatting writes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -183,9 +180,7 @@ impl Snapshot {
 /// Prepares a newly formatted, mounted file system at `root` for Babawus: creates the folders
 /// and a new configuration.
 pub fn prepare(medium: &dyn FileSystem, clock: &dyn Clock, root: &Path) -> error::Result<()> {
-    for folder in [BABAWUS_FOLDER, BACKUP_FOLDER] {
-        medium.create_dir(&root.join(folder))?;
-    }
+    make_folders(medium, root)?;
     config::save(medium, clock, root, &Config::new()).map_err(|error| match error {
         EntryError::Io(error) => error,
         other => error::Error::failed(format!("the new configuration is not valid: {other:?}")),

@@ -90,6 +90,28 @@ fn a_stick_is_set_up_and_then_ready() {
 }
 
 #[test]
+fn a_stick_that_is_exfat_already_is_set_up_without_formatting_it() {
+    on_display(|| {
+        let babawus = Babawus::new();
+        babawus.add_photo(A);
+        babawus.plug_in(&[A]);
+        babawus.start();
+        babawus.select("BACKUP-A");
+        babawus.sees_in_list("BACKUP-A", "Not set up for you");
+        assert!(!can_press("Start backup"));
+        babawus.turn_advanced_on();
+        press("Change setup…");
+        press("Add this computer and your account");
+        press("Save");
+        sees("Stick setup saved.");
+        press("Back");
+        sees("No backup yet");
+        babawus.sees_in_list("BACKUP-A", "Ready");
+        assert!(babawus.has_photo(A));
+    });
+}
+
+#[test]
 fn turning_advanced_off_asks_about_unsaved_changes() {
     on_display(|| {
         let babawus = Babawus::new();

@@ -59,6 +59,7 @@ const EJECT_SIZE: i32 = 36;
 
 const CSS: &str = "
 .babawus-row-label { font-weight: bold; }
+.babawus-row-status { font-size: 0.9em; }
 .babawus-stick-row {
     border: 1px solid alpha(currentColor, 0.5);
     border-radius: 8px;
@@ -109,12 +110,13 @@ const CSS: &str = "
 }
 ";
 
-/// One row of the media list: the stick, its label and its Eject button, and below them
+/// One row of the media list: the stick, its label with its status below it, and its Eject button, and below them
 /// "Start backup" while it is the selected Babawus stick (issue 134).
 struct RowWidgets {
     row: ListBoxRow,
     stick: Image,
     label: Label,
+    status: Label,
     spinner: Spinner,
     eject: Button,
     start_backup: Button,
@@ -687,9 +689,8 @@ impl Window {
         }
         for (row, shown) in rows.iter().zip(&start.rows) {
             row.label.set_label(&shown.row.label);
-            row.stick
-                .set_paintable(Some(&icons::stick(shown.row.babawus)));
-            row.row.set_tooltip_text(Some(&shown.row.tooltip));
+            row.stick.set_paintable(Some(&icons::stick(shown.row.mark)));
+            row.status.set_label(&shown.row.status);
             row.spinner.set_visible(shown.row.checking);
             row.eject.set_tooltip_text(Some(&shown.row.eject_tooltip));
             row.eject.set_sensitive(shown.eject_enabled);
@@ -1193,7 +1194,7 @@ fn action_row() -> Box {
 
 /// A new row of the media list, named by the udisks2 object path of the medium's file system.
 fn new_row(object_path: &str) -> RowWidgets {
-    let stick = icons::image(&icons::stick(false), STICK_SIZE);
+    let stick = icons::image(&icons::stick(None), STICK_SIZE);
     // A long name is cut short rather than widening the list (issue 183).
     let label = Label::builder()
         .xalign(0.0)
@@ -1201,6 +1202,16 @@ fn new_row(object_path: &str) -> RowWidgets {
         .ellipsize(gtk4::pango::EllipsizeMode::End)
         .build();
     label.add_css_class("babawus-row-label");
+    // A long status goes on, on a second line.
+    let status = wrapping_label();
+    status.add_css_class("babawus-row-status");
+    let texts = Box::builder()
+        .orientation(Orientation::Vertical)
+        .valign(Align::Center)
+        .hexpand(true)
+        .build();
+    texts.append(&label);
+    texts.append(&status);
     let spinner = Spinner::builder().spinning(true).build();
     let eject_symbol = icons::image(&icons::eject(), EJECT_SIZE);
     let eject = Button::builder()
@@ -1216,7 +1227,7 @@ fn new_row(object_path: &str) -> RowWidgets {
         .spacing(SPACING)
         .build();
     stick_line.append(&stick);
-    stick_line.append(&label);
+    stick_line.append(&texts);
     stick_line.append(&spinner);
     stick_line.append(&eject);
     let start_backup = Button::builder()
@@ -1242,6 +1253,7 @@ fn new_row(object_path: &str) -> RowWidgets {
         row,
         stick,
         label,
+        status,
         spinner,
         eject,
         start_backup,

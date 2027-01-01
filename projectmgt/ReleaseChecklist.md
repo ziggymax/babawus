@@ -78,19 +78,19 @@ Start: `tester` logged in; Babawus isn't installed; no stick in; {{Package}} in 
 
 Start: `tester` logged in; Babawus running, in English, Advanced off; no stick in.
 
-- [ ] Stick A has been plugged in for you, alone. → It appears in the list, with a round Eject button, and with a grey stick, as it is blank. <!-- vm: unplug B; plug A -->
+- [ ] Stick A has been plugged in for you, alone. → It appears in the list, with a round Eject button, and with a grey stick and "Needs formatting", as it is blank. <!-- vm: unplug B; plug A -->
 - [ ] Choose Menu → Advanced, and press Esc at the question. → The question closes, and there is no marker in the title bar.
 - [ ] Choose Menu → Advanced again, press "Continue", select stick A, and press "Prepare…". → An orange "Advanced" marker in the title bar. "Prepare a stick" names the stick in a highlighted frame at the top, and nothing on the page needs scrolling.
 - [ ] Keep the name `BACKUP-A`, tick "I understand that everything on this stick will be erased", and press "Erase and format", which turns red. → After a few seconds, "BACKUP-A is ready", with a green tick.
 - [ ] Press "Back". Stick B has been plugged in for you: the one with a grey stick and no name. Select it, press "Prepare…", keep the name `BACKUP-B`, tick "I understand…", and press "Erase and format". → "BACKUP-B is ready". <!-- vm: plug B -->
-- [ ] Press "Back". → The start screen, with both sticks, each "Not set up for you" with an amber "!". The selected one has a greyed-out green "Start backup" below its row. At the start size, the buttons in the details wrap onto a second line, and each line is centred.
+- [ ] Press "Back". → The start screen, with both sticks, each amber, with "Not set up for you" below its name. The selected one has a greyed-out green "Start backup" below its row. At the start size, the buttons in the details wrap onto a second line, and each line is centred.
 
 ## Another account
 
 Start: `tester` logged in; Babawus running; stick A (BACKUP-A) and stick B (BACKUP-B) in, both formatted and not set up.
 
 - [ ] With Babawus open, switch to the account `standard` without logging out: {{Switch}}, choose `standard`, and type its password (`w standard`). Start Babawus there ({{Find}}, and click "Backup"). → No second window, but a message with Babawus's logo: "Babawus is already open for <your user name> on this computer.", with an OK button.
-- [ ] Without administrator rights: the script has ended every desktop session, `tester`'s and `standard`'s, which closed Babawus too, and logged the desktop in as `standard`, with both sticks still in. Start Babawus, and turn Advanced on. → Both sticks show "Open for another account", with an amber "!", a grey stick, and only their Eject buttons. <!-- vm: login standard -->
+- [ ] Without administrator rights: the script has ended every desktop session, `tester`'s and `standard`'s, which closed Babawus too, and logged the desktop in as `standard`, with both sticks still in. Start Babawus, and turn Advanced on. → Both sticks show "Open for another account", in amber, and only their Eject buttons. <!-- vm: login standard -->
 - [ ] Both sticks have been pulled out and plugged back in for you. → Both sticks show "Not set up for you". <!-- vm: plug A; plug B -->
 - [ ] Select stick A, press "Prepare…", keep the name `BACKUP-A`, tick "I understand…", and press "Erase and format". → No password is asked for, and "BACKUP-A is ready".
 - [ ] Press "Back", select stick B, which `tester` formatted, press "Change setup…" and "Add this computer and your account", choose `StandardTest` with "Choose what to back up…", and press "Done" and "Save". → "Stick setup saved."

@@ -3,7 +3,7 @@
 
 <svg
    id="svg4451"
-   sodipodi:docname="stick-other.svg"
+   sodipodi:docname="stick-ready.svg"
    inkscape:export-filename="C:\Resources\Images\Icons\Computers\USB Thumb Drive 1.png"
    viewBox="0 0 65.000001 47.000001"
    inkscape:export-xdpi="708.60999"
@@ -34,7 +34,7 @@
        inkscape:collect="always">
       <stop
          id="stop2582-6"
-         style="stop-color:#747474;stop-opacity:1;"
+         style="stop-color:#00e16b;stop-opacity:1;"
          offset="0" />
       <stop
          id="stop2588-1"
@@ -42,7 +42,7 @@
          offset="0.5" />
       <stop
          id="stop2584-38"
-         style="stop-color:#747474;stop-opacity:1;"
+         style="stop-color:#00e16b;stop-opacity:1;"
          offset="1" />
     </linearGradient>
     <filter
@@ -99,8 +99,8 @@
      showgrid="false"
      borderopacity="1.0"
      inkscape:current-layer="layer1"
-     inkscape:cx="-0.66964286"
-     inkscape:cy="1.6071429"
+     inkscape:cx="15.669643"
+     inkscape:cy="1.5178571"
      fit-margin-right="10"
      fit-margin-bottom="10"
      inkscape:window-width="3072"
@@ -115,12 +115,12 @@
      inkscape:groupmode="layer"
      transform="translate(-342.1637,-513.31421)">
     <g
-       id="g1">
+       id="g2">
       <path
          id="path4774"
          inkscape:connector-curvature="0"
          sodipodi:nodetypes="sccccccccccss"
-         style="fill:#747474;fill-opacity:1;fill-rule:evenodd"
+         style="fill:#00e16b;fill-opacity:1;fill-rule:evenodd"
          d="m 393.02511,515.97402 c -2.124,0.0179 -4.1162,0.33566 -5.5982,1.1913 l -33.111,19.426 c -0.33157,0.19143 -0.49734,0.42343 -0.50205,0.66941 l -6e-5,7.2494 c -0.004,0.32201 0.2674,0.66773 0.80409,0.97758 l 12.525,7.2316 c 0.94884,0.54781 2.0926,0.61767 2.8552,0.17736 l 33.117,-19.426 c 1.5154,-0.8749 2.2523,-2.0521 2.2516,-3.3094 l 2e-4,-7.2951 c -0.0256,-1.6437 -1.3068,-3.419 -3.7537,-4.8317 -2.5125,-1.4506 -5.6779,-2.085 -8.5885,-2.0605 z" />
       <path
          id="path4776"
@@ -132,7 +132,7 @@
          id="path4778"
          inkscape:connector-curvature="0"
          sodipodi:nodetypes="csssscccc"
-         style="fill:#747474;fill-opacity:1;fill-rule:evenodd"
+         style="fill:#00e16b;fill-opacity:1;fill-rule:evenodd"
          d="m 354.61511,538.24402 12.525,7.2311 c 0.94884,0.54781 2.0946,0.62114 2.8553,0.17751 l 33.126,-19.318 c 3.504,-2.0434 2.844,-5.6808 -1.502,-8.19 -4.346,-2.5091 -10.675,-2.8965 -14.187,-0.86831 l -33.12,19.317 c -0.76696,0.4428 -0.6457,1.1032 0.30314,1.651" />
       <path
          id="path4780"
@@ -141,12 +141,15 @@
          sodipodi:nodetypes="cccccc"
          transform="matrix(0.051129,0,0,0.051129,352.96511,508.92402)"
          inkscape:connector-curvature="0" />
-      <path
-         id="path4782"
-         sodipodi:nodetypes="ccccccccccccccccc"
-         style="fill:none;stroke:#000000;stroke-width:0.9;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:none"
-         inkscape:connector-curvature="0"
-         d="m 392.54084,515.58932 c -2.35992,0.009 -4.72836,0.66329 -6.68109,2.0026 -4.41484,2.56802 -27.29969,15.96989 -31.68798,18.58092 -0.61464,0.54126 -0.39434,1.4367 -0.42174,2.15446 v 1.60228 c -3.03791,1.76668 -6.79732,3.76739 -9.81122,5.57757 l 0.028,6.11305 11.27239,6.42 10.58548,-6.08842 c 1.09389,0.66053 2.31044,1.46472 3.65338,1.22116 1.18932,-0.24291 2.11312,-1.09849 3.18261,-1.61805 4.17451,-2.43438 26.83333,-15.68087 30.96885,-18.17824 1.16247,-0.84803 1.76413,-2.27076 1.75904,-3.75146 -0.0367,-2.43712 -0.0303,-4.83397 -0.0699,-7.31352 -0.41625,-1.99085 -2.04463,-3.43539 -3.72451,-4.43081 -2.7139,-1.61991 -5.90896,-2.32298 -9.05297,-2.29163 z" />
+      <g
+         id="g1">
+        <path
+           id="path4782"
+           sodipodi:nodetypes="ccccccccccccccccc"
+           style="fill:none;stroke:#000000;stroke-width:0.9;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:none"
+           inkscape:connector-curvature="0"
+           d="m 392.54084,515.58932 c -2.35992,0.009 -4.72836,0.66329 -6.68109,2.0026 -4.41484,2.56802 -27.29969,15.96989 -31.68798,18.58092 -0.61464,0.54126 -0.39434,1.4367 -0.42174,2.15446 v 1.60228 c -3.03791,1.76668 -6.79732,3.76739 -9.81122,5.57757 l 0.028,6.11305 11.27239,6.42 10.58548,-6.08842 c 1.09389,0.66053 2.31044,1.46472 3.65338,1.22116 1.18932,-0.24291 2.11312,-1.09849 3.18261,-1.61805 4.17451,-2.43438 26.83333,-15.68087 30.96885,-18.17824 1.16247,-0.84803 1.76413,-2.27076 1.75904,-3.75146 -0.0367,-2.43712 -0.0303,-4.83397 -0.0699,-7.31352 -0.41625,-1.99085 -2.04463,-3.43539 -3.72451,-4.43081 -2.7139,-1.61991 -5.90896,-2.32298 -9.05297,-2.29163 z" />
+      </g>
       <g
          id="g4784"
          transform="matrix(0.051129,0,0,0.051129,352.85901,508.73463)">
@@ -241,10 +244,59 @@
   <metadata
      id="metadata1">
     <rdf:RDF>
-      <cc:Work
-         rdf:about="">
+      <cc:Work>
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <cc:license
+           rdf:resource="http://creativecommons.org/publicdomain/zero/1.0/" />
+        <dc:publisher>
+          <cc:Agent
+             rdf:about="http://openclipart.org/">
+            <dc:title>Openclipart</dc:title>
+          </cc:Agent>
+        </dc:publisher>
         <dc:title>USB Thumbdrive 3</dc:title>
+        <dc:date>2012-01-16T19:54:06</dc:date>
+        <dc:description>USB Thumb Drive 3</dc:description>
+        <dc:source>https://openclipart.org/detail/167170/usb-thumb-drive-3-by-rygle</dc:source>
+        <dc:creator>
+          <cc:Agent>
+            <dc:title>rygle</dc:title>
+          </cc:Agent>
+        </dc:creator>
+        <dc:subject>
+          <rdf:Bag>
+            <rdf:li>computer</rdf:li>
+            <rdf:li>disc</rdf:li>
+            <rdf:li>disk</rdf:li>
+            <rdf:li>icon</rdf:li>
+            <rdf:li>isometric</rdf:li>
+            <rdf:li>memory</rdf:li>
+            <rdf:li>memory stick</rdf:li>
+            <rdf:li>pc</rdf:li>
+            <rdf:li>pen drive</rdf:li>
+            <rdf:li>pendrive</rdf:li>
+            <rdf:li>serial</rdf:li>
+            <rdf:li>stick</rdf:li>
+            <rdf:li>storage</rdf:li>
+            <rdf:li>thumb drive</rdf:li>
+            <rdf:li>thumbdrive</rdf:li>
+            <rdf:li>token</rdf:li>
+            <rdf:li>universal serial bus</rdf:li>
+            <rdf:li>usb</rdf:li>
+          </rdf:Bag>
+        </dc:subject>
       </cc:Work>
+      <cc:License
+         rdf:about="http://creativecommons.org/publicdomain/zero/1.0/">
+        <cc:permits
+           rdf:resource="http://creativecommons.org/ns#Reproduction" />
+        <cc:permits
+           rdf:resource="http://creativecommons.org/ns#Distribution" />
+        <cc:permits
+           rdf:resource="http://creativecommons.org/ns#DerivativeWorks" />
+      </cc:License>
     </rdf:RDF>
   </metadata>
 </svg>

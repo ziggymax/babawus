@@ -14,8 +14,9 @@ use gtk4::{Image, gio, glib};
 const LOGO_WITH_NAME: &[u8] = include_bytes!("../../../assets/BabawusLogo-plain.svg");
 /// The elephant alone, for everywhere else, such as About.
 const LOGO: &[u8] = include_bytes!("../../../assets/BabawusLogo-NoText-plain.svg");
-const STICK_BABAWUS: &[u8] = include_bytes!("../assets/ui/stick-babawus.svg");
-const STICK_OTHER: &[u8] = include_bytes!("../assets/ui/stick-other.svg");
+const STICK_READY: &[u8] = include_bytes!("../assets/ui/stick-ready.svg");
+const STICK_ATTENTION: &[u8] = include_bytes!("../assets/ui/stick-attention.svg");
+const STICK_UNUSABLE: &[u8] = include_bytes!("../assets/ui/stick-unusable.svg");
 const EJECT: &[u8] = include_bytes!("../assets/ui/eject.svg");
 const MARK_READY: &[u8] = include_bytes!("../assets/ui/mark-ready.svg");
 const MARK_ATTENTION: &[u8] = include_bytes!("../assets/ui/mark-attention.svg");
@@ -35,8 +36,14 @@ pub fn logo() -> Texture {
     texture(LOGO, 64)
 }
 
-pub fn stick(babawus: bool) -> Texture {
-    texture(if babawus { STICK_BABAWUS } else { STICK_OTHER }, 48)
+/// A stick in the colour of `mark`, or grey if what it is ready for isn't known.
+pub fn stick(mark: Option<Mark>) -> Texture {
+    let svg = match mark {
+        Some(Mark::Ready) => STICK_READY,
+        Some(Mark::Attention) => STICK_ATTENTION,
+        Some(Mark::Unusable) | None => STICK_UNUSABLE,
+    };
+    texture(svg, 48)
 }
 
 /// The eject symbol in its own white circle, for each row of the stick list.
