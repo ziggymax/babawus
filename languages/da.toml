@@ -38,7 +38,7 @@ NotSetUp = "Ikke sat op til dig"
 InProgress = "Backup i gang (af {user})"
 NeedsAttention = "Kræver opmærksomhed"
 WriteProtected = "Skrivebeskyttet"
-NotBackupMedium = "Ikke et backup-stik"
+NeedsFormatting = "Skal formateres"
 OtherAccount = "Åbent for en anden konto"
 
 ExplainNotSetUp_5 = "Dette USB-stik er ikke sat op til dig på denne computer. Det kan sættes op under »Avanceret« med »Ændr opsætning…«."
@@ -46,7 +46,7 @@ ExplainInProgress = "En backup til dette USB-stik kører for {user}. Vent, til d
 ExplainNeedsAttention_6 = "Opsætningen på dette USB-stik er beskadiget eller kræver en nyere Babawus. En beskadiget opsætning kan repareres under »Avanceret« med »Ændr opsætning…«."
 ExplainWriteProtected_7 = "Dette USB-stik kan kun læses, så der kan ikke skrives en backup til det. Hvis det har en låseknap, så skub den til ulåst."
 ExplainOtherAccount_8 = "Dette USB-stik er stadig åbent for en anden konto på denne computer, så Babawus kan ikke se indholdet. Hvis ingen andre bruger stikket, så tag det ud, og sæt det i igen."
-ExplainNotBackupMedium_9 = "Dette USB-stik er ikke sat op til backup med Babawus. Det kan forberedes under »Avanceret« med »Forbered…«."
+ExplainNeedsFormatting_9 = "Babawus kan kun bruge USB-stik, der er formateret som exFAT. Dette kan forberedes under »Avanceret« med »Forbered…«, som sletter alt på det."
 
 LastBackupToday = "Seneste backup: i dag kl. {time}"
 LastBackupYesterday = "Seneste backup: i går kl. {time}"
@@ -225,7 +225,6 @@ SetupStartNew = "Start en ny opsætning…"
 SetupStartNewQuestion = "Start en ny opsætning?"
 SetupStartNewDetail = "Den gamle opsætning bliver erstattet, når du gemmer. Backups på USB-stikket bevares."
 SetupNewerFormat_48 = "Opsætningen på dette USB-stik kræver en nyere Babawus. Den kan ikke ændres her."
-SetupNotBabawus_49 = "Dette USB-stik har ikke længere nogen Babawus-opsætning."
 SetupOlderVersions = "Ældre versioner, der gemmes:"
 SetupRunCheckDays = "Påmindelse efter dage uden backup:"
 SetupRunCheckDaysDetail = "Når denne konto logger ind, kan Babawus minde om at tage backup, hvis den seneste backup er ældre end så mange dage, når \"Påmind mig ved login\" er slået til i menuen under \"Avanceret\". 0 betyder aldrig."
@@ -424,7 +423,7 @@ Du kan også åbne USB-stikket i filhåndteringen: dine filer ligger i mappen "b
 
 # Avancerede funktioner
 
-Under "{MenuAdvanced}" i menuen ligger de funktioner, der sætter et USB-stik op: "{Prepare}" sletter alt på et USB-stik og gør det klar til Babawus, og "{ChangeSetup}" vælger, hvad der tages backup af, og for hvilke computere og konti. En fejl her kan koste backups, så Babawus spørger først. "{MenuAdvanced}" slås fra igen, når Babawus lukkes.
+Under "{MenuAdvanced}" i menuen ligger de funktioner, der sætter et USB-stik op: "{Prepare}" sletter alt på et USB-stik og gør det klar til Babawus, og "{ChangeSetup}" vælger, hvad der tages backup af, og for hvilke computere og konti. En fejl her kan koste backups, så Babawus spørger først. "{MenuAdvanced}" slås fra igen, når Babawus lukkes. Et USB-stik, der allerede er formateret som exFAT, behøver ikke "{Prepare}": Filerne på det bliver liggende, men de tager plads fra backuppen.
 
 Med "{MenuReminder}", i menuen, mens "{MenuAdvanced}" er slået til, ser Babawus ved hvert login efter, om din seneste backup er for længe siden, og tilbyder i så fald at starte en. Hvor mange dage der er for længe, indstilles for hvert USB-stik under "{ChangeSetup}". Det virker på alle skriveborde, og en post, du selv har lavet i skrivebordets "Startprogrammer", tæller også med.
 
@@ -443,7 +442,7 @@ Babawus bruger systemets tjeneste udisks2 til at finde USB-stik.
 Der kan kun køre én Babawus ad gangen på en computer, så det skal først lukkes på den anden konto.
 
 #5
-Hver computer og konto skal tilføjes til et USB-stik, før den kan tage backup til det. Gør det under "{MenuAdvanced}" med "{ChangeSetup}" og "{SetupAddComputer}".
+Hver computer og konto skal tilføjes til et USB-stik, før den kan tage backup til det. Gør det under "{MenuAdvanced}" med "{ChangeSetup}" og "{SetupAddComputer}". Filer, der allerede er på USB-stikket, bliver liggende.
 
 #6
 Hvis USB-stikket blev sat op med en nyere Babawus, så installér også den version her. Ellers er opsætningen beskadiget: åbn den under "{MenuAdvanced}" med "{ChangeSetup}", kontrollér den, og gem den.
@@ -455,7 +454,7 @@ Nogle USB-stik har en lille låseknap. Et USB-stik, der ikke længere kan skrive
 En anden konto på denne computer har USB-stikket åbent, så denne konto kan ikke bruge det.
 
 #9
-Forbered det under "{MenuAdvanced}" med "{Prepare}". Det sletter alt på det, så kopiér først det, du vil beholde.
+Babawus skal bruge filsystemet exFAT, og dette USB-stik har et andet eller slet intet. Forbered det under "{MenuAdvanced}" med "{Prepare}". Det sletter alt på det, så kopiér først det, du vil beholde.
 
 #10
 USB-stikket blev taget ud under backuppen. Intet af det, der allerede er på det, er beskadiget. Sæt det i igen, og kør backuppen igen: den fortsætter, hvor den stoppede.
@@ -571,9 +570,6 @@ Start den under "{MenuAdvanced}" med "{ChangeSetup}" og "{SetupStartNew}".
 
 #48
 Den blev lavet med en nyere version af Babawus. Installér den version på denne computer.
-
-#49
-Opsætningen blev fjernet fra USB-stikket, mens det var åbent her. Gå tilbage. For at bruge USB-stikket igen skal det forberedes under "{MenuAdvanced}", hvilket sletter alt på det, så kopiér først det, du vil beholde.
 
 #50
 Babawus skelner computere fra hinanden ved det id, systemet giver hver installation, i /etc/machine-id, og denne computer har intet. Et id oprettes med systemets egne værktøjer, for eksempel "sudo systemd-machine-id-setup" i en terminal.

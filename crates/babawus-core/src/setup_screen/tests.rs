@@ -172,10 +172,94 @@ fn a_new_configuration_keeps_folders_on_the_medium_in_use() {
 }
 
 #[test]
-fn a_medium_without_a_configuration_is_not_babawus() {
-    let setup = Setup::new(None);
+fn a_new_exfat_medium_is_set_up_and_keeps_its_files() {
+    let setup = Setup {
+        files: FakeFs::exfat(),
+        ..Setup::new(None)
+    };
+    let add = |path: &str| {
+        let path = root().join(path);
+        setup.files.add_file(path, b"mine", SystemTime::UNIX_EPOCH);
+    };
+    add("holiday.jpg");
+    add("backup/laptop/letter.odt");
+    let names = || setup.files.read_dir(&root()).unwrap();
+    let before = names();
 
-    assert_eq!(Editor::open(&setup.medium()).unwrap(), Opened::NotBabawus);
+    let mut editor = setup.editor();
+    assert!(!editor.unsaved(), "nothing to lose by going back");
+    editor.add_here(&setup.here()).unwrap();
+    assert_eq!(names(), before, "nothing is written until it is saved");
+    editor.save(&setup.medium(), &setup.here()).unwrap();
+
+    assert_eq!(setup.loaded().computers[0].folder, "laptop-2");
+    for path in ["holiday.jpg", "backup/laptop/letter.odt"] {
+        let data = crate::medium::read_file(&setup.files, &root().join(path));
+        assert_eq!(data.unwrap(), b"mine");
+    }
+}
+
+#[test]
+fn a_medium_without_a_backup_folder_gets_one_when_it_is_saved() {
+    let setup = Setup {
+        files: FakeFs::exfat(),
+        ..Setup::new(None)
+    };
+    setup.files.add_dir_on_device(root(), 1);
+    let mut editor = setup.editor();
+    editor.add_here(&setup.here()).unwrap();
+
+    editor.save(&setup.medium(), &setup.here()).unwrap();
+
+    assert!(setup.files.read_dir(&root().join("backup")).is_ok());
+}
+
+#[test]
+fn a_file_called_backup_is_left_alone() {
+    let setup = Setup::new(None);
+    let path = root().join("backup");
+    setup.files.add_file(&path, b"mine", SystemTime::UNIX_EPOCH);
+    let mut editor = setup.editor();
+    editor.add_here(&setup.here()).unwrap();
+
+    let result = editor.save(&setup.medium(), &setup.here());
+
+    assert!(matches!(result, Err(SaveError::Io(_))), "{result:?}");
+    let data = crate::medium::read_file(&setup.files, &path);
+    assert_eq!(data.unwrap(), b"mine");
+}
+
+#[test]
+fn nothing_is_written_where_a_new_medium_was_mounted_once_it_has_gone() {
+    let new_on = |device| {
+        let files = FakeFs::exfat();
+        files.add_dir_on_device(root(), device);
+        Setup {
+            files,
+            ..Setup::new(None)
+        }
+    };
+    let mut editor = new_on(1).editor();
+    // The folder is still there, on the computer's own disk.
+    let gone = new_on(0);
+    editor.add_here(&gone.here()).unwrap();
+
+    let result = editor.save(&gone.medium(), &gone.here());
+
+    assert!(matches!(result, Err(SaveError::Io(_))), "{result:?}");
+    assert!(gone.files.read_dir(&root()).unwrap().is_empty());
+}
+
+#[test]
+fn a_medium_that_has_gone_is_not_taken_for_a_new_one() {
+    let setup = Setup {
+        files: FakeFs::exfat(),
+        ..Setup::new(None)
+    };
+
+    let error = Editor::open(&setup.medium()).unwrap_err();
+
+    assert_eq!(error.kind(), error::Kind::NotFound);
 }
 
 #[test]

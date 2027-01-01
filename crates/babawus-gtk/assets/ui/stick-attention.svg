@@ -3,7 +3,7 @@
 
 <svg
    id="svg4451"
-   sodipodi:docname="stick-babawus.svg"
+   sodipodi:docname="stick-attention.svg"
    inkscape:export-filename="C:\Resources\Images\Icons\Computers\USB Thumb Drive 1.png"
    viewBox="0 0 65.000001 47.000001"
    inkscape:export-xdpi="708.60999"
@@ -34,7 +34,7 @@
        inkscape:collect="always">
       <stop
          id="stop2582-6"
-         style="stop-color:#00e16b;stop-opacity:1;"
+         style="stop-color:#f0a020;stop-opacity:1;"
          offset="0" />
       <stop
          id="stop2588-1"
@@ -42,7 +42,7 @@
          offset="0.5" />
       <stop
          id="stop2584-38"
-         style="stop-color:#00e16b;stop-opacity:1;"
+         style="stop-color:#f0a020;stop-opacity:1;"
          offset="1" />
     </linearGradient>
     <filter
@@ -120,7 +120,7 @@
          id="path4774"
          inkscape:connector-curvature="0"
          sodipodi:nodetypes="sccccccccccss"
-         style="fill:#00e16b;fill-opacity:1;fill-rule:evenodd"
+         style="fill:#f0a020;fill-opacity:1;fill-rule:evenodd"
          d="m 393.02511,515.97402 c -2.124,0.0179 -4.1162,0.33566 -5.5982,1.1913 l -33.111,19.426 c -0.33157,0.19143 -0.49734,0.42343 -0.50205,0.66941 l -6e-5,7.2494 c -0.004,0.32201 0.2674,0.66773 0.80409,0.97758 l 12.525,7.2316 c 0.94884,0.54781 2.0926,0.61767 2.8552,0.17736 l 33.117,-19.426 c 1.5154,-0.8749 2.2523,-2.0521 2.2516,-3.3094 l 2e-4,-7.2951 c -0.0256,-1.6437 -1.3068,-3.419 -3.7537,-4.8317 -2.5125,-1.4506 -5.6779,-2.085 -8.5885,-2.0605 z" />
       <path
          id="path4776"
@@ -132,7 +132,7 @@
          id="path4778"
          inkscape:connector-curvature="0"
          sodipodi:nodetypes="csssscccc"
-         style="fill:#00e16b;fill-opacity:1;fill-rule:evenodd"
+         style="fill:#f0a020;fill-opacity:1;fill-rule:evenodd"
          d="m 354.61511,538.24402 12.525,7.2311 c 0.94884,0.54781 2.0946,0.62114 2.8553,0.17751 l 33.126,-19.318 c 3.504,-2.0434 2.844,-5.6808 -1.502,-8.19 -4.346,-2.5091 -10.675,-2.8965 -14.187,-0.86831 l -33.12,19.317 c -0.76696,0.4428 -0.6457,1.1032 0.30314,1.651" />
       <path
          id="path4780"

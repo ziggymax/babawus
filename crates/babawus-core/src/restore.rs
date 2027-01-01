@@ -378,7 +378,8 @@ impl Backup<'_> {
     /// `<name> 2026-11-17 15.02.31`, or with `, 2` and so on if that is taken. `name` is in the
     /// user's language, for example "Restored from BACKUP-A".
     pub fn suggested_folder(&self, name: &str, now: ClockTime) -> PathBuf {
-        let stamp = format!("{name} {}", now.name_text());
+        // Another system can have given the stick any label.
+        let stamp = format!("{name} {}", now.name_text()).replace('/', "-");
         (1..)
             .map(|number| match number {
                 1 => self.home.join(&stamp),

@@ -60,7 +60,7 @@ texts! {
     InProgress,
     NeedsAttention,
     WriteProtected,
-    NotBackupMedium,
+    NeedsFormatting,
     OtherAccount,
 
     ExplainNotSetUp,
@@ -68,7 +68,7 @@ texts! {
     ExplainNeedsAttention,
     ExplainWriteProtected,
     ExplainOtherAccount,
-    ExplainNotBackupMedium,
+    ExplainNeedsFormatting,
 
     LastBackupToday,
     LastBackupYesterday,
@@ -247,7 +247,6 @@ texts! {
     SetupStartNewQuestion,
     SetupStartNewDetail,
     SetupNewerFormat,
-    SetupNotBabawus,
     SetupOlderVersions,
     SetupRunCheckDays,
     SetupRunCheckDaysDetail,
@@ -415,7 +414,7 @@ texts! {
 impl Text {
     /// The number of a message that tells of a problem, which Babawus shows after it, as in
     /// "The stick is full. #14", so that it can be looked up in Help. The numbers never change
-    /// and are never reused (issues 151 and 153); 1, 40, 53 and 65 are retired (I-207, I-210).
+    /// and are never reused (issues 151 and 153); 1, 40, 49, 53 and 65 are retired (I-207, I-210, I-212).
     pub fn number(self) -> Option<u16> {
         Some(match self {
             Self::StickCantBeUsedAdvice => 2,
@@ -425,7 +424,7 @@ impl Text {
             Self::ExplainNeedsAttention => 6,
             Self::ExplainWriteProtected => 7,
             Self::ExplainOtherAccount => 8,
-            Self::ExplainNotBackupMedium => 9,
+            Self::ExplainNeedsFormatting => 9,
             Self::ReasonMediumRemoved => 10,
             Self::ReasonInterrupted => 11,
             Self::ReasonCrashed => 12,
@@ -464,7 +463,6 @@ impl Text {
             Self::SetupDamaged => 46,
             Self::SetupUnreadable => 47,
             Self::SetupNewerFormat => 48,
-            Self::SetupNotBabawus => 49,
             Self::SetupNoComputerId => 50,
             Self::SetupBusy => 51,
             Self::SetupInvalid => 52,
@@ -634,12 +632,12 @@ mod tests {
     use crate::language::testing::{english, german};
 
     #[test]
-    fn the_numbers_run_from_1_to_67_with_none_twice_and_none_retired() {
+    fn the_numbers_run_from_1_to_68_with_none_twice_and_none_retired() {
         let mut numbers: Vec<u16> = Text::ALL.iter().filter_map(|text| text.number()).collect();
         numbers.sort_unstable();
         // 1, 40 and 65 were for sticks that weren't opened and for Ext4, which went in 2.0.0
         // (I-207). A number is never used again.
-        let retired = [1, 40, 53, 65];
+        let retired = [1, 40, 49, 53, 65];
 
         assert_eq!(
             numbers,

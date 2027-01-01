@@ -60,7 +60,6 @@ enum Stage {
     /// The configuration can't be trusted, so only a new one can be started.
     Unreadable,
     NewerFormat,
-    NotBabawus,
     /// The configuration couldn't be read, for this reason.
     Failed(Kind),
 }
@@ -139,7 +138,6 @@ impl App {
                     Ok(Opened::Editing(editor)) => Stage::Editing(editor),
                     Ok(Opened::Unreadable) => Stage::Unreadable,
                     Ok(Opened::NewerFormat) => Stage::NewerFormat,
-                    Ok(Opened::NotBabawus) => Stage::NotBabawus,
                     Err(error) => {
                         error.report("could not read the setup");
                         Stage::Failed(error.kind())
@@ -412,7 +410,6 @@ impl App {
             },
             Stage::Unreadable => message(Text::SetupUnreadable, !busy),
             Stage::NewerFormat => message(Text::SetupNewerFormat, false),
-            Stage::NotBabawus => message(Text::SetupNotBabawus, false),
             Stage::Failed(kind) => SetupView::Message {
                 label: label.clone(),
                 text: Text::SetupSaveFailed.fill(language, &[("error", kind.describe(language))]),

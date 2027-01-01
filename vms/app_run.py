@@ -181,7 +181,7 @@ def make_files():
 
 
 def format_stick():
-    sees("Not a backup medium")
+    sees("Needs formatting")
     # A stick that isn't set up isn't selected by itself.
     stick = next(node for node in shown() if "list item" in node.get_role_name())
     stick.get_parent().select_child(stick.get_index_in_parent())

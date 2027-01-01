@@ -54,25 +54,26 @@ impl Mark {
         match status {
             Status::Ready { .. } => Self::Ready,
             Status::NotSetUp
+            | Status::New
             | Status::InProgress { .. }
             | Status::NeedsAttention
             | Status::OtherAccount => Self::Attention,
-            Status::WriteProtected | Status::NotBackupMedium => Self::Unusable,
+            Status::WriteProtected { .. } | Status::NeedsFormatting => Self::Unusable,
         }
     }
 }
 
-/// A row of the media list. Each row has an Eject button; the status and its mark are only in
-/// the details (issue 134).
+/// A row of the media list: what the stick is called, and how ready it is, in words and by the
+/// colour of its picture (I-212). Each row has an Eject button.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
     pub label: String,
-    /// A Babawus medium, so its stick is in colour. Grey until it has been checked.
-    pub babawus: bool,
+    /// What colour its stick has. Nothing, and so grey, until it has been checked.
+    pub mark: Option<Mark>,
     /// The medium is being checked, so a spinner is shown.
     pub checking: bool,
     /// The status in plain words.
-    pub tooltip: String,
+    pub status: String,
     pub eject_tooltip: String,
 }
 
@@ -83,12 +84,12 @@ pub fn status_text(status: Option<&Status>, language: Language) -> String {
     };
     match status {
         Status::Ready { .. } => Text::Ready.get(language).to_owned(),
-        Status::NotSetUp => Text::NotSetUp.get(language).to_owned(),
+        Status::NotSetUp | Status::New => Text::NotSetUp.get(language).to_owned(),
         Status::InProgress { user } => Text::InProgress.fill(language, &[("user", user)]),
         Status::NeedsAttention => Text::NeedsAttention.get(language).to_owned(),
-        Status::WriteProtected => Text::WriteProtected.get(language).to_owned(),
+        Status::WriteProtected { .. } => Text::WriteProtected.get(language).to_owned(),
         Status::OtherAccount => Text::OtherAccount.get(language).to_owned(),
-        Status::NotBackupMedium => Text::NotBackupMedium.get(language).to_owned(),
+        Status::NeedsFormatting => Text::NeedsFormatting.get(language).to_owned(),
     }
 }
 
@@ -96,12 +97,12 @@ pub fn status_text(status: Option<&Status>, language: Language) -> String {
 fn explanation(status: &Status, language: Language) -> Option<String> {
     Some(match status {
         Status::Ready { .. } => return None,
-        Status::NotSetUp => Text::ExplainNotSetUp.get(language).to_owned(),
+        Status::NotSetUp | Status::New => Text::ExplainNotSetUp.get(language).to_owned(),
         Status::InProgress { user } => Text::ExplainInProgress.fill(language, &[("user", user)]),
         Status::NeedsAttention => Text::ExplainNeedsAttention.get(language).to_owned(),
-        Status::WriteProtected => Text::ExplainWriteProtected.get(language).to_owned(),
+        Status::WriteProtected { .. } => Text::ExplainWriteProtected.get(language).to_owned(),
         Status::OtherAccount => Text::ExplainOtherAccount.get(language).to_owned(),
-        Status::NotBackupMedium => Text::ExplainNotBackupMedium.get(language).to_owned(),
+        Status::NeedsFormatting => Text::ExplainNeedsFormatting.get(language).to_owned(),
     })
 }
 
@@ -109,10 +110,10 @@ fn explanation(status: &Status, language: Language) -> Option<String> {
 pub fn row(medium: &Medium, checked: Option<&Checked>, language: Language) -> Row {
     let status = checked.map(|checked| &checked.status);
     Row {
-        label: medium.volume.label.clone(),
-        babawus: status.is_some_and(Status::is_babawus),
+        label: medium.name(language),
+        mark: status.map(Mark::of),
         checking: status.is_none(),
-        tooltip: status_text(status, language),
+        status: status_text(status, language),
         eject_tooltip: Text::EjectTooltip.get(language).to_owned(),
     }
 }
@@ -195,7 +196,7 @@ pub struct Details {
     pub last_backup: Option<(String, bool)>,
     /// For any other status: what it means and what to do.
     pub explanation: Option<String>,
-    /// Only for a medium known to be a Babawus medium (issue 134).
+    /// Only for a medium that is set up, or can be without formatting it (issue 134).
     pub start_backup: Option<StartBackup>,
     /// The actions shown, in order.
     pub buttons: Vec<Button>,
@@ -250,7 +251,7 @@ pub fn details(
         _ => None,
     };
     let ready = matches!(status, Some(Status::Ready { .. }));
-    let babawus = status.is_some_and(Status::is_babawus);
+    let can_be_set_up = status.is_some_and(Status::can_be_set_up);
     let buttons = Action::ALL
         .into_iter()
         .filter(|action| advanced || !action.is_advanced())
@@ -260,14 +261,14 @@ pub fn details(
             // What is on a stick open for another account is unknown, so it isn't offered
             // for erasing (issue 110).
             Action::Prepare => formattable && !matches!(status, Some(Status::OtherAccount)),
-            Action::ChangeSetup => babawus,
+            Action::ChangeSetup => can_be_set_up,
         })
         .map(|action| Button {
             action,
             tooltip: action.tooltip().get(language).to_owned(),
         })
         .collect();
-    let start_backup = babawus.then(|| StartBackup {
+    let start_backup = can_be_set_up.then(|| StartBackup {
         enabled: ready,
         tooltip: if ready {
             Text::StartBackupTooltip.get(language).to_owned()
@@ -277,7 +278,7 @@ pub fn details(
         },
     });
     Details {
-        label: medium.volume.label.clone(),
+        label: medium.name(language),
         mark: status.map(Mark::of),
         status: status_text(status, language),
         about: about.join(" · "),
@@ -326,9 +327,9 @@ pub fn unprepared(snapshot: &Snapshot) -> Vec<Unprepared> {
 pub fn unprepared_row(stick: &Unprepared, language: Language) -> Row {
     Row {
         label: stick.label(language),
-        babawus: false,
+        mark: Some(Mark::Unusable),
         checking: false,
-        tooltip: Text::NotBackupMedium.get(language).to_owned(),
+        status: Text::NeedsFormatting.get(language).to_owned(),
         eject_tooltip: Text::EjectTooltip.get(language).to_owned(),
     }
 }
@@ -350,10 +351,10 @@ pub fn unprepared_details(stick: &Unprepared, language: Language, advanced: bool
     Details {
         label: stick.label(language),
         mark: Some(Mark::Unusable),
-        status: Text::NotBackupMedium.get(language).to_owned(),
+        status: Text::NeedsFormatting.get(language).to_owned(),
         about: about.join(" · "),
         last_backup: None,
-        explanation: Some(Text::ExplainNotBackupMedium.get(language).to_owned()),
+        explanation: Some(Text::ExplainNeedsFormatting.get(language).to_owned()),
         start_backup: None,
         buttons,
     }

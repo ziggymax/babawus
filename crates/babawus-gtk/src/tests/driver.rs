@@ -227,10 +227,21 @@ impl Babawus {
         self.save_setup(stick, &Config::new());
     }
 
+    /// Puts a file of the user's own on the stick.
+    pub fn add_photo(&self, stick: Stick) {
+        let path = Path::new(stick.root).join("holiday.jpg");
+        self.files.add_file(path, b"", SystemTime::UNIX_EPOCH);
+    }
+
+    /// Whether the file of [`Self::add_photo`] is still there.
+    pub fn has_photo(&self, stick: Stick) -> bool {
+        let path = Path::new(stick.root).join("holiday.jpg");
+        self.files.metadata(&path).is_ok()
+    }
+
     fn save_setup(&self, stick: Stick, config: &Config) {
         let root = Path::new(stick.root);
-        self.files
-            .add_file(root.join("holiday.jpg"), b"", SystemTime::UNIX_EPOCH);
+        self.add_photo(stick);
         self.files.create_dir(&root.join(".babawus")).unwrap();
         save(&*self.files, &UTC, root, config).unwrap();
     }
@@ -307,6 +318,14 @@ impl Babawus {
                 labels.first().is_some_and(|label| label.text() == name)
             })
         })
+    }
+
+    /// Waits until the list shows `status` below the name of the stick named `name`.
+    pub fn sees_in_list(&self, name: &str, status: &str) {
+        wait_for(&format!("{name:?} with {status:?}"), || {
+            let row = self.stick_row(name);
+            (all::<Label>(&row)[1].text() == status).then_some(())
+        });
     }
 
     fn stick_rows(&self) -> Vec<ListBoxRow> {

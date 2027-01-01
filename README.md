@@ -44,7 +44,7 @@ All configuration and data are stored on the stick. The aim is ease of use, not 
 
 Ransomware is partly covered: encrypted files are backed up as new versions, but the older, good versions survive, as long as the medium was not plugged in during the attack.
 
-**The stick belongs to Babawus.** Setting up a stick for Babawus erases everything on it, so you can't set aside part of a stick that you already use for something else. You can put other files on it afterwards, but Babawus doesn't promise to leave them untouched, so use the stick for backups only.
+**The stick belongs to Babawus.** A stick that is formatted as exFAT already can be set up as it is, and the files on it stay. Any other stick has to be formatted first, which erases everything on it. Other files take room from the backups, and Babawus doesn't promise to leave them untouched, so use the stick for backups only.
 
 Once a stick is set up, Babawus never deletes the backup of a file because you deleted the file on the computer. The only backups it ever removes are the oldest versions beyond the number you have chosen to keep (10 by default, 1 to 99). Formatting the stick again erases everything, backups included.
 
@@ -72,7 +72,7 @@ There is a built-in help system that provides general info and specifics on all 
 
 ## File system
 
-Babawus formats its sticks as exFAT, which can be read and written on almost any platform, so a backup can also be read on Windows or a Mac.
+Babawus uses sticks formatted as exFAT, and can format them for you. exFAT can be read and written on almost any platform, so a backup can also be read on Windows or a Mac.
 
 ## Supported platforms
 

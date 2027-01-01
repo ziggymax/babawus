@@ -14,6 +14,7 @@ use crate::language::Language;
 use crate::lock::{LockError, MediumLock, ThisProcess};
 use crate::log::{account_name, new_run_id};
 use crate::media::user_of;
+use crate::medium::make_folders;
 use crate::ports::{Clock, Locks, Randomness};
 use crate::text::Text;
 
@@ -45,8 +46,6 @@ pub enum Opened {
     Unreadable,
     /// The configuration needs a newer Babawus, and must not be written.
     NewerFormat,
-    /// There is no configuration any more.
-    NotBabawus,
 }
 
 /// The configuration being changed, and what was last saved.
@@ -60,6 +59,9 @@ pub struct Editor {
     on_medium: Vec<OsString>,
     /// The configuration was damaged, so it should be checked and saved.
     pub damaged: bool,
+    /// The device of a medium that Babawus hasn't been used with yet, whose folders are still to
+    /// be made.
+    new_on: Option<u64>,
 }
 
 /// Why saving failed.
@@ -93,20 +95,30 @@ impl From<LockError> for SaveError {
 }
 
 impl Editor {
-    /// Reads the configuration of `medium`, to change it.
+    /// Reads the configuration of `medium`, to change it. A medium without one gets an empty one,
+    /// and nothing is written to it until something is added and saved (I-212).
     pub fn open(medium: &Medium) -> error::Result<Opened> {
+        let mut new_on = None;
         let (config, damaged) = match config::load(medium.files, medium.root)? {
             Loaded::Ready(config) => (config, false),
             Loaded::Damaged(Some(config)) => (config, true),
             Loaded::Damaged(None) => return Ok(Opened::Unreadable),
             Loaded::NewerFormat => return Ok(Opened::NewerFormat),
-            Loaded::Missing => return Ok(Opened::NotBabawus),
+            // Where the medium was mounted may have gone with it, which also looks like no file.
+            Loaded::Missing if !medium.files.is_there(medium.root) => {
+                return Err(error::Kind::NotFound.into());
+            }
+            Loaded::Missing => {
+                new_on = Some(medium.files.metadata(medium.root)?.device);
+                (Config::new(), false)
+            }
         };
         Ok(Opened::Editing(Self {
             saved: (!damaged).then(|| config.clone()),
             config,
             on_medium: folders_on_medium(medium.files, medium.root)?,
             damaged,
+            new_on,
         }))
     }
 
@@ -119,6 +131,7 @@ impl Editor {
             saved: None,
             on_medium: folders_on_medium(medium.files, medium.root)?,
             damaged: false,
+            new_on: None,
         })
     }
 
@@ -205,11 +218,21 @@ impl Editor {
     pub fn save(&mut self, medium: &Medium, here: &Here) -> Result<(), SaveError> {
         let mut config = self.config.clone();
         config.note_hostname(&here.this.computer_id, here.hostname);
+        // The lock needs a folder. Where the medium was mounted may still be there without it, and
+        // nothing may be written to the computer's own disk instead.
+        if let Some(device) = self.new_on {
+            let root = medium.files.metadata(medium.root).map_err(SaveError::Io)?;
+            if root.device != device {
+                return Err(SaveError::Io(error::Kind::NotFound.into()));
+            }
+            make_folders(medium.files, medium.root).map_err(SaveError::Io)?;
+        }
         let _lock = self.lock(medium, here)?;
         config::save(medium.files, here.clock, medium.root, &config)?;
         self.config = config.clone();
         self.saved = Some(config);
         self.damaged = false;
+        self.new_on = None;
         Ok(())
     }
 

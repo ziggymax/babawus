@@ -94,7 +94,7 @@ impl FormatPage {
         target_text.append(&target_contents);
         let target = Box::new(Orientation::Horizontal, SPACING);
         target.add_css_class("babawus-format-target");
-        target.append(&icons::image(&icons::stick(false), 32));
+        target.append(&icons::image(&icons::stick(None), 32));
         target.append(&target_text);
         let no_drives = label(Some("babawus-status"));
         let label_heading = label(Some("babawus-next-step"));

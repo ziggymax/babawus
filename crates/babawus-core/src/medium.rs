@@ -5,8 +5,10 @@
 use crate::error;
 use std::path::Path;
 
-use crate::fs::FileSystem;
+use crate::fs::{FileKind, FileSystem};
 
+/// Where everything of Babawus's own is.
+pub const BABAWUS_FOLDER: &str = ".babawus";
 pub const CONFIG_FILE: &str = ".babawus/babawus_config";
 pub const LOG_FILE: &str = ".babawus/babawus_log.txt";
 pub const LOCK_FILE: &str = ".babawus/lock";
@@ -14,6 +16,21 @@ pub const TEMP_FOLDER: &str = ".babawus/tmp";
 pub const BACKUP_FOLDER: &str = "backup";
 
 const REPLACEMENT: &str = "replacement";
+
+/// Makes Babawus's folders on the medium, where they aren't there yet.
+pub(crate) fn make_folders(medium: &dyn FileSystem, root: &Path) -> error::Result<()> {
+    for folder in [BABAWUS_FOLDER, BACKUP_FOLDER] {
+        let folder = root.join(folder);
+        if let Err(error) = medium.create_dir(&folder) {
+            let there = error.kind() == error::Kind::AlreadyExists
+                && medium.metadata(&folder)?.kind == FileKind::Dir;
+            if !there {
+                return Err(error);
+            }
+        }
+    }
+    Ok(())
+}
 
 /// Reads a whole file.
 pub fn read_file(fs: &dyn FileSystem, path: &Path) -> error::Result<Vec<u8>> {

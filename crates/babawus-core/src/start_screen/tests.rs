@@ -77,8 +77,10 @@ fn marks_group_the_statuses_by_what_can_be_done() {
     };
     assert_eq!(Mark::of(&in_progress), Mark::Attention);
     assert_eq!(Mark::of(&Status::NeedsAttention), Mark::Attention);
-    assert_eq!(Mark::of(&Status::WriteProtected), Mark::Unusable);
-    assert_eq!(Mark::of(&Status::NotBackupMedium), Mark::Unusable);
+    assert_eq!(Mark::of(&Status::New), Mark::Attention);
+    let write_protected = Status::WriteProtected { babawus: true };
+    assert_eq!(Mark::of(&write_protected), Mark::Unusable);
+    assert_eq!(Mark::of(&Status::NeedsFormatting), Mark::Unusable);
 }
 
 #[test]
@@ -87,17 +89,45 @@ fn a_row_shows_a_spinner_and_a_grey_stick_until_it_is_checked() {
     let row = row(&medium, None, en());
     assert_eq!(row.label, "BACKUP-A");
     assert!(row.checking);
-    assert!(!row.babawus);
-    assert_eq!(row.tooltip, "Checking…");
+    assert_eq!(row.mark, None);
+    assert_eq!(row.status, "Checking…");
     assert_eq!(row.eject_tooltip, "Make this stick safe to pull out");
 }
 
 #[test]
-fn only_a_babawus_medium_has_a_coloured_stick() {
+fn a_row_says_how_ready_the_stick_is_in_words_and_colour() {
     let medium = medium("sdb", "BACKUP-A");
-    assert!(row(&medium, Some(&checked(Status::NotSetUp)), en()).babawus);
-    assert!(row(&medium, Some(&checked(Status::WriteProtected)), en()).babawus);
-    assert!(!row(&medium, Some(&checked(Status::NotBackupMedium)), en()).babawus);
+    let shown = |checked: Checked| {
+        let row = row(&medium, Some(&checked), en());
+        (row.status, row.mark.unwrap())
+    };
+    let not_set_up = ("Not set up for you".to_owned(), Mark::Attention);
+    assert_eq!(shown(ready(None)), ("Ready".to_owned(), Mark::Ready));
+    assert_eq!(shown(checked(Status::NotSetUp)), not_set_up);
+    assert_eq!(shown(checked(Status::New)), not_set_up);
+    assert_eq!(
+        shown(checked(Status::NeedsFormatting)),
+        ("Needs formatting".to_owned(), Mark::Unusable)
+    );
+}
+
+#[test]
+fn a_stick_without_a_label_is_called_by_its_size() {
+    let medium = medium("sdb", " ");
+    assert_eq!(row(&medium, None, en()).label, "15.5 GB");
+}
+
+#[test]
+fn a_new_exfat_stick_can_be_set_up_without_formatting_it() {
+    let new = Checked {
+        has_history: false,
+        ..checked(Status::New)
+    };
+    let details = details_of(Some(&new), true);
+
+    assert_eq!(actions(&details), [Action::Prepare, Action::ChangeSetup]);
+    assert!(!details.start_backup.unwrap().enabled);
+    assert!(details.explanation.unwrap().contains("Change setup…"));
 }
 
 #[test]
@@ -182,7 +212,7 @@ fn start_backup_is_shown_for_a_babawus_medium_but_only_works_when_it_is_ready() 
 #[test]
 fn start_backup_is_not_shown_for_another_medium_or_until_it_is_checked() {
     assert_eq!(details_of(None, false).start_backup, None);
-    let other = checked(Status::NotBackupMedium);
+    let other = checked(Status::NeedsFormatting);
     assert_eq!(details_of(Some(&other), false).start_backup, None);
 }
 
@@ -196,7 +226,7 @@ fn the_users_actions_appear_when_they_apply() {
 
     let no_history = Checked {
         has_history: false,
-        ..checked(Status::NotBackupMedium)
+        ..checked(Status::NeedsFormatting)
     };
     let details = details_of(Some(&no_history), false);
     assert_eq!(actions(&details), []);
@@ -207,7 +237,7 @@ fn the_advanced_actions_only_appear_with_advanced() {
     let details = details_of(Some(&checked(Status::NotSetUp)), true);
     let all = [Action::ShowHistory, Action::Prepare, Action::ChangeSetup];
     assert_eq!(actions(&details), all);
-    let details = details_of(Some(&checked(Status::NotBackupMedium)), true);
+    let details = details_of(Some(&checked(Status::NeedsFormatting)), true);
     assert!(!actions(&details).contains(&Action::ChangeSetup));
 }
 
@@ -235,7 +265,7 @@ fn a_single_ready_medium_is_selected_by_itself() {
     let b = medium("sdb", "PHOTOS");
     let media = vec![
         (a.clone(), Some(ready(None))),
-        (b, Some(checked(Status::NotBackupMedium))),
+        (b, Some(checked(Status::NeedsFormatting))),
     ];
     assert_eq!(selection(&media, None), Some(&a));
     // The selected medium was removed.
@@ -275,7 +305,7 @@ fn a_stick_open_for_another_account_says_so_and_offers_nothing_to_change_it() {
 
     let medium = medium("sdb", "BACKUP-A");
     let row = row(&medium, Some(&other), en());
-    assert!(!row.babawus, "what is on it is unknown");
+    assert_eq!(row.mark, Some(Mark::Attention));
     assert!(!row.checking);
 }
 
@@ -376,7 +406,7 @@ fn a_stick_without_a_file_system_is_listed_by_its_size() {
     assert_eq!(sticks[0].label(en()), "15.5 GB");
     assert_eq!(unprepared_row(&sticks[0], en()).label, "15.5 GB");
     let details = unprepared_details(&sticks[0], en(), false);
-    assert_eq!(details.status, "Not a backup medium");
+    assert_eq!(details.status, "Needs formatting");
     assert_eq!(
         details.about,
         "Kingston DataTraveler 3.0 · 15.5 GB · No file system"

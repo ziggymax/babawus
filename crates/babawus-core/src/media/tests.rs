@@ -490,38 +490,38 @@ fn a_babawus_medium_mounted_read_only_is_write_protected() {
     let mut setup = Setup::new();
     setup.medium.volume.read_only = true;
 
-    assert_eq!(setup.status(), Status::WriteProtected);
+    assert_eq!(setup.status(), Status::WriteProtected { babawus: true });
 }
 
 #[test]
-fn a_medium_without_a_configuration_is_not_a_backup_medium() {
+fn an_exfat_medium_without_a_configuration_is_new() {
     let setup = Setup::blank();
-    assert_eq!(setup.status(), Status::NotBackupMedium);
+    assert_eq!(setup.status(), Status::New);
 
     let mut setup = Setup::blank();
     setup.medium.volume.read_only = true;
-    assert_eq!(setup.status(), Status::NotBackupMedium);
+    assert_eq!(setup.status(), Status::WriteProtected { babawus: false });
 }
 
 #[test]
-fn a_medium_that_this_account_may_not_read_is_not_a_backup_medium() {
+fn a_medium_that_this_account_may_not_read_is_open_for_another_account() {
     let setup = Setup::new();
     setup
         .files
         .fail_path(root().join(CONFIG_FILE), error::Kind::NoPermission);
 
-    assert_eq!(setup.status(), Status::NotBackupMedium);
+    assert_eq!(setup.status(), Status::OtherAccount);
 }
 
 #[test]
-fn other_file_systems_are_not_backup_media_and_are_not_read() {
+fn other_file_systems_need_formatting_and_are_not_read() {
     let mut setup = Setup::new();
     setup.medium = medium("vfat");
     setup
         .files
         .fail_path(root().join(CONFIG_FILE), error::Kind::Failed);
 
-    assert_eq!(setup.status(), Status::NotBackupMedium);
+    assert_eq!(setup.status(), Status::NeedsFormatting);
 }
 
 #[test]
@@ -544,8 +544,10 @@ fn a_medium_this_account_cannot_reach_is_open_for_another_account() {
 #[test]
 fn only_known_babawus_media_count_as_babawus_media() {
     assert!(Status::NotSetUp.is_babawus());
-    assert!(Status::WriteProtected.is_babawus());
-    assert!(!Status::NotBackupMedium.is_babawus());
+    assert!(Status::WriteProtected { babawus: true }.is_babawus());
+    assert!(!Status::WriteProtected { babawus: false }.is_babawus());
+    assert!(!Status::New.is_babawus());
+    assert!(!Status::NeedsFormatting.is_babawus());
     assert!(!Status::OtherAccount.is_babawus());
 }
 

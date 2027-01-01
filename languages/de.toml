@@ -37,7 +37,7 @@ NotSetUp = "Nicht für dich eingerichtet"
 InProgress = "Sicherung läuft (für {user})"
 NeedsAttention = "Braucht Aufmerksamkeit"
 WriteProtected = "Schreibgeschützt"
-NotBackupMedium = "Kein Sicherungs-Stick"
+NeedsFormatting = "Formatieren nötig"
 OtherAccount = "Für ein anderes Konto geöffnet"
 
 ExplainNotSetUp_5 = "Dieser Stick ist auf diesem Computer nicht für dich eingerichtet. Das geht unter „Erweitert“ mit „Einrichtung ändern …“."
@@ -45,7 +45,7 @@ ExplainInProgress = "Auf diesen Stick läuft gerade eine Sicherung für {user}. 
 ExplainNeedsAttention_6 = "Die Einrichtung auf diesem Stick ist beschädigt oder braucht ein neueres Babawus. Eine beschädigte Einrichtung kann unter „Erweitert“ mit „Einrichtung ändern …“ repariert werden."
 ExplainWriteProtected_7 = "Dieser Stick kann nur gelesen werden, deshalb kann keine Sicherung darauf geschrieben werden. Wenn er einen Schiebeschalter hat, schieb ihn auf „offen“."
 ExplainOtherAccount_8 = "Dieser Stick ist noch für ein anderes Konto auf diesem Computer geöffnet, deshalb kann Babawus ihn nicht ansehen. Wenn ihn sonst niemand benutzt, zieh ihn ab und steck ihn wieder ein."
-ExplainNotBackupMedium_9 = "Dieser Stick ist nicht für Sicherungen mit Babawus eingerichtet. Er kann unter „Erweitert“ mit „Vorbereiten …“ vorbereitet werden."
+ExplainNeedsFormatting_9 = "Babawus kann nur Sticks benutzen, die mit exFAT formatiert sind. Dieser kann unter „Erweitert“ mit „Vorbereiten …“ vorbereitet werden. Dabei wird alles darauf gelöscht."
 
 LastBackupToday = "Letzte Sicherung: heute um {time}"
 LastBackupYesterday = "Letzte Sicherung: gestern um {time}"
@@ -224,7 +224,6 @@ SetupStartNew = "Neue Einrichtung beginnen …"
 SetupStartNewQuestion = "Neue Einrichtung beginnen?"
 SetupStartNewDetail = "Die alte Einrichtung wird beim Speichern ersetzt. Die Sicherungen auf dem Stick bleiben erhalten."
 SetupNewerFormat_48 = "Die Einrichtung auf diesem Stick braucht ein neueres Babawus. Sie kann hier nicht geändert werden."
-SetupNotBabawus_49 = "Dieser Stick hat keine Babawus-Einrichtung mehr."
 SetupOlderVersions = "Ältere Versionen aufbewahren:"
 SetupRunCheckDays = "Erinnern nach Tagen ohne Sicherung:"
 SetupRunCheckDaysDetail = "Wenn sich dieses Konto anmeldet, kann Babawus daran erinnern, eine Sicherung zu machen, wenn die letzte älter ist als so viele Tage, sobald \"Beim Anmelden erinnern\" im Menü unter \"Erweitert\" eingeschaltet ist. 0 heißt nie."
@@ -423,7 +422,7 @@ Du kannst den Stick auch in der Dateiverwaltung öffnen: Deine Dateien liegen im
 
 # Erweiterte Funktionen
 
-Unter "{MenuAdvanced}" im Menü stehen die Funktionen, mit denen ein Stick eingerichtet wird: "{Prepare}" löscht einen Stick und macht ihn für Babawus bereit, und mit "{ChangeSetup}" wählst du, was gesichert wird und für welche Computer und Konten. Ein Fehler kann hier Sicherungen kosten, deshalb fragt Babawus vorher nach. "{MenuAdvanced}" schaltet sich wieder aus, wenn Babawus geschlossen wird.
+Unter "{MenuAdvanced}" im Menü stehen die Funktionen, mit denen ein Stick eingerichtet wird: "{Prepare}" löscht einen Stick und macht ihn für Babawus bereit, und mit "{ChangeSetup}" wählst du, was gesichert wird und für welche Computer und Konten. Ein Fehler kann hier Sicherungen kosten, deshalb fragt Babawus vorher nach. "{MenuAdvanced}" schaltet sich wieder aus, wenn Babawus geschlossen wird. Ein Stick, der schon mit exFAT formatiert ist, braucht kein "{Prepare}": Seine Dateien bleiben erhalten, nehmen den Sicherungen aber Platz weg.
 
 Mit "{MenuReminder}", im Menü, solange "{MenuAdvanced}" eingeschaltet ist, schaut Babawus bei jeder Anmeldung, ob deine letzte Sicherung zu lange her ist, und bietet dann an, eine zu starten. Wie viele Tage zu lange sind, wird für jeden Stick unter "{ChangeSetup}" eingestellt. Das klappt auf jedem Desktop, und ein Eintrag, den du selbst in den "Startprogrammen" des Desktops angelegt hast, zählt auch.
 
@@ -442,7 +441,7 @@ Babawus findet Sticks mit dem Systemdienst udisks2.
 Auf einem Computer kann immer nur ein Babawus laufen, deshalb muss es zuerst im anderen Konto geschlossen werden.
 
 #5
-Jeder Computer und jedes Konto muss zu einem Stick hinzugefügt werden, bevor darauf gesichert werden kann. Das geht unter "{MenuAdvanced}" mit "{ChangeSetup}" und "{SetupAddComputer}".
+Jeder Computer und jedes Konto muss zu einem Stick hinzugefügt werden, bevor darauf gesichert werden kann. Das geht unter "{MenuAdvanced}" mit "{ChangeSetup}" und "{SetupAddComputer}". Dateien, die schon auf dem Stick sind, bleiben erhalten.
 
 #6
 Wurde der Stick mit einem neueren Babawus eingerichtet, installiere diese Version auch hier. Sonst ist die Einrichtung beschädigt: Öffne sie unter "{MenuAdvanced}" mit "{ChangeSetup}", prüfe sie und speichere sie.
@@ -454,7 +453,7 @@ Manche Sticks haben einen kleinen Schiebeschalter. Ein Stick, auf den nicht mehr
 Ein anderes Konto auf diesem Computer hat den Stick geöffnet, deshalb kann dieses Konto ihn nicht benutzen.
 
 #9
-Bereite ihn unter "{MenuAdvanced}" mit "{Prepare}" vor. Dabei wird alles darauf gelöscht, kopiere also vorher, was du behalten willst.
+Babawus braucht das Dateisystem exFAT, und dieser Stick hat ein anderes oder keins. Bereite ihn unter "{MenuAdvanced}" mit "{Prepare}" vor. Dabei wird alles darauf gelöscht, kopiere also vorher, was du behalten willst.
 
 #10
 Der Stick wurde während der Sicherung abgezogen. Was schon darauf ist, ist nicht beschädigt. Steck ihn wieder ein und starte die Sicherung noch einmal: Sie macht dort weiter, wo sie aufgehört hat.
@@ -570,9 +569,6 @@ Beginne sie unter "{MenuAdvanced}" mit "{ChangeSetup}" und "{SetupStartNew}".
 
 #48
 Sie wurde mit einer neueren Version von Babawus gemacht. Installiere diese Version auf diesem Computer.
-
-#49
-Die Einrichtung wurde vom Stick entfernt, während sie hier geöffnet war. Geh zurück. Um den Stick wieder zu benutzen, bereite ihn unter "{MenuAdvanced}" vor. Dabei wird er gelöscht, kopiere also vorher, was du behalten willst.
 
 #50
 Babawus unterscheidet Computer an der Kennung, die das System jeder Installation in /etc/machine-id gibt, und dieser Computer hat keine. Sie lässt sich nur mit Werkzeugen des Systems anlegen, etwa mit "sudo systemd-machine-id-setup" in einem Terminal.

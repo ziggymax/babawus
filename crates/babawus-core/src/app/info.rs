@@ -117,7 +117,7 @@ impl App {
             return;
         };
         let state = InfoState {
-            label: medium.volume.label.clone(),
+            label: medium.name(self.language),
             root: medium.root.clone(),
             view,
         };
