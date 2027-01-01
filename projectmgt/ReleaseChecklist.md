@@ -1,6 +1,6 @@
 # Babawus release checklist
 
-This file is the one place that says how a release is made, and the law for it. **Only the first section, "How to make a release", is followed by hand.** The rest is the release test, run on each test VM (Linux Mint 22.3 and Ubuntu 26.04) on the very packages to be released. It covers what the automated tests can't: how the window looks and feels, real clicks, pulling out a stick, other accounts, and installing the package. Steps that the window tests or the smoke test's run through the app cover are left out (T-254).
+This file is the one place that says how a release is made, and the law for it. **Only the first section, "How to make a release", is followed by hand.** The rest is the release test, run on each test VM (Linux Mint 22.3 and Ubuntu 26.04) on the very packages to be released. It covers what the automated tests can't: how the window looks and feels, real clicks, pulling out a stick, other accounts, and installing the package. Steps that the window tests or the smoke test's run through the app cover are left out (T-254, T-259).
 
 You don't read the release test yourself: `vms/checklist.py` reads it from this file, every step from "Installing" to the end, and shows them to you one at a time. The script has no steps of its own, so running it is running this checklist. To change the release test, change this file; the script only needs changing for a new kind of `<!-- vm: … -->` tag, or when the preparation below changes.
 
@@ -59,7 +59,7 @@ When it says "The VM is ready", no stick is plugged in, Babawus isn't installed,
 
 Each step says what to do, then **→** what should be seen. Texts in quotes are what Babawus shows in English. Run the whole list in English, except where a step says otherwise.
 
-- Each step has one action and what it shows. Where something must be done first that has nothing to check, such as closing Babawus or selecting a stick, the step says so before its action.
+- Each step ends with what to check. What has to be done first, and is checked by the automated tests, the step says before that.
 - A section with a line "Only on:" is done on that VM alone, and the script leaves it out on the other: it tests Babawus more than the desktop, so once is enough (T-254).
 - Each step starts where the one before ended, and each section opens with a line "Start:", the state it starts from: who is logged in, whether Babawus runs, whether Advanced is on, and the sticks.
 - Where the script does something on the VM for a step, such as plugging in a stick, it does it when you press Enter, before it shows the step, so that the step says what it did: "Stick A has been plugged in for you."
@@ -77,127 +77,56 @@ Start: `tester` logged in; Babawus isn't installed; no stick in; {{Package}} in 
 
 ## Formatting (Advanced)
 
-Start: `tester` logged in; Babawus running, in English, Advanced off; no stick in; a terminal open.
+Start: `tester` logged in; Babawus running, in English, Advanced off; no stick in.
 
-- [ ] Stick A has been plugged in for you, alone. → Stick A appears in the list, with its own round Eject button; with a grey stick, as it is blank. <!-- vm: unplug B; plug A -->
-- [ ] Select stick A. → No "Start backup" below it.
-- [ ] Choose Menu → Advanced. → "Turn on the advanced functions?" asks first, with "Cancel" and "Continue".
-- [ ] Press Esc. → Advanced stays off: no marker in the title bar.
-- [ ] Choose Menu → Advanced again, and press "Continue". → The title bar shows an orange "Advanced" marker, and "Prepare…" and, for a Babawus medium, "Change setup…" appear after the everyday buttons. At the start size of 700 wide they wrap onto a second line, and each line is centred.
-- [ ] With stick A selected, press "Prepare…". → "Prepare a stick" names stick A in a highlighted frame at the top, with its maker, size and what is on it; there is no list of drives to choose from. "BACKUP-A" is filled in, beside "Name for the stick:" (keep this name: later steps call stick A "BACKUP-A", and stick B "BACKUP-B"). There is no choice of file system. The warning names the stick and what will be erased. "Erase and format" is greyed out. Nothing on the page needs scrolling.
-- [ ] Type a name with a space in it. → "Use 1 to 11 letters, digits and dashes, with no spaces." shows, and the button stays greyed out.
-- [ ] Put the name back to exactly `BACKUP-A`. → The message goes away.
-- [ ] Tick "I understand that everything on this stick will be erased". → "Erase and format" turns red, and can be pressed.
-- [ ] Press "Erase and format". → "Formatting BACKUP-A…", with no way back, and the window can't be closed. After a few seconds: "BACKUP-A is ready", with a green tick.
-- [ ] Press "Back". → The start screen, with stick A selected, showing "Not set up for you" and an amber "!", and a greyed-out green "Start backup" below stick A's row, whose tooltip says why.
-- [ ] Stick B has been plugged in for you: the one with a grey stick and no name, below BACKUP-A. Select it, and press "Prepare…". → "BACKUP-B" is filled in as its name, since BACKUP-A is taken. <!-- vm: plug B -->
-- [ ] Keep the name, tick "I understand…", and press "Erase and format". → After a few seconds, "BACKUP-B is ready".
-- [ ] Press "Back". → The start screen, with BACKUP-A and BACKUP-B listed.
-- [ ] One Babawus per computer: with Babawus open, switch to the account `standard` without logging out: {{Switch}}, choose `standard`, and type its password (`w standard`). → `standard`'s desktop.
-- [ ] Start Babawus there ({{Find}}, and click "Backup"). → No second window, but a message with Babawus's logo: "Babawus is already open for <your user name> on this computer." and "Ask them to close it, or switch to their account. #4", with an OK button.
-- [ ] Press OK. → The message closes.
-- [ ] Open a terminal, and run `$ ls -l /dev/shm/babawus.lock`. → `-rw-rw-rw-`, owned by `tester`.
-- [ ] Switch back to `tester` the same way: {{Switch}}, choose `tester`, and type its password (`w`). → `tester`'s desktop, with Babawus open as you left it.
-- [ ] Without administrator rights: the script has ended every desktop session, `tester`'s and `standard`'s, which closed Babawus too, and logged the desktop in as `standard`, with both sticks still in. Start Babawus. → Both sticks show "Open for another account", with an amber "!", a grey stick, and only their Eject buttons: no "Start backup", and no buttons in the details. <!-- vm: login standard -->
-- [ ] Turn Advanced on: Menu → Advanced, and "Continue". → Still no "Start backup", and no buttons in the details.
+- [ ] Stick A has been plugged in for you, alone. → It appears in the list, with a round Eject button, and with a grey stick, as it is blank. <!-- vm: unplug B; plug A -->
+- [ ] Choose Menu → Advanced, and press Esc at the question. → The question closes, and there is no marker in the title bar.
+- [ ] Choose Menu → Advanced again, press "Continue", select stick A, and press "Prepare…". → An orange "Advanced" marker in the title bar. "Prepare a stick" names the stick in a highlighted frame at the top, and nothing on the page needs scrolling.
+- [ ] Keep the name `BACKUP-A`, tick "I understand that everything on this stick will be erased", and press "Erase and format", which turns red. → After a few seconds, "BACKUP-A is ready", with a green tick.
+- [ ] Press "Back". Stick B has been plugged in for you: the one with a grey stick and no name. Select it, press "Prepare…", keep the name `BACKUP-B`, tick "I understand…", and press "Erase and format". → "BACKUP-B is ready". <!-- vm: plug B -->
+- [ ] Press "Back". → The start screen, with both sticks, each "Not set up for you" with an amber "!". The selected one has a greyed-out green "Start backup" below its row. At the start size, the buttons in the details wrap onto a second line, and each line is centred.
+
+## Another account
+
+Start: `tester` logged in; Babawus running; stick A (BACKUP-A) and stick B (BACKUP-B) in, both formatted and not set up.
+
+- [ ] With Babawus open, switch to the account `standard` without logging out: {{Switch}}, choose `standard`, and type its password (`w standard`). Start Babawus there ({{Find}}, and click "Backup"). → No second window, but a message with Babawus's logo: "Babawus is already open for <your user name> on this computer.", with an OK button.
+- [ ] Without administrator rights: the script has ended every desktop session, `tester`'s and `standard`'s, which closed Babawus too, and logged the desktop in as `standard`, with both sticks still in. Start Babawus, and turn Advanced on. → Both sticks show "Open for another account", with an amber "!", a grey stick, and only their Eject buttons. <!-- vm: login standard -->
 - [ ] Both sticks have been pulled out and plugged back in for you. → Both sticks show "Not set up for you". <!-- vm: plug A; plug B -->
-- [ ] Select stick A, and press "Prepare…". → "I understand that everything on this stick will be erased" shows without scrolling, with both sticks in.
-- [ ] Keep the name `BACKUP-A`, tick "I understand…", and press "Erase and format". → No password is asked for, and "BACKUP-A is ready".
-- [ ] Press "Back", and select stick B, which `tester` formatted. → "Not set up for you", with "Change setup…".
-- [ ] With stick B selected, press "Change setup…", and "Add this computer and your account". → Your backup profile shows as set up.
-- [ ] Press "Choose what to back up…", tick `StandardTest`, which holds `note.txt`, and press "Done". → The setup again, with `StandardTest` chosen.
-- [ ] Press "Save". → "Stick setup saved."
-- [ ] Press "Back". → The start screen shows stick B as "Ready", "No backup yet".
-- [ ] Press "Start backup". → "All good". Note any password that was asked for, and whose.
-- [ ] The script has ended `standard`'s session, which closed Babawus too, logged the desktop back in as `tester`, and pulled out both sticks and plugged them back in. Start Babawus. → Both sticks are listed, and Advanced is off. <!-- vm: login tester; plug A; plug B -->
-- [ ] Turn Advanced on: Menu → Advanced, and "Continue". → The orange "Advanced" marker.
-- [ ] Turn Advanced off in the menu. → It asks nothing, and the marker and the advanced buttons go away.
-- [ ] Turn Advanced on again, close Babawus, and start it again. → Advanced is off.
-- [ ] Turn Advanced on, select stick A, press "Prepare…", and turn Advanced off in the menu. → The start screen, with Advanced off.
-
-## Setting up
-
-Start: `tester` logged in; Babawus running, Advanced off; stick A (BACKUP-A, exFAT, no setup for `tester`) and stick B (BACKUP-B, exFAT, set up for `standard`) in.
-
-- [ ] Turn Advanced on, select stick A, and press "Change setup…". → "Setup of this stick", with "This computer (…) isn't set up on this stick yet."
-- [ ] Press "Add this computer and your account". → Your backup profile shows as set up, the entry is listed with "(this computer)" and "(you)", with "Older versions to keep: 10" and "Remind after days without a backup: 7", and "Save" can be pressed.
-- [ ] Press "Back". → "Leave without saving?"
-- [ ] Choose "Keep editing". → The setup, still with your profile.
-- [ ] Press "Choose what to back up…". → A tree with "Your home folder" open. Hidden folders don't show, except those holding something chosen or left out, such as `.local`, which holds `.local/share/Trash`, left out by default.
-- [ ] Tick `BabawusTest`, open it, and open `Letters` in it. → Everything in them is ticked, except `Letters/notes.tmp`, which is crossed out, with "Left out by the name pattern *.tmp". The totals count, then show the files and size, with the free space on the stick. Below them, an amber "!" and "2 files and folders have names this stick can't store".
-- [ ] Untick `anna.txt` in `Letters`, and leave it so. → It is crossed out, "Left out", and the totals go down by one file. `Letters` and `BabawusTest` now show partly ticked boxes.
-- [ ] Press "Done". → The setup again.
-- [ ] Press "Save". → "Stick setup saved."
-- [ ] Press "Back". → The start screen shows stick A as "Ready", "No backup yet".
-- [ ] With stick A selected, press "Change setup…", press the + of "Older versions to keep", and turn Advanced off in the menu. → "Leave without saving?"
-- [ ] Choose "Keep editing". → The setup is still showing with the change, and Advanced is still ticked in the menu.
-- [ ] Turn Advanced off in the menu again, and choose "Leave without saving". → The start screen, with Advanced off.
-- [ ] Damage the setup by hand: open a terminal and run `$ {{Editor}} {{Mounted}}/BACKUP-A/.babawus/babawus_config`. In the editor, change `older_versions = 10` to `11` in your backup profile, save it, and close the editor and the terminal. → Nothing to see yet.
-- [ ] Stick A has been pulled out and plugged back in for you. Select it. → "Needs attention". <!-- vm: plug A -->
-- [ ] Turn Advanced on, and press "Change setup…". → It warns that the setup "was changed outside Babawus, or is damaged", and shows 11 in your backup profile.
-- [ ] Set it back to 10, press the + of "Remind after days without a backup" once, and press "Save". → "Stick setup saved."
-- [ ] Press "Back". → Stick A is "Ready" again.
-- [ ] Run `$ cat {{Mounted}}/BACKUP-A/.babawus/babawus_config`. → In your profile, `older_versions = 10`, `run_check_days = 8` and `exclude_files = ["BabawusTest/Letters/anna.txt"]`; the `[babawus]` table has `config_format = 3`, this version of Babawus, and the time it was saved.
+- [ ] Select stick A, press "Prepare…", keep the name `BACKUP-A`, tick "I understand…", and press "Erase and format". → No password is asked for, and "BACKUP-A is ready".
+- [ ] Press "Back", select stick B, which `tester` formatted, press "Change setup…" and "Add this computer and your account", choose `StandardTest` with "Choose what to back up…", and press "Done" and "Save". → "Stick setup saved."
+- [ ] Press "Back", and "Start backup". → "All good", and no password was asked for.
+- [ ] The script has ended `standard`'s session, which closed Babawus too, logged the desktop back in as `tester`, and pulled out both sticks and plugged them back in. Start Babawus. → Both sticks are listed as "Not set up for you". <!-- vm: login tester; plug A; plug B -->
 
 ## Backing up
 
-Start: `tester` logged in; Babawus running, Advanced on; stick A (BACKUP-A, set up for `tester`, no backup yet) and stick B (BACKUP-B) in.
+Start: `tester` logged in; Babawus running, Advanced off; stick A (BACKUP-A, not set up) and stick B (BACKUP-B, set up for `standard`) in.
 
-- [ ] Select stick A, and press "Start backup". → The backup screen fills the window: "Finding the files to back up…", and then "2 files and folders have names this stick can't store", with the full paths of `meeting: notes.txt` and `aux.txt`, each with its reason and number (#25 and #64), and "Back up the rest" and "Cancel". `secret.txt` isn't listed.
-- [ ] Press "Back up the rest". → "Backing up…" with counters and a bar, then "Finishing… Don't pull out the stick yet."
-- [ ] Wait for the verdict. → "Some files were skipped", amber "!", with the skipped files grouped by reason ("Name has characters this stick can't store: 1 file #25" for `meeting: notes.txt`, "Name is one Windows keeps for a device, such as CON or LPT1: 1 file #64" for `aux.txt`, and "Couldn't be read: 1 file #19" for `secret.txt`), "Look up its number in Help to see what to do.", what was copied, and "Last backup: today at" the time it finished.
-- [ ] Press "Back", then "Start backup" again, and "Back up the rest". → "Some files were skipped" again, for the same three files, and it is quick, because nothing else changed.
-- [ ] Press "Back", and turn Advanced off in the menu. → The start screen, with Advanced off.
-- [ ] With stick A selected, press "Show history". → Both runs, the newest at the bottom, each with the time, the verdict, the reason, what was copied, how many were skipped, and whose run it was.
-- [ ] Look beside "Back". → No other button.
-- [ ] Turn Advanced on (Menu → Advanced, and "Continue"). → The history has a button "Open the log" beside "Back".
-- [ ] Press "Open the log". → The text editor opens `babawus-log-BACKUP-A.txt`, with both runs, and it can't be saved over.
-- [ ] Close the text editor. In the main window, press "Back", "Start backup" and "Back up the rest". When it has finished, press "Back", "Show history" and "Open the log". → The log now has the new run's lines too.
-- [ ] Close the text editor, and close Babawus. → Both are closed.
-- [ ] Start Babawus again. → Advanced is off.
-- [ ] Select stick A, and press "What's backed up". → `BabawusTest`, then under "Left out:" the left-out folders, `BabawusTest/Letters/anna.txt`, and the name patterns.
-- [ ] Press "Back", turn Advanced on, select stick B, press "Change setup…", and press "Add “tester”": this computer is on stick B already, from `standard`. → Your backup profile shows as set up.
-- [ ] Press "Choose what to back up…", and tick `BabawusTest`. → The totals, and below them "2 files and folders have names this stick can't store", as on stick A.
-- [ ] Press "Done". → The setup again, with "tester (you) · 1 file or folder chosen".
-- [ ] Press "Save". → "Stick setup saved."
-- [ ] Press "Back". → The start screen shows stick B as "Ready", "No backup yet".
-- [ ] Press "Start backup", "Back up the rest", and wait for the verdict. → "Some files were skipped", for the same three files as on stick A.
-- [ ] Press "Back". → The start screen, with stick B selected.
+- [ ] Turn Advanced on, select stick A, press "Change setup…", "Add this computer and your account" and "Choose what to back up…", tick `BabawusTest`, and open it and `Letters` in it. → The tree is easy to read: `notes.tmp` is crossed out, and below the totals are an amber "!" and "2 files and folders have names this stick can't store".
+- [ ] Press "Done", "Save" and "Back", and then "Start backup". → The two names, each with its reason and number, and "Back up the rest" and "Cancel".
+- [ ] Press "Back up the rest". → "Backing up…", with the bar and the counters moving evenly, and then "Finishing…".
+- [ ] Wait for the verdict. → "Some files were skipped", with an amber "!", and the skipped files below, easy to read.
+- [ ] Press "Back", "Show history" and "Open the log". → The text editor opens `babawus-log-BACKUP-A.txt`, with this run, and it can't be saved over.
+- [ ] Close the text editor, press "Back", and turn Advanced off. → The start screen, with stick A "Ready".
 
 ## Restoring
 
 Only on: `ubuntu-26.04`
 
-Start: `tester` logged in; Babawus running, Advanced on; stick A and stick B in, each with a backup of `BabawusTest`.
+Start: `tester` logged in; Babawus running; stick A, with a backup of `BabawusTest`, and stick B in.
 
-- [ ] Select stick B, and press "Restore files…". → A window "Restore from BACKUP-B", headed "Restore files for" you, with "Your home folder" open, `BabawusTest` in it, "Versions" on the right with "Select a file to see its versions.", and "Put them back in the folders they came from" chosen. "Restore" is greyed out, and its tooltip says to tick first.
-- [ ] Open `BabawusTest` and `Photos`, and select `big.bin`. → Its versions on the right: "Newest copy, changed" with a date and "2.1 GB", and older versions, if any, each "Replaced" with a date.
-- [ ] Tick `Letters`, and untick `anna.txt` in it. → `anna.txt` is crossed out, "Left out", and `Letters`, `BabawusTest` and "Your home folder" show partly ticked boxes.
-- [ ] Choose "Put them in another folder:", which shows a new folder such as `Restored from BACKUP-B` with the date and time, and press "Restore". → "1 file restored (", its size and ")." and "Open folder". The ticks are cleared, the folders stay open, and another folder is suggested.
-- [ ] Press "Open folder". → The file manager shows the folder, with `BabawusTest/Letters/old/draft.txt` in it, with its old modification date.
-- [ ] Close the file manager, and delete the folder: `$ rm -r ~/"Restored from BACKUP-B"*`. → No output.
-- [ ] In the Restore window, tick `anna.txt` in `Letters`, choose "Put them back in the folders they came from", and press "Restore". → "One of the files is already there", with "Replace them", "Keep both", "Skip them" and "Cancel".
-- [ ] Press "Keep both". → "1 file restored (", its size and ")." `Letters` now also has `anna (` with a date and time `).txt`.
-- [ ] Delete that copy: `$ rm ~/BabawusTest/Letters/anna\ \(*`. → No output.
-- [ ] Empty the computer's file cache, or the 2 GB are read from it in a few seconds, too fast to press "Cancel": `$ sync; echo 3 | sudo tee /proc/sys/vm/drop_caches`. → It prints `3`.
-- [ ] Tick `big.bin`, choose "Put them in another folder:", press "Restore", and while it shows "Restoring… 0 of 1 files" and the bar, press "Cancel". → "The restore was stopped. Nothing was restored."
-- [ ] Look in the folder: `$ ls -A ~/"Restored from BACKUP-B"*`. → No `big.bin`, and no other file.
-- [ ] Delete the folder: `$ rm -r ~/"Restored from BACKUP-B"*`, and empty the file cache again: `$ sync; echo 3 | sudo tee /proc/sys/vm/drop_caches`. → It prints `3`.
-- [ ] Start the same restore of `big.bin` to another folder, and press "Close", beside "Restore", while it runs. → "Stop restoring?"
-- [ ] Choose "Stop". → The Restore window closes.
-- [ ] Delete the folder: `$ rm -r ~/"Restored from BACKUP-B"*`. → No output.
-- [ ] In the main window, with stick B selected, press "Restore files…" again. → The whole window shows again, as the first time, not an empty frame.
-- [ ] While the Restore window is open, press stick B's Eject button in the main window. → The Restore window closes, and "You can pull out BACKUP-B now.", with OK.
-- [ ] Press OK. → Stick B has left the list.
-- [ ] Stick B has been pulled out and plugged back in for you. → It is listed again, as BACKUP-B. <!-- vm: plug B -->
+- [ ] Select stick A, press "Restore files…", open `BabawusTest`, and tick `Letters`. → A window "Restore from BACKUP-A", easy to read, with nothing cut off.
+- [ ] Choose "Put them in another folder:", press "Restore", and then "Open folder". → The file manager shows the new folder, with `BabawusTest/Letters/old/draft.txt` in it, with its old modification date.
+- [ ] Close the file manager, press "Choose another folder…" in the Restore window, and pick a folder. → The system's folder dialog opens, and the folder you picked shows in the window.
+- [ ] Press "Close", and delete the restored files in a terminal: `$ rm -r ~/"Restored from BACKUP-A"*`. → The Restore window closes, and the command gives no output.
 
 ## Every screen in German and Danish
 
 Only on: `ubuntu-26.04`
 
-Start: `tester` logged in; Babawus running, in English, Advanced on; stick A and stick B in, each with backups, so that every screen can be reached.
+Start: `tester` logged in; Babawus running, in English; stick A in, with a backup, so that every screen can be reached.
 
-- [ ] Choose Menu → Language → Deutsch. Look through the screens once, as far as you like, and at least these two: select stick B and press "Restore files…", then close it; and select stick A, press "Change setup…" and "Choose what to back up…", where `BabawusTest/Letters/anna.txt` is left out, then "Cancel" and "Back", choosing to leave without saving if asked. End on the start screen. → No English left, no text cut off, and wording that reads well. Note any wording to change.
+- [ ] Turn Advanced on, and choose Menu → Language → Deutsch. Look through the screens once, as far as you like, and at least these two: select stick A and press "Restore files…", then close it; and press "Change setup…" and "Choose what to back up…", then "Cancel" and "Back", choosing to leave without saving if asked. End on the start screen. → No English left, no text cut off, and wording that reads well. Note any wording to change.
 - [ ] Choose Menu → Language → Dansk, and look through the same screens, ending on the start screen. → No English or German left, no text cut off, and wording that reads well. Note any wording to change.
 - [ ] Choose Menu → Language → English, and turn Advanced off. → Back to English, with Advanced off.
 
@@ -205,89 +134,49 @@ Start: `tester` logged in; Babawus running, in English, Advanced on; stick A and
 
 Only on: `ubuntu-26.04`
 
-Start: `tester` logged in; Babawus running, in English, Advanced off; stick A and stick B in.
+Start: `tester` logged in; Babawus running, in English.
 
-- [ ] Choose Menu → Help. → A window "Help" opens, with a search field, "Search the Help", that has the focus, and sections from "What Babawus does" to "Messages". It isn't modal: the main window can still be used while it is open.
-- [ ] Click the main window, and press F1. → No second Help window: the open one comes to the front.
-- [ ] Type `stick` in the search field. → Every "stick" is yellow, the first is orange, and it says "1 of" the number found.
-- [ ] Press Enter, then Shift+Enter. → "2 of …", then "1 of …" again, the orange match moving with it.
-- [ ] Close Babawus. → The Help window closes with it.
-
-## The reminder at login
-
-Start: `tester` logged in; Babawus closed, or open on Mint, where "Help" is left out; stick A and stick B in; a terminal open. The last backup was to stick B, in "Backing up".
-
-- [ ] Close Babawus, if it is open. In the terminal, run `$ cat ~/.local/state/babawus/last_backup`. → The time of the last backup, to stick B, and `run_check_days = 7`, from stick B's setup: this file follows the stick backed up last.
-- [ ] Run `$ babawus --checklastbackup`. → Nothing shows, and the command ends at once.
-- [ ] Make the last backup 9 days old: `$ sed -i "s/^last_backup = .*/last_backup = \"$(date -d '9 days ago' '+%Y-%m-%d %H:%M:%S %z')\"/" ~/.local/state/babawus/last_backup`. → No output.
-- [ ] Run `$ babawus --checklastbackup`. → A small window with the elephant: "Your last backup was 9 days ago.", "Do you want to back up now?", "Not now" and "Back up now".
-- [ ] Press "Not now". → Babawus closes, and the terminal's prompt is back.
-- [ ] Run `$ babawus --checklastbackup` again, and press "Back up now". → The normal window opens.
-- [ ] Select stick A, press "Start backup" and "Back up the rest", and wait for the verdict. → "Some files were skipped", as before.
-- [ ] Close Babawus, and run `$ cat ~/.local/state/babawus/last_backup`. → Today's time again, and `run_check_days = 8`, from stick A's setup.
-- [ ] Start Babawus ({{Find}}, and click "Backup"), and open the menu. → No "Remind me at login".
-- [ ] Turn on Advanced, and open the menu again. → "Remind me at login" is in the menu, between Advanced and Help, not ticked.
-- [ ] Tick "Remind me at login", close Babawus, and run `$ ls ~/.config/autostart`. → `io.github.ziggymax.Babawus-reminder.desktop`.
-- [ ] Make the last backup 9 days old again: `$ sed -i "s/^last_backup = .*/last_backup = \"$(date -d '9 days ago' '+%Y-%m-%d %H:%M:%S %z')\"/" ~/.local/state/babawus/last_backup`. Then restart the VM: `$ sudo systemctl reboot`. It logs in as `tester` by itself. → The reminder shows after login.
-- [ ] Press "Not now". → The reminder closes.
-- [ ] Open a terminal again, and keep it open. Start Babawus, turn on Advanced, and open the menu. → "Remind me at login" is ticked.
-- [ ] Untick it, and run `$ ls ~/.config/autostart`. → The entry is gone.
-- [ ] Close Babawus. **Linux Mint only:** open the menu in the lower left, type "Startup Applications" and open it. Press "+", choose "Custom command", enter "Babawus reminder" as the name and `babawus --checklastbackup` as the command, and press "Add". Start Babawus, and turn on Advanced. → "Remind me at login" is ticked. (On Ubuntu, pass this step.)
-- [ ] **Linux Mint only:** untick "Remind me at login". → In "Startup Applications", "Babawus reminder" is still listed, switched off. Select it, press "−" to remove it, close "Startup Applications", and close Babawus. (On Ubuntu, pass this step.)
-
-## Cancelling and closing
-
-Only on: `ubuntu-26.04`
-
-Start: `tester` logged in; Babawus closed; stick A and stick B in.
-
-- [ ] `big.bin` has been changed for you, so that a backup has 2 GB to copy. Start Babawus, select stick A, and press "Start backup", and then "Cancel" below the list of names. → The start screen again, at once or after "Stopping at a safe point…", without a question or a verdict. <!-- vm: touch big.bin -->
-- [ ] Press "Start backup" and "Back up the rest". → "Backing up…", with the bar moving.
-- [ ] Press "Cancel" while it says "Backing up…". → "Stop the backup?"
-- [ ] Choose "Keep going". → It carries on. Wait for the verdict: "Some files were skipped".
-- [ ] `big.bin` has been changed for you again, as the backup in the step before copied it. Press "Back", "Start backup" and "Back up the rest", press "Cancel" while it says "Backing up…", and choose "Stop backup" at once: the copy goes on while Babawus asks, and if it finishes first, the question goes away. → It stops soon: "Backup not finished", "You stopped the backup." <!-- vm: touch big.bin -->
-- [ ] Press "Back", "Start backup" and "Back up the rest", and close the window while it copies. → The same question: "Stop the backup?"
-- [ ] Choose "Stop backup". → Babawus closes once the run has ended.
-- [ ] Start Babawus, select stick A, and press "Show history". → The stopped runs show as "Backup not finished".
-- [ ] Press "Back". → The start screen, with stick A selected.
+- [ ] Press F1, and type `stick`. → The Help opens with the search field ready to type in. Every "stick" is yellow, and the first is orange.
+- [ ] Press Enter, then Shift+Enter, and close the Help. → The orange match moves on, and back again.
 
 ## Pulling out a stick
 
 Only on: `ubuntu-26.04`
 
-Start: `tester` logged in; Babawus running, on the start screen, Advanced off; stick A selected; stick A and stick B in.
+Start: `tester` logged in; Babawus running, on the start screen; stick A, with a backup, and stick B in.
 
-- [ ] `big.bin` has been changed for you again. Start a backup to stick A, and press "Back up the rest". As soon as it says "Backing up…", pass this step: the next one pulls stick A out when you press Enter. → "Backing up…", with the bar moving. <!-- vm: touch big.bin -->
-- [ ] Stick A has been pulled out for you, in the middle of the backup. → "Backup not finished", "The stick was removed. #10", and "Run the backup again. If it happens again, look up its number in Help." Files skipped before the pull may be listed, such as `meeting: notes.txt`, but nothing that the pull caused: no "Couldn't be written". Note what was listed. <!-- vm: unplug A -->
-- [ ] Stick A has been plugged back in for you. Press "Back", select stick A, start a backup, and press "Back up the rest". → It finishes, catching up on `big.bin`, and "Copied:" ends with "about" and a speed in MB/s. <!-- vm: plug A -->
-- [ ] Press "Back", and "Show history". → The interrupted run shows as "Backup not finished", "The backup was interrupted. #11", and the run that caught up after it.
-- [ ] Press "Back", start a backup to stick A again, and press "Back up the rest". → "Some files were skipped", quickly.
+- [ ] `big.bin` has been changed for you, so that a backup has 2 GB to copy. Select stick A, press "Start backup", and "Back up the rest". As soon as it says "Backing up…", pass this step: the next one pulls stick A out when you press Enter. → "Backing up…", with the bar moving. <!-- vm: touch big.bin -->
+- [ ] Stick A has been pulled out for you, in the middle of the backup. → "Backup not finished", "The stick was removed. #10". Files skipped before the pull may be listed, such as `meeting: notes.txt`, but nothing that the pull caused: no "Couldn't be written". <!-- vm: unplug A -->
+- [ ] Stick A has been plugged back in for you. Press "Back", select stick A, press "Start backup", and "Back up the rest". → It finishes, catching up on `big.bin`, and "Copied:" ends with "about" and a speed in MB/s. <!-- vm: plug A -->
+- [ ] Press "Back". → The start screen, with stick A "Ready".
 
 There is no step for pulling out a stick during "Finishing…": it lasted less than a third of a second, too short to hit by hand. The automated tests cover it.
 
 ## Ejecting
 
-Start: `tester` logged in; Babawus running, showing the verdict of a backup to stick A, or closed on Mint, where "Pulling out a stick" is left out; stick A and stick B in; a terminal open.
+Start: `tester` logged in; Babawus running, on the start screen; stick A and stick B in.
 
-- [ ] If Babawus is closed, start it, select stick A, and press "Start backup" and "Back up the rest". → "Some files were skipped", with "Eject BACKUP-A" below.
-- [ ] Press "Eject BACKUP-A". → "Ejecting BACKUP-A…", then a pop-up: "You can pull out BACKUP-A now.", with OK. The stick's light goes out, and it leaves the file manager.
-- [ ] Press OK. → The start screen, without stick A.
-- [ ] Stick A has been pulled out and plugged back in for you. → BACKUP-A is listed again. <!-- vm: plug A -->
-- [ ] In the terminal, go onto the stick: `$ cd {{Mounted}}/BACKUP-A`. Then press stick A's Eject button in the list. → A pop-up: "BACKUP-A is still in use by a program, for example a terminal or a file being copied. Close it, or wait until it has finished, and try again. #33"
-- [ ] Press OK. → Stick A stays in the list. (A file manager window showing the stick doesn't keep it in use: it just closes when the stick is ejected.)
-- [ ] In the terminal, leave the stick: `$ cd ~`. Press stick A's Eject button again. → A pop-up: "You can pull out BACKUP-A now."
-- [ ] Press OK. → The start screen, without stick A.
-- [ ] Both sticks have been pulled out and plugged back in for you. Select stick A. → Both are listed, and stick A is selected, with "Start backup" below it. <!-- vm: plug A; plug B -->
-- [ ] Press stick B's Eject button. → A pop-up: "You can pull out BACKUP-B now."
-- [ ] Press OK. → Stick B has left the list, and stick A is still selected, with "Start backup" below it.
+- [ ] Open a terminal, and go onto the stick: `$ cd {{Mounted}}/BACKUP-A`. Then press stick A's Eject button in the list. → A pop-up: "BACKUP-A is still in use by a program, for example a terminal or a file being copied. Close it, or wait until it has finished, and try again. #33"
+- [ ] Press OK, leave the stick in the terminal: `$ cd ~`, and press stick A's Eject button again. → A pop-up: "You can pull out BACKUP-A now.", and the stick has left the file manager.
+- [ ] Press OK. → Stick A has left the list.
+
+## The reminder at login
+
+Start: `tester` logged in; Babawus running; stick A ejected, after a backup today; a terminal open.
+
+- [ ] Turn Advanced on, tick "Remind me at login" in the menu, and close Babawus. In the terminal, run `$ babawus --checklastbackup`. → Nothing shows, and the command ends at once, as the last backup was today.
+- [ ] Make the last backup 9 days old: `$ sed -i "s/^last_backup = .*/last_backup = \"$(date -d '9 days ago' '+%Y-%m-%d %H:%M:%S %z')\"/" ~/.local/state/babawus/last_backup`. Then restart the VM: `$ sudo systemctl reboot`. It logs in as `tester` by itself. → After login, a small window with the elephant: "Your last backup was 9 days ago.", "Do you want to back up now?", "Not now" and "Back up now".
+- [ ] Press "Back up now". → The normal window opens.
+- [ ] Turn Advanced on, and open the menu. → "Remind me at login" is ticked. Untick it.
+- [ ] Close Babawus. **Linux Mint only:** open the menu in the lower left, type "Startup Applications" and open it. Press "+", choose "Custom command", enter "Babawus reminder" as the name and `babawus --checklastbackup` as the command, and press "Add". Start Babawus, and turn on Advanced. → "Remind me at login" is ticked. (On Ubuntu, pass this step.)
+- [ ] **Linux Mint only:** untick "Remind me at login". → In "Startup Applications", "Babawus reminder" is still listed, switched off. Select it, press "−" to remove it, close "Startup Applications", and close Babawus. (On Ubuntu, pass this step.)
 
 ## Updating
 
-Start: `tester` logged in; Babawus running; stick A in, stick B ejected; a terminal open.
+Start: `tester` logged in; Babawus closed, or open on Ubuntu; stick A ejected, stick B in.
 
-- [ ] Close Babawus. → It closes.
-- [ ] The script has built a package one patch version newer on the host, and copied it into Downloads. {{Update}}. → It installs over the old one, as an update. <!-- vm: newer-package -->
-- [ ] Start Babawus. → It runs, in English, with stick A listed.
+- [ ] The script has built a package one patch version newer on the host, and copied it into Downloads. Close Babawus, if it is open, and open a terminal. {{Update}}. → It installs over the old one, as an update. <!-- vm: newer-package -->
+- [ ] Stick A has been plugged in for you. Start Babawus. → It runs, in English, with stick A listed. <!-- vm: plug A -->
 - [ ] Select stick A, and press "Show history". → The history is as before.
 - [ ] Run `$ ls /usr/share/babawus/languages`. → `da.toml  de.toml  en.toml`.
 

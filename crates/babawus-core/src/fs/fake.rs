@@ -14,7 +14,7 @@
 //! Names are case-sensitive, as on the computer's own disk. A stick is always exFAT, which
 //! ignores case, so a test of a stick uses [`FakeFs::exfat`].
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -82,8 +82,26 @@ struct State {
     ignore_case: bool,
     raise_on_sync: Option<Arc<AtomicBool>>,
     medium_sync_takes: Duration,
+    held: HashSet<PathBuf>,
     bad_content: Option<Vec<u8>>,
     write_error_to_report: bool,
+}
+
+/// Keeps opening one file, or flushing one medium, waiting until it is dropped. See
+/// [`FakeFs::hold`].
+#[must_use]
+pub struct Held {
+    fake: FakeFs,
+    path: PathBuf,
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        // The lock is taken even after a panic, or what waits would wait for good.
+        let state = self.fake.state.lock();
+        let mut state = state.unwrap_or_else(|error| error.into_inner());
+        state.held.remove(&self.path);
+    }
 }
 
 /// The error the fake gives once its medium has been pulled out.
@@ -290,6 +308,23 @@ impl FakeFs {
         self.state().medium_sync_takes = time;
     }
 
+    /// Makes opening the file at exactly `path`, or flushing the medium there, wait until what
+    /// this gives is dropped. So a test can look at what is shown in the middle of a copy.
+    pub fn hold(&self, path: impl AsRef<Path>) -> Held {
+        let path = path.as_ref().to_owned();
+        self.state().held.insert(path.clone());
+        Held {
+            fake: self.clone(),
+            path,
+        }
+    }
+
+    fn wait_while_held(&self, path: &Path) {
+        while self.state().held.contains(path) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
     /// Makes every operation on exactly `path` fail with `kind`, for example to test a file that
     /// can't be read.
     pub fn fail_path(&self, path: impl AsRef<Path>, kind: Kind) {
@@ -376,6 +411,7 @@ impl FileSystem for FakeFs {
     }
 
     fn open(&self, path: &Path) -> Result<Box<dyn ReadFile>> {
+        self.wait_while_held(path);
         let state = self.state();
         let path = &state.resolve(path);
         state.check(path)?;
@@ -485,6 +521,7 @@ impl FileSystem for FakeFs {
     }
 
     fn sync_medium(&self, path: &Path) -> Result<()> {
+        self.wait_while_held(path);
         let mut state = self.state();
         std::thread::sleep(state.medium_sync_takes);
         let path = &state.resolve(path);
