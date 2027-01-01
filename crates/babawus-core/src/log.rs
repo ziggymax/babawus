@@ -14,6 +14,7 @@ use crate::fs::FileSystem;
 use crate::identity::hex;
 use crate::medium::{LOG_FILE, read_file, replace_file};
 use crate::ports::Randomness;
+use crate::text_copy::write_to_read;
 use crate::time::parse_log_timestamp;
 use crate::verdict::{Reason, Verdict};
 
@@ -349,20 +350,7 @@ pub fn copy_log(
     to: &Path,
 ) -> error::Result<PathBuf> {
     let contents = read_log(files, root)?;
-    // Another system can have given the stick any label.
-    let label: String = label
-        .chars()
-        .map(|c| if c.is_alphanumeric() { c } else { '-' })
-        .collect();
-    let copy = to.join(format!("babawus-log-{label}.txt"));
-    match files.remove_file(&copy) {
-        Err(error) if error.kind() != error::Kind::NotFound => return Err(error),
-        _ => {}
-    }
-    let mut file = files.create_new(&copy)?;
-    file.write_all(&contents)?;
-    file.set_read_only()?;
-    Ok(copy)
+    write_to_read(files, to, "log", label, &contents)
 }
 
 fn read_log(medium: &dyn FileSystem, root: &Path) -> error::Result<Vec<u8>> {

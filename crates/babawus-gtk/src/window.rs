@@ -5,6 +5,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -365,6 +366,8 @@ impl Window {
         };
         clicked(&self.backup_page.cancel, Intent::StopBackup);
         clicked(&self.backup_page.back_up_the_rest, Intent::BackUpTheRest);
+        clicked(&self.backup_page.show_skipped, Intent::ShowSkipped);
+        clicked(&self.choose_page.show_skipped, Intent::ShowSkipped);
         clicked(&self.backup_page.eject, Intent::EjectBackedUp);
         clicked(&self.backup_page.back, Intent::Back);
         clicked(&self.info_page.back, Intent::Back);
@@ -512,20 +515,23 @@ impl Window {
         self.update();
     }
 
+    /// Opens `text` in the user's text editor, and tells the app `failed` if it can't.
+    fn open_text(&self, text: PathBuf, failed: Intent) {
+        let uri = gio::File::for_path(text).uri();
+        let opened = gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>);
+        if let Err(error) = opened {
+            eprintln!("Babawus could not open {uri}: {error}");
+            self.app.borrow_mut().intent(failed);
+        }
+    }
+
     /// Does what the app asks of the window, and draws its view.
     fn update(self: &Rc<Self>) {
         let effects = self.app.borrow_mut().take_effects();
         for effect in effects {
             match effect {
-                Effect::OpenLog(log) => {
-                    let uri = gio::File::for_path(log).uri();
-                    let opened =
-                        gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>);
-                    if let Err(error) = opened {
-                        eprintln!("Babawus could not open the log: {error}");
-                        self.app.borrow_mut().intent(Intent::LogNotOpened);
-                    }
-                }
+                Effect::OpenLog(log) => self.open_text(log, Intent::LogNotOpened),
+                Effect::OpenSkipped(list) => self.open_text(list, Intent::SkippedNotOpened),
                 Effect::OpenRestore(name) => self.open_restore(name),
                 Effect::CloseRestore(name) => {
                     let restore_window = self.restore_windows.borrow_mut().remove(&name);

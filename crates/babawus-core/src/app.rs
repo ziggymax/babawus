@@ -24,6 +24,7 @@ use crate::settings::Settings;
 use crate::start_screen::Action;
 use crate::text::Text;
 use crate::time::{ClockTime, local_clock};
+use crate::work::Job;
 
 mod backup;
 mod choose;
@@ -31,6 +32,7 @@ mod format;
 mod info;
 mod restore;
 mod setup;
+mod skipped;
 mod start;
 
 pub use backup::BackupView;
@@ -74,6 +76,11 @@ pub enum Intent {
     StopBackup,
     /// "Back up the rest", after the names that can't be stored.
     BackUpTheRest,
+    /// "Show skipped files", at the names that can't be stored, on the verdict screen, or in
+    /// "Choose what to back up…".
+    ShowSkipped,
+    /// The text editor couldn't be started for the list of skipped files.
+    SkippedNotOpened,
     /// Eject, on the verdict screen.
     EjectBackedUp,
     /// Back, on the verdict screen, or on the history or "What's backed up".
@@ -116,6 +123,9 @@ pub enum Effect {
     /// Opens this copy of a stick's log in the user's text editor. If it can't, the GUI sends
     /// [`Intent::LogNotOpened`].
     OpenLog(PathBuf),
+    /// Opens this list of skipped files in the user's text editor. If it can't, the GUI sends
+    /// [`Intent::SkippedNotOpened`].
+    OpenSkipped(PathBuf),
     /// Opens the Restore window of the medium with this name, or brings it to the front. Its
     /// view is [`App::restore_view`].
     OpenRestore(String),
@@ -222,6 +232,7 @@ enum Asking {
     ReminderFailed {
         kind: error::Kind,
     },
+    SkippedNotOpened,
 }
 
 /// What leaving the setup without saving does next.
@@ -260,6 +271,8 @@ pub struct App {
     questions: VecDeque<(u64, Asking)>,
     serial: u64,
     effects: Vec<Effect>,
+    /// Writing the list of skipped files, to open it.
+    listing_skipped: Option<Job<error::Result<PathBuf>>>,
     /// The user agreed to stop restoring, so the window closes once the restores have ended.
     close_when_restored: bool,
     /// The open Restore windows, by the name of their medium: at most one per stick (issue
@@ -313,6 +326,7 @@ impl App {
             questions: VecDeque::new(),
             serial: 0,
             effects: Vec::new(),
+            listing_skipped: None,
             close_when_restored: false,
             restores: HashMap::new(),
         };
@@ -339,6 +353,7 @@ impl App {
         changed |= self.poll_format();
         changed |= self.poll_setup();
         changed |= self.poll_restores();
+        changed |= self.poll_skipped();
         changed
     }
 
@@ -357,6 +372,8 @@ impl App {
             Intent::Answer(answer) => self.answer(answer),
             Intent::StopBackup => self.ask_to_stop(false),
             Intent::BackUpTheRest => self.back_up_the_rest(),
+            Intent::ShowSkipped => self.show_skipped(),
+            Intent::SkippedNotOpened => self.ask(Asking::SkippedNotOpened),
             Intent::EjectBackedUp => self.eject_backed_up(),
             Intent::Back => self.back(),
             Intent::OpenLog => self.open_log(),
@@ -656,7 +673,7 @@ impl App {
                     self.back_from_backup();
                 }
             }
-            Asking::ReminderFailed { .. } => {}
+            Asking::ReminderFailed { .. } | Asking::SkippedNotOpened => {}
         }
     }
 
@@ -722,6 +739,7 @@ impl App {
                 None,
                 vec![get(Text::Ok)],
             ),
+            Asking::SkippedNotOpened => (get(Text::SkippedNotOpened), None, vec![get(Text::Ok)]),
         };
         Question {
             serial: 0,

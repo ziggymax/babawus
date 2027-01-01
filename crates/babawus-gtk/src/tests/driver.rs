@@ -107,11 +107,10 @@ impl Babawus {
         self.add_file("BabawusTest/aux.txt", b"More");
     }
 
-    /// Adds a file that can't be read to them.
-    pub fn add_secret(&self) {
-        self.add_file("BabawusTest/secret.txt", b"Secret");
-        let secret = self.in_home("BabawusTest/secret.txt");
-        self.files.fail_path(secret, Kind::NoPermission);
+    /// Adds a file that can't be read to the user's home folder.
+    pub fn add_unreadable_file(&self, path: &str) {
+        self.add_file(path, b"Secret");
+        self.files.fail_path(self.in_home(path), Kind::NoPermission);
     }
 
     pub fn in_home(&self, path: &str) -> PathBuf {
@@ -179,8 +178,14 @@ impl Babawus {
     pub fn eject(&self, press: impl FnOnce(), during: impl FnOnce(), left: &[Stick]) {
         // The fake ejects only once it can read its result.
         let result = self.sticks.ejected.lock().unwrap();
+        let ejecting = || self.sticks.changed_drives.lock().unwrap().len();
+        let before = ejecting();
         press();
         during();
+        // The stick may go only once the thread that ejects it has found it.
+        wait_for("the stick to be ejected", || {
+            (ejecting() > before).then_some(())
+        });
         self.plug_in(left);
         drop(result);
     }
@@ -331,6 +336,13 @@ impl Babawus {
     pub fn has_marker(&self) -> bool {
         let mut labels = all::<Label>(&self.main_window()).into_iter();
         labels.any(|label| label.has_css_class("babawus-advanced"))
+    }
+
+    /// From now on, the list of skipped files can't be written. One that is written would open in
+    /// this computer's own text editor.
+    pub fn writing_lists_fails(&self) {
+        let list = "/run/user/1000/babawus-skipped-BACKUP-A.txt";
+        self.files.fail_path(list, Kind::NoSpace);
     }
 
     /// Asks the main window to close, as its close button does.

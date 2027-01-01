@@ -37,20 +37,17 @@ fn back_up(verdict: &str) {
 fn a_backup_shows_the_names_its_progress_and_its_verdict() {
     on_display(|| {
         let babawus = ready();
-        babawus.add_secret();
+        babawus.add_unreadable_file("BabawusTest/secret.txt");
         let held = babawus.hold(babawus.in_home(BIG));
         press("Start backup");
         sees("2 files and folders have names this stick can't store");
-        sees_part("/home/usera/BabawusTest/meeting: notes.txt");
-        sees_part("#25");
-        sees_part("/home/usera/BabawusTest/aux.txt");
-        sees_part("#64");
-        assert!(!shown_texts().iter().any(|text| text.contains("secret.txt")));
+        assert!(can_press("Show skipped files"));
         assert!(can_press("Cancel"));
 
         let flush = babawus.hold("/media/usera/BACKUP-A");
         press("Back up the rest");
         sees("Backing up…");
+        assert!(button("Show skipped files").is_none());
         sees_part("To back up: ");
         sees_part("Files left: ");
         sees_part("Left to copy: ");
@@ -61,10 +58,12 @@ fn a_backup_shows_the_names_its_progress_and_its_verdict() {
         drop(flush);
 
         sees("Some files were skipped");
-        sees_part("Name has characters this stick can't store: 1 file #25");
-        sees_part("Name is one Windows keeps for a device, such as CON or LPT1: 1 file #64");
-        sees_part("Couldn't be read: 1 file #19");
-        sees("Look up its number in Help to see what to do.");
+        sees("Skipped: 3 files");
+        sees("Press “Show skipped files” to see which, and why.");
+        babawus.writing_lists_fails();
+        press("Show skipped files");
+        sees("The list of skipped files couldn't be opened. #68");
+        press("OK");
         sees_part("Copied: 3 files (");
         sees_part("Last backup: today at ");
         assert!(can_press("Eject BACKUP-A"));
@@ -270,13 +269,8 @@ fn a_stick_pulled_out_during_a_backup_catches_up_later() {
         sees("Backup not finished");
         sees("The stick was removed. #10");
         sees("Run the backup again. If it happens again, look up its number in Help.");
-        let texts = shown_texts();
-        assert!(
-            !texts
-                .iter()
-                .any(|text| text.contains("Couldn't be written")),
-            "{texts:#?}"
-        );
+        // The two names, and nothing that the pull caused.
+        sees("Skipped: 2 files");
 
         babawus.put_back();
         babawus.plug_in(&[A]);

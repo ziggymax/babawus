@@ -6,7 +6,6 @@ mod format_page;
 mod help_window;
 mod icons;
 mod info_page;
-mod names_list;
 mod restore_window;
 mod scroll;
 mod setup_page;

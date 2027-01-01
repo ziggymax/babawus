@@ -114,7 +114,7 @@ fn a_run_with_nothing_new_says_so() {
 }
 
 #[test]
-fn skipped_files_are_grouped_by_reason() {
+fn skipped_files_are_counted_and_offered() {
     let mut with_skips = outcome(Reason::FilesSkipped);
     with_skips.skipped = vec![
         skipped("Documents/a.txt", Skip::Unreadable, 1),
@@ -129,13 +129,9 @@ fn skipped_files_are_grouped_by_reason() {
     assert_eq!(shown.reason, None);
     assert_eq!(
         shown.next_step.as_deref(),
-        Some("Look up its number in Help to see what to do.")
+        Some("Press “Show skipped files” to see which, and why.")
     );
-    let groups = [
-        "Couldn't be read: 5 files #19",
-        "Name has characters this stick can't store: 2 files #25",
-    ];
-    assert_eq!(shown.skipped, groups);
+    assert_eq!(shown.skipped.as_deref(), Some("Skipped: 7 files"));
     // A run that skipped files still counts as a backup.
     assert_eq!(shown.last_backup, "Last backup: today at 12:00:00");
     assert!(shown.offer_eject);
@@ -282,21 +278,12 @@ fn the_last_backup_reads_well_in_german() {
 }
 
 #[test]
-fn files_that_did_not_fit_and_chosen_links_are_named() {
+fn a_full_stick_says_how_many_files_did_not_fit() {
     let mut full = outcome(Reason::MediumFull);
-    full.skipped = vec![skipped("Documents", Skip::SelectionLink, 0)];
-    full.skipped
-        .extend((1..=7).map(|each| skipped(&format!("film {each}.mp4"), Skip::DoesNotFit, 1)));
+    full.skipped = vec![skipped("film.mp4", Skip::DoesNotFit, 1)];
 
     let shown = shown(full, None);
 
-    assert_eq!(
-        shown.skipped,
-        [
-            "Chosen for backup, but is a link, which Babawus doesn't follow: 1 file #67\n    \
-             “Documents”",
-            "Didn't fit on the stick: 7 files #66\n    “film 1.mp4”\n    “film 2.mp4”\n    \
-             “film 3.mp4”\n    “film 4.mp4”\n    “film 5.mp4”\n    …and 2 more",
-        ]
-    );
+    assert_eq!(shown.skipped.as_deref(), Some("Skipped: 1 file"));
+    assert_eq!(shown.reason.as_deref(), Some("The stick is full. #14"));
 }

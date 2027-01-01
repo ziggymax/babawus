@@ -12,9 +12,9 @@ mod restoring;
 mod setting_up;
 
 use display::on_display;
-use driver::{Babawus, all, press, row, sees, sees_no, wait_for};
+use driver::{Babawus, all, can_press, press, row, sees, sees_no, wait_for};
 use gtk4::prelude::*;
-use gtk4::{Expander, Image, Label, ListBoxRow, SearchEntry, SpinButton, TextView, Window};
+use gtk4::{Image, Label, ListBoxRow, SearchEntry, SpinButton, TextView, Window};
 
 #[test]
 fn every_text_follows_the_language_and_the_choice_is_kept() {
@@ -175,15 +175,9 @@ fn choose_what_to_back_up_shows_the_choice_and_follows_the_clicks() {
         );
         sees("2 files and folders have names this stick can't store");
 
-        // The two names, in a list that opens.
-        let names = expander("2 files and folders have names this stick can't store");
-        sees_no("“/home/usera/BabawusTest/aux.txt”");
-        names.activate();
-        sees("“/home/usera/BabawusTest/aux.txt”");
-        sees("“/home/usera/BabawusTest/meeting: notes.txt”");
+        assert!(can_press("Show skipped files"));
         row("aux.txt").click();
         sees("1 file or folder has a name this stick can't store");
-        sees_no("“/home/usera/BabawusTest/aux.txt”");
 
         row("old").click();
         looks("old", "[ ] ~old~ (Left out)");
@@ -240,17 +234,4 @@ fn looks(name: &str, wanted: &str) {
     wait_for(&format!("the row {wanted:?}"), || {
         (row(name).looks() == wanted).then_some(())
     });
-}
-
-/// The section that opens, titled `title`.
-fn expander(title: &str) -> Expander {
-    let windows = Window::list_toplevels();
-    let mut expanders = windows.iter().flat_map(all::<Expander>);
-    expanders
-        .find(|expander| {
-            all::<Label>(expander)
-                .iter()
-                .any(|label| label.text() == title)
-        })
-        .expect("the section")
 }
